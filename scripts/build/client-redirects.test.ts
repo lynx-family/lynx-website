@@ -84,6 +84,13 @@ test('legacy bookmarks keep the language, article state and captured subpath', (
       ['/guide/start/tutorial-gallery.html', '/learn/gallery'],
       ['/guide/start/tutorial-product-detail', '/learn/product-detail'],
       ['/react/build-time-macros', '/api/react/Documents/Built-in_macros'],
+      ['/animax/lynx/quick-start.html', '/animax/start/quick-start'],
+      ['/animax/tutorial/basic-controls', '/animax/lynx/basic-controls'],
+      ['/animax/tutorial/playback-timeline', '/animax/lynx/playback-timeline'],
+      ['/animax/tutorial/runtime-events.mdx', '/animax/lynx/runtime-events'],
+      ['/animax/dynamic-property', '/animax/lynx/dynamic-properties'],
+      ['/animax/native/migrate-from-lottie', '/animax/migrate-from-lottie'],
+      ['/animax/native/guide.html', '/animax/native/quick-start'],
       [
         '/lynxtron/api/@lynx-js/lynxtron/Variable.contextBridge.mdx',
         '/lynxtron/api/@lynx-js/lynxtron/context-bridge/Variable.contextBridge',
