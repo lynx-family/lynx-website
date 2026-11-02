@@ -33,6 +33,10 @@ downstream compatibility contracts.
 - Keep helpers private until another real consumer needs them. A new folder
   or component does not automatically require a public barrel export or alias.
   Follow the existing alias and asset contracts when promoting shared code.
+- Give callers a stable module entry that explicitly exports the names they
+  use. For example, the theme imports `@/lib/versioning`; only that
+  directory's `index.ts` needs to know where each rule lives. Inside the
+  module, import sibling files directly to avoid cycles through the entry.
 - Determine public API from the documented entry and its transitive exports,
   including downstream forwarding barrels. A directory-local `index.ts` is not
   automatically public. Conversely, a downstream deep import is a compatibility
@@ -127,7 +131,8 @@ pnpm run lint:react
 ```
 
 `typecheck` uses the root `tsconfig.json` and checks the complete site program,
-including `src`, `theme`, `docs`, and `rspress.config.ts`. It reads the
+including `src`, `theme`, `docs`, `rspress.config.ts`, and TypeScript tests
+in `scripts/build/`. It reads the
 generated compatibility data produced by `pnpm install`; run `pnpm run prepare`
 when that data is stale.
 
