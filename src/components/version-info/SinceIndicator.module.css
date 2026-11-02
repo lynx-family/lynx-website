@@ -1,0 +1,57 @@
+.compact {
+  --sdk-since-icon-color: currentColor;
+  --sdk-since-background: color-mix(
+    in srgb,
+    var(--rp-container-info-bg) 60%,
+    transparent
+  );
+  --sdk-since-hover-background: var(--rp-container-info-bg);
+  color: color-mix(
+    in srgb,
+    var(--rp-container-info-text) 82%,
+    var(--rp-c-text-1)
+  );
+  line-height: 1;
+}
+
+:is(:global(.dark), :global(.rp-dark)) .compact {
+  --sdk-since-background: var(--rp-container-info-bg);
+  --sdk-since-hover-background: var(--rp-container-info-border);
+}
+
+/* Only tighten headings immediately followed by a visible section label. */
+:is(h2, h3, h4, h5, h6):has(+ :global(.sdk-since--local) > .compact) {
+  margin-bottom: 0.875rem;
+}
+
+.content[data-state='open'] {
+  animation: expand 180ms ease-out;
+}
+
+.content[data-state='closed'] {
+  animation: collapse 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content[data-state] {
+    animation: none;
+  }
+}
+
+@keyframes expand {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+  }
+}
+
+@keyframes collapse {
+  from {
+    height: var(--radix-collapsible-content-height);
+  }
+  to {
+    height: 0;
+  }
+}
