@@ -136,6 +136,8 @@ export { InlineIcon } from './InlineIcon';
 export type { InlineIconProps } from './InlineIcon';
 export { Mermaid } from './mermaid';
 export type { MermaidProps } from './mermaid';
+export { MetricComparison } from './metric-comparison';
+export type { MetricComparisonProps } from './metric-comparison';
 export { VideoList } from './VideoList';
 export { ThemedImage } from './ThemedImage';
 export type { ThemedImageProps } from './ThemedImage';
