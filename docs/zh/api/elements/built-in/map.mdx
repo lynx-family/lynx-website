@@ -1,0 +1,399 @@
+---
+tag: 'XElement'
+api: elements/map
+---
+
+import {
+  AndroidOnly,
+  APISummary,
+  APITable,
+  Experimental,
+  Go,
+  HarmonyOnly,
+  IOSOnly,
+  VersionBadge,
+} from '@lynx';
+
+# `<map>` <VersionBadge>4.5</VersionBadge> <Experimental /> \{#map}
+
+<APISummary />
+
+`<map>` 用于嵌入原生地图。将 `<map-marker>` 作为它的直接子元素，可以把 Lynx 内容固定在指定的地理坐标上。各端宿主接入对应的地图包后，可以使用同一个 ReactLynx 组件。
+
+<span id="map-marker">`<map-marker>`</span> 的 `position` 指定标记的地理坐标。拖动或缩放地图时，标记始终对准该坐标。给标记设置宽高，用 Lynx 子元素绘制标记内容。 <VersionBadge>4.5</VersionBadge> <Experimental />
+
+## 添加标记
+
+给地图设置高度。`center` 和 `position` 都接受以度为单位的经纬度。`anchor` 指定标记上哪个点与地理坐标对齐，例如 `[0.5, 0.5]` 表示标记的中心。
+
+<Go
+  example="map"
+  defaultFile="src/App.tsx"
+  webPreview={false}
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/elements/map-waterfront.webp"
+/>
+
+点击五个图文标记中的任意一个，地图会移到该地标，并在下方显示照片和简介。点击 **Next stop** 可浏览下一站，点击 **All stops** 可回到全览。使用已接入原生地图 provider 的 Lynx Explorer 扫码体验。
+
+## `<map>` 属性
+
+### `center`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+center?: LatLng;
+
+interface LatLng {
+  latitude: number;
+  longitude: number;
+}
+```
+
+地图中心的地理坐标，经纬度均以度为单位。
+
+### `scale`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+scale?: number;
+```
+
+地图缩放级别。值越大，显示的地理范围越小。
+
+### `enable-scale`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+'enable-scale'?: boolean;
+```
+
+是否允许双指缩放地图。
+
+### `enable-drag`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+'enable-drag'?: boolean;
+```
+
+是否允许拖动地图。
+
+### `enable-rotate`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+'enable-rotate'?: boolean;
+```
+
+是否允许旋转地图。
+
+### `enable-tilt`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+'enable-tilt'?: boolean;
+```
+
+是否允许通过手势调整地图倾角。
+
+## `<map>` 事件
+
+### `bindmapload`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+bindmapload?: (e: BaseEvent<'mapload'>) => void;
+```
+
+原生地图加载完成时触发。
+
+## `<map>` 方法
+
+通过 [NodesRef.invoke](/api/lynx-api/nodes-ref/nodes-ref-invoke.html) 调用以下方法。示例通过 `id="waterfront"` 选中地图。
+
+### `setCenter`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```ts
+lynx
+  .createSelectorQuery()
+  .select('#waterfront')
+  .invoke({
+    method: 'setCenter',
+    params: {
+      center: { latitude: 37.7914, longitude: -122.3904 },
+      scale: 16,
+      animated: false,
+    },
+  })
+  .exec();
+```
+
+将地图中心移动到指定地理坐标。传入 `scale` 可以同时调整缩放级别。
+
+| 字段 | 类型 | 可选 | 默认值 | 平台 | 起始版本 | 描述 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `center` | `LatLng` | 否 | – | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | 新的地图中心，经纬度以度为单位。 |
+| `scale` | `number` | 是 | – | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | 移动到新中心时使用的缩放级别。 |
+| `animated` | `boolean` | 是 | `true` | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | 是否以动画方式移动地图。设为 `false` 可立即切换视角。 |
+| `duration` | `number` | 是 | `250` | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | 动画时长，单位为毫秒。 |
+
+### `getCenter`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```ts
+lynx
+  .createSelectorQuery()
+  .select('#waterfront')
+  .invoke({
+    method: 'getCenter',
+    success({ latitude, longitude }) {
+      console.log(latitude, longitude);
+    },
+  })
+  .exec();
+```
+
+读取当前地图中心。`success` 回调收到经纬度，单位为度。
+
+| 字段 | 类型 | 可选 | 描述 |
+| --- | --- | --- | --- |
+| `latitude` | `number` | 否 | 地图中心的纬度，单位为度。 |
+| `longitude` | `number` | 否 | 地图中心的经度，单位为度。 |
+
+### `setScale`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```ts
+lynx
+  .createSelectorQuery()
+  .select('#waterfront')
+  .invoke({
+    method: 'setScale',
+    params: { scale: 16, animated: true, duration: 400 },
+  })
+  .exec();
+```
+
+调整缩放级别，地图中心保持在当前坐标。
+
+| 字段 | 类型 | 可选 | 默认值 | 平台 | 起始版本 | 描述 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `scale` | `number` | 否 | – | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | 目标缩放级别。 |
+| `animated` | `boolean` | 是 | `true` | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | 是否以动画方式移动地图。设为 `false` 可立即切换视角。 |
+| `duration` | `number` | 是 | `250` | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | 动画时长，单位为毫秒。 |
+
+### `getScale`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```ts
+lynx
+  .createSelectorQuery()
+  .select('#waterfront')
+  .invoke({
+    method: 'getScale',
+    success({ scale }) {
+      console.log(scale);
+    },
+  })
+  .exec();
+```
+
+通过 `success` 回调读取当前缩放级别。
+
+| 字段 | 类型 | 可选 | 描述 |
+| --- | --- | --- | --- |
+| `scale` | `number` | 否 | 当前地图缩放级别。 |
+
+## `<map-marker>` 属性
+
+### `position`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+position?: LatLng;
+```
+
+标记的地理坐标。与 [`center`](#center) 一样，需要同时提供 `latitude` 和 `longitude`，单位为度。
+
+### `anchor`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+// @默认值: [0.5, 0.5]
+anchor?: [number, number];
+```
+
+标记上与地理坐标对齐的点。第一个值从左到右，第二个值从上到下，范围均为 0 到 1。使用 `[0.5, 1]` 可将标记底边的中点对齐到坐标。
+
+### `z-index`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+'z-index'?: number;
+```
+
+标记重叠时的层叠顺序。值越大，标记越靠上。Google Maps 和 HarmonyOS 地图实现的默认值为 `1`，MapKit 的默认值为 `0`。
+
+### `alpha`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+// @默认值: 1
+alpha?: number;
+```
+
+标记的不透明度，范围从 `0`（完全透明）到 `1`（完全不透明）。
+
+### `enable-click`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+// @默认值: true
+'enable-click'?: boolean;
+```
+
+是否允许点击此标记时触发 [`clickmarker`](#bindclickmarker) 事件。
+
+## `<map-marker>` 事件
+
+### `bindclickmarker`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+bindclickmarker?: (e: BaseEvent<'clickmarker'>) => void;
+```
+
+用户点击标记时，在该标记上触发。
+
+## `<map-marker>` 方法
+
+通过 [NodesRef.invoke](/api/lynx-api/nodes-ref/nodes-ref-invoke.html) 调用此方法。示例通过 `id="ferry-marker"` 选中标记。
+
+### `refreshMarker`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```ts
+lynx
+  .createSelectorQuery()
+  .select('#ferry-marker')
+  .invoke({ method: 'refreshMarker' })
+  .exec();
+```
+
+更新 Lynx 子内容后，调用此方法刷新原生标记图像。如果标记包含照片，可在图片的 `bindload` 事件触发后调用，让快照包含已加载的照片。
+
+## 宿主接入
+
+### iOS
+
+使用 Apple MapKit 时，引入 `XElement/MapImpl`。已经使用 `XElement/Behavior` 的应用会自动引入它。在 AppDelegate 创建 LynxView 前注册 provider。接入自定义地图时，可以单独依赖 `XElement/MapInterface` 并注册自己的实现。
+
+```ruby
+pod 'XElement/MapImpl'
+```
+
+```objective-c
+#import <XElement/LynxMapKitProvider.h>
+#import <XElement/LynxXElementMapService.h>
+
+// application:didFinishLaunchingWithOptions:
+[LynxXElementMapService registerProvider:[LynxMapKitProvider new]];
+```
+
+### Android
+
+在应用模块中添加 XElement 和 Google Maps 实现。将 `lynxVersion` 设为宿主使用的 SDK 版本。
+
+```groovy
+dependencies {
+    implementation "org.lynxsdk.lynx:xelement:${lynxVersion}"
+    implementation "org.lynxsdk.lynx:xelement-map-interface:${lynxVersion}"
+    implementation "org.lynxsdk.lynx:xelement-map-impl:${lynxVersion}"
+}
+```
+
+在 `Application.onCreate()` 中注册 Google Maps 实现，再初始化 Lynx。
+
+```java
+import com.lynx.xelement.map.LynxXElementMapService;
+import com.lynx.xelement.map.google.GoogleMapProvider;
+
+// Application.onCreate()
+LynxXElementMapService.registerProvider(new GoogleMapProvider());
+```
+
+在自己的 Google Cloud 项目中启用 Maps SDK for Android，并为宿主应用创建 API 密钥。将密钥限制为 Maps SDK for Android，同时限定应用包名和签名证书的 SHA-1 指纹。 [Google Maps SDK 配置指南](https://developers.google.com/maps/documentation/android-sdk/config)
+
+在应用模块的 `build.gradle` 中，将构建时读取的密钥传给清单。采用以下配置后，可在用户级 `~/.gradle/gradle.properties` 中设置 `googleMapsApiKey`，或在构建前设置环境变量 `GOOGLE_MAPS_API_KEY`。
+
+```groovy
+android {
+    defaultConfig {
+        manifestPlaceholders.googleMapsApiKey =
+            project.findProperty("googleMapsApiKey") ?: System.getenv("GOOGLE_MAPS_API_KEY") ?: ""
+    }
+}
+```
+
+在 `AndroidManifest.xml` 的 `<application>` 内添加以下元数据。Lynx Explorer 已声明该占位符，可以直接使用上述 Gradle 属性或环境变量。
+
+```xml
+<meta-data
+    android:name="com.google.android.geo.API_KEY"
+    android:value="${googleMapsApiKey}" />
+```
+
+导入 `com.lynx.xelement.XElementBehaviors`，在创建 LynxView 前调用 `builder.addBehaviors(new XElementBehaviors().create())`。在安装了 Google Play 服务的设备或模拟器上运行应用。
+
+### HarmonyOS
+
+在宿主模块的 `oh-package.json5` 中添加 `@lynx/xelement_map_interface` 和 `@lynx/xelement_map_impl`，版本与 `@lynx/lynx` 保持一致。在 AppGallery Connect 中为应用配置地图服务。[华为地图服务配置指南](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/map-config-agc)
+
+在应用初始化时选择系统地图实现，并将地图和标记与已有组件一起注册到传给 `LynxView` 的 `behaviors` 中。
+
+```typescript
+import { Behavior, BehaviorRegistryMap } from '@lynx/lynx';
+import {
+  LynxXElementMapService,
+  LynxUIMap,
+  LynxUIMapMarker,
+} from '@lynx/xelement_map_interface';
+import { SystemMapProvider } from '@lynx/xelement_map_impl';
+
+LynxXElementMapService.registerProvider(new SystemMapProvider());
+const behaviors: BehaviorRegistryMap = new Map([
+  ['map', new Behavior(LynxUIMap, undefined)],
+  ['map-marker', new Behavior(LynxUIMapMarker, undefined)],
+]);
+```
+
+使用其他地图 SDK 时，宿主只需依赖接口包和自己的实现，并在同一启动入口注册该实现。
+
+## 兼容性
+
+### 地图兼容性
+
+<APITable />
+
+### 标记兼容性
+
+<APITable query="elements/map-marker" />
