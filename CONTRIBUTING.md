@@ -440,6 +440,12 @@ consistency, component ownership, style overrides, and compatibility checks.
 - Record initial values in `Formal definition`. Additional default-value notes
   belong in the relevant value description, without a separate default-value
   heading.
+- Put the property grammar in an H2 `Formal syntax` code block that tools can
+  parse with css-tree: start with `<property> = ...`, follow with one
+  `<type> = ...` definition per supported type, and use only value definition
+  syntax, without declarations, comments, `where` clauses, or trailing
+  combinators. Keep the block identical in both locales and run
+  `pnpm run check:css-formal-syntax`.
 - Use `Differences from the Web` only for concrete Lynx behavior differences.
   Put reference links without a difference explanation under `See also`.
 - In data-type references, `Units` is an H2 peer of `Syntax`; unit groups use
