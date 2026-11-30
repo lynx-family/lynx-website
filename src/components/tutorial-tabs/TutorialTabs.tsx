@@ -38,6 +38,22 @@ const TutorialTabs = ({ tabs, active, className }: TutorialTabsProps) => {
       card.offsetLeft - (track.clientWidth - card.offsetWidth) / 2;
   }, [active]);
 
+  if (import.meta.env.SSG_MD) {
+    return (
+      <ul>
+        {tabs.map((tab) => (
+          <li key={tab.slug}>
+            {tab.slug === active ? (
+              tab.label
+            ) : (
+              <Link href={tab.href}>{tab.label}</Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
   return (
     <div className={cn('tutorial-tabs', className)}>
       <div className="tutorial-tabs__track" ref={trackRef}>

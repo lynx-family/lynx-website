@@ -136,6 +136,24 @@ guide for `src` and `theme`. Type correctness belongs to `typecheck`, and this
 command does not replace the documentation import, asset URL, or formatting
 checks.
 
+For navigation Markdown changes, run the production-build contract test:
+
+```bash
+node --test scripts/build/navigation-markdown.test.mjs
+```
+
+It checks NextSteps, ChoiceTabs, and tutorial navigation in page Markdown and
+`llms-full.txt`, including title-only links, associated descriptions and
+platform labels, current items without links, and English/Chinese URLs under a
+non-root base. Test-owned navigation data keeps these assertions independent
+of the default tutorial catalog, production translations, and HTML wrappers.
+
+ChoiceTabs and TutorialTabs render the current item's title as plain text and
+other titles as links, matching their HTML navigation behavior. This distinction
+does not require a translated current-page label. The fixture changes the active
+item between locales to check that selection follows the component's `active`
+prop.
+
 ## Change Discipline
 
 - Separate rendering-boundary fixes, entry-contract migrations, and unrelated

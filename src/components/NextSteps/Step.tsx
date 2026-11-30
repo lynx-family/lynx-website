@@ -10,8 +10,19 @@ interface StepProps {
 }
 
 const Step = (props: StepProps) => {
+  const href = useUrl(props.href);
+
+  if (import.meta.env.SSG_MD) {
+    return (
+      <li>
+        <Link href={href}>{props.title}</Link>
+        {props.description && <>: {props.description}</>}
+      </li>
+    );
+  }
+
   return (
-    <Link className={styles.step} href={useUrl(props.href)}>
+    <Link className={styles.step} href={href}>
       <p className={styles.title}>
         <span>{props.title}</span>
         <svg
