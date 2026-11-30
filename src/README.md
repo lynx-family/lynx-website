@@ -106,6 +106,37 @@ such as `[--icon-size:20px]` is valid in scanned source, but document MDX is not
 part of the hosts' normal content globs. Documentation must not rely on a new
 utility class being emitted.
 
+### Steps Heading Hierarchy
+
+`theme/steps.scss` overrides Rspress 2.1.5's numbering of every direct heading.
+Within each `Steps`, only the shallowest direct heading level receives step
+numbers. Use that same level for all primary steps; deeper headings describe
+subsections within the preceding step and retain their heading hierarchy.
+Keep Markdown heading levels consistent with the surrounding document.
+
+Separate `Steps` containers describe separate procedures and each starts at 1.
+Nest `Steps` only for an ordered subprocedure, using deeper headings for its
+steps. A subsection or a choice such as global/local registration does not
+need another `Steps`.
+
+`theme/Steps.tsx` keeps the original HTML component and adds numbered headings
+to SSG-MD output: `1.`, `2.`, and `1.1.`, `1.2.` for nested procedures.
+Heading levels, body content, and authored anchors remain unchanged. Page
+Markdown, Copy Markdown, and `llms-full.txt` receive the same numbering.
+Write primary headings directly inside `Steps`; imported fragments can own
+complete procedures or supply their body content.
+
+The Markdown branch parses Rspress's string children together with placeholders
+for inline JSX, without rendering components outside their React context.
+Only top-level Markdown headings and direct JSX `h2`–`h6` elements participate.
+The CSS selectors likewise inspect direct headings so each nested container
+determines its own numbered level. Browsers without `:has()` retain Rspress's
+original HTML numbering.
+
+Run `node --test scripts/steps-markdown.integration.test.mjs` when changing
+Steps. It builds a real Rspress fixture and checks HTML, page Markdown, and
+`llms-full.txt`, including nested groups and mixed heading levels.
+
 ## React Component Style
 
 - Prefer function components and Hooks for new or updated React components.
