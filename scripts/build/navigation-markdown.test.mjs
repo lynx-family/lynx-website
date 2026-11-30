@@ -60,18 +60,34 @@ function assertNavigation(markdown, lang) {
       const paragraph = item.children[0];
       assert.equal(paragraph.type, 'paragraph');
       const links = paragraph.children.filter((node) => node.type === 'link');
-      assert.equal(links.length, 1, 'Each choice retains its own destination');
-      assert.equal(
-        paragraph.children[0],
-        links[0],
-        'The title starts the item',
-      );
-      assert.equal(text(links[0]), label, 'Only the title belongs in the link');
-      assert.equal(links[0].url, href);
-      const description = paragraph.children
-        .filter((node) => node !== links[0])
-        .map(text)
-        .join('');
+      const activeIndex = lang === 'en' ? 0 : 1;
+      const isActive = index > 0 && itemIndex === activeIndex;
+      let description;
+      if (isActive) {
+        assert.equal(links.length, 0, 'The current item has no link');
+        assert.ok(
+          text(paragraph).startsWith(label),
+          'The title starts the item',
+        );
+        description = text(paragraph).slice(label.length);
+      } else {
+        assert.equal(links.length, 1, 'Other items retain their destinations');
+        assert.equal(
+          paragraph.children[0],
+          links[0],
+          'The title starts the item',
+        );
+        assert.equal(
+          text(links[0]),
+          label,
+          'Only the title belongs in the link',
+        );
+        assert.equal(links[0].url, href);
+        description = paragraph.children
+          .filter((node) => node !== links[0])
+          .map(text)
+          .join('');
+      }
       for (const value of metadata) {
         assert.ok(
           description.includes(value),
@@ -152,7 +168,7 @@ import { TutorialTabs } from '@navigation/tutorial-tabs';
 
 ## Sibling choices
 
-<ChoiceTabs active="explorer">
+<ChoiceTabs active="${lang === 'en' ? 'explorer' : 'framework'}">
   <ChoiceTabs.Tab value="explorer" label="Explorer" href="${locale}/navigation" description="Preview a page" tag="Recommended" platforms={['ios', 'android', '|', 'harmony', 'web']} icon={<span>DECORATIVE_ICON</span>} />
   <ChoiceTabs.Tab value="framework" label="Framework" href="${locale}/framework" description="Build an application" platforms={['macos', 'windows', 'unknown-platform']} />
   <ChoiceTabs.Tab value="external" label="External guide" href="https://example.com/guide?mode=app#setup" />
@@ -160,7 +176,7 @@ import { TutorialTabs } from '@navigation/tutorial-tabs';
 
 ## Custom tutorials
 
-<TutorialTabs active="current" tabs={[
+<TutorialTabs active="${lang === 'en' ? 'current' : 'next'}" tabs={[
   { slug: 'current', label: '${lang === 'en' ? 'First tutorial' : '教程甲'}', href: '/navigation-test${locale}/navigation' },
   { slug: 'next', label: '${lang === 'en' ? 'Second tutorial' : '教程乙'}', href: '/navigation-test${locale}/tutorial' },
   { slug: 'external', label: 'External tutorial', href: 'https://example.com/tutorial' }

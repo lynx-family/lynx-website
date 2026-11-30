@@ -43,7 +43,11 @@ const TutorialTabs = ({ tabs, active, className }: TutorialTabsProps) => {
       <ul>
         {tabs.map((tab) => (
           <li key={tab.slug}>
-            <Link href={tab.href}>{tab.label}</Link>
+            {tab.slug === active ? (
+              tab.label
+            ) : (
+              <Link href={tab.href}>{tab.label}</Link>
+            )}
           </li>
         ))}
       </ul>

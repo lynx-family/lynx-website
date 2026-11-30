@@ -73,7 +73,7 @@ const ChoiceTabs = ({ active, children, className }: ChoiceTabsProps) => {
               .filter(Boolean);
             return (
               <li key={value}>
-                <Link href={href}>{label}</Link>
+                {value === active ? label : <Link href={href}>{label}</Link>}
                 {tag && <> ({tag})</>}
                 {description && <>: {description}</>}
                 {platformLabels?.length ? (
