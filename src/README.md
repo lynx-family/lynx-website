@@ -134,8 +134,10 @@ determines its own numbered level. Browsers without `:has()` retain Rspress's
 original HTML numbering.
 
 Run `node --test scripts/steps-markdown.integration.test.mjs` when changing
-Steps. It builds a real Rspress fixture and checks HTML, page Markdown, and
-`llms-full.txt`, including nested groups and mixed heading levels.
+Steps. It builds a real Rspress fixture and checks page Markdown and
+`llms-full.txt`, including nested groups, mixed heading levels, and preserved
+content structure. Assertions do not depend on HTML wrappers or Markdown
+fence and indentation spelling.
 
 ## React Component Style
 
