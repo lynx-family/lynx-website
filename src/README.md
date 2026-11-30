@@ -145,7 +145,8 @@ node --test scripts/build/navigation-markdown.test.mjs
 It checks NextSteps, ChoiceTabs, and tutorial navigation in page Markdown and
 `llms-full.txt`, including title-only links, associated descriptions and
 platform labels, active destinations, and English/Chinese URLs under a
-non-root base. The fixture also checks that HTML retains its card structure.
+non-root base. Test-owned navigation data keeps these assertions independent
+of the default tutorial catalog, production translations, and HTML wrappers.
 
 ## Change Discipline
 

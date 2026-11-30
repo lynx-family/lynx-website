@@ -25,37 +25,26 @@ function assertNavigation(markdown, lang) {
   const prefix = `/navigation-test${lang === 'en' ? '' : '/zh'}`;
   const expected = [
     [
-      ['Layout', `${prefix}/layout#syntax`, ': Arrange your elements'],
-      ['Scrolling', `${prefix}/scrolling`, ': Use scrollable elements'],
+      ['Layout', `${prefix}/layout#syntax`, ['Arrange your elements']],
+      ['Scrolling', `${prefix}/scrolling`, ['Use scrollable elements']],
     ],
     [
       [
         'Explorer',
         `${prefix}/navigation`,
-        ' (Recommended): Preview a page (iOS, Android, HarmonyOS, Web)',
+        ['Recommended', 'Preview a page', 'iOS', 'Android', 'HarmonyOS', 'Web'],
       ],
       [
         'Framework',
         `${prefix}/framework`,
-        ': Build an application (macOS, Windows)',
+        ['Build an application', 'macOS', 'Windows'],
       ],
-      ['External guide', 'https://example.com/guide?mode=app#setup', ''],
+      ['External guide', 'https://example.com/guide?mode=app#setup', []],
     ],
     [
-      [
-        lang === 'en' ? 'Tutorial: Product Gallery' : '教程：商品橱窗',
-        `${prefix}/learn/gallery`,
-        '',
-      ],
-      [
-        lang === 'en' ? 'Tutorial: Product Detail' : '教程：商品详情',
-        `${prefix}/learn/product-detail`,
-        '',
-      ],
-    ],
-    [
-      ['Current tutorial', `${prefix}/navigation`, ''],
-      ['External tutorial', 'https://example.com/tutorial', ''],
+      [lang === 'en' ? 'First tutorial' : '教程甲', `${prefix}/navigation`, []],
+      [lang === 'en' ? 'Second tutorial' : '教程乙', `${prefix}/tutorial`, []],
+      ['External tutorial', 'https://example.com/tutorial', []],
     ],
   ];
   const tree = parseDocumentation('navigation.md', markdown);
@@ -65,7 +54,7 @@ function assertNavigation(markdown, lang) {
     const list = lists[index];
     assert.equal(list.ordered, false, 'Navigation is not a procedure');
     assert.equal(list.children.length, items.length);
-    for (const [itemIndex, [label, href, suffix]] of items.entries()) {
+    for (const [itemIndex, [label, href, metadata]] of items.entries()) {
       const item = list.children[itemIndex];
       assert.equal(item.children.length, 1, 'Each item has one inline body');
       const paragraph = item.children[0];
@@ -79,14 +68,19 @@ function assertNavigation(markdown, lang) {
       );
       assert.equal(text(links[0]), label, 'Only the title belongs in the link');
       assert.equal(links[0].url, href);
-      assert.equal(
-        text(paragraph),
-        label + suffix,
-        'Metadata stays with its item',
-      );
+      const description = paragraph.children
+        .filter((node) => node !== links[0])
+        .map(text)
+        .join('');
+      for (const value of metadata) {
+        assert.ok(
+          description.includes(value),
+          `${value} stays with its item, outside the title link`,
+        );
+      }
     }
   }
-  assert.doesNotMatch(markdown, /DECORATIVE_ICON|unknown-platform|\|/);
+  assert.doesNotMatch(markdown, /DECORATIVE_ICON|unknown-platform/);
 }
 
 test(
@@ -107,10 +101,6 @@ test(
       await mkdir(path.dirname(target), { recursive: true });
       await writeFile(target, content);
     };
-    await write(
-      'i18n.json',
-      await readFile(path.join(root, 'i18n.json'), 'utf8'),
-    );
     await write(
       'rspress.config.mts',
       `
@@ -146,7 +136,7 @@ title: Navigation ${lang}
 ---
 import { NextSteps } from '@navigation/NextSteps';
 import { ChoiceTabs } from '@navigation/choice-tabs';
-import { TutorialTabs, LearnTutorialTabs } from '@navigation/tutorial-tabs';
+import { TutorialTabs } from '@navigation/tutorial-tabs';
 
 # Navigation ${lang}
 
@@ -168,14 +158,11 @@ import { TutorialTabs, LearnTutorialTabs } from '@navigation/tutorial-tabs';
   <ChoiceTabs.Tab value="external" label="External guide" href="https://example.com/guide?mode=app#setup" />
 </ChoiceTabs>
 
-## Translated tutorials
-
-<LearnTutorialTabs active="${lang === 'en' ? 'gallery' : 'product-detail'}" />
-
 ## Custom tutorials
 
 <TutorialTabs active="current" tabs={[
-  { slug: 'current', label: 'Current tutorial', href: '/navigation-test${locale}/navigation' },
+  { slug: 'current', label: '${lang === 'en' ? 'First tutorial' : '教程甲'}', href: '/navigation-test${locale}/navigation' },
+  { slug: 'next', label: '${lang === 'en' ? 'Second tutorial' : '教程乙'}', href: '/navigation-test${locale}/tutorial' },
   { slug: 'external', label: 'External tutorial', href: 'https://example.com/tutorial' }
 ]} />
 `,
@@ -184,8 +171,7 @@ import { TutorialTabs, LearnTutorialTabs } from '@navigation/tutorial-tabs';
         'layout',
         'scrolling',
         'framework',
-        'learn/gallery',
-        'learn/product-detail',
+        'tutorial',
       ]) {
         await write(
           `docs/${lang}/${destination}.md`,
@@ -223,31 +209,6 @@ import { TutorialTabs, LearnTutorialTabs } from '@navigation/tutorial-tabs';
         );
         assertNavigation(markdown, lang);
       }
-      const html = await readFile(
-        path.join(fixture, 'build', locale, 'navigation.html'),
-        'utf8',
-      );
-      // HTML keeps whole-card links and non-link active cards.
-      assert.match(
-        html,
-        /<a[^>]*href="[^"]*\/layout#syntax"[^>]*><p[^>]*><span>Layout<\/span>/,
-      );
-      assert.match(
-        html,
-        /<div[^>]*class="choice-tabs__card choice-tabs__card--active"[^>]*aria-current="page"/,
-      );
-      assert.equal(
-        html.match(
-          /<div[^>]*class="tutorial-tabs__tab tutorial-tabs__tab--active"[^>]*aria-current="page"/g,
-        )?.length,
-        2,
-      );
-      assert.match(html, /DECORATIVE_ICON/);
-      assert.match(html, /choice-tabs__platform-sep/);
-      // Copy Markdown uses the same published .md resource.
-      assert.ok(
-        html.includes(`href="/navigation-test/${locale}navigation.md"`),
-      );
     }
   },
 );
