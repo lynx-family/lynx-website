@@ -136,6 +136,17 @@ guide for `src` and `theme`. Type correctness belongs to `typecheck`, and this
 command does not replace the documentation import, asset URL, or formatting
 checks.
 
+For navigation Markdown changes, run the production-build contract test:
+
+```bash
+node --test scripts/build/navigation-markdown.test.mjs
+```
+
+It checks NextSteps, ChoiceTabs, and tutorial navigation in page Markdown and
+`llms-full.txt`, including title-only links, associated descriptions and
+platform labels, active destinations, and English/Chinese URLs under a
+non-root base. The fixture also checks that HTML retains its card structure.
+
 ## Change Discipline
 
 - Separate rendering-boundary fixes, entry-contract migrations, and unrelated
