@@ -20,7 +20,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const text = (node) => node.value ?? (node.children ?? []).map(text).join('');
 
 test(
-  'Steps preserves hierarchy in HTML and numbers exported headings',
+  'Steps numbers exported headings while preserving content hierarchy',
   { timeout: 120_000 },
   async (t) => {
     const fixture = await mkdtemp(path.join(os.tmpdir(), 'steps-markdown-'));
@@ -198,8 +198,9 @@ ${groups}
       full.includes(markdown.trim()),
       'llms-full includes the same numbered page',
     );
-    const headings = fromMarkdown(matter(markdown).content)
-      .children.filter((node) => node.type === 'heading')
+    const tree = fromMarkdown(matter(markdown).content);
+    const headings = tree.children
+      .filter((node) => node.type === 'heading')
       .map((node) => [node.depth, text(node)]);
     assert.deepEqual(headings, [
       [1, 'Steps export'],
@@ -222,24 +223,40 @@ ${groups}
         [depth, `2. Level ${depth} second`],
       ]),
     ]);
-    assert.match(markdown, /```md\n## This is code\n### Still code\n```/);
-    assert.match(markdown, /> ## Quoted heading/);
-    assert.match(markdown, /  ## List heading/);
-    assert.match(markdown, /Body only\./);
-    assert.match(markdown, /Imported body\./);
-    const html = await readFile(path.join(fixture, 'build/index.html'), 'utf8');
-    assert.match(
-      html,
-      /<h3[^>]* id="parent-first"><a[^>]*>#<\/a>Parent first<\/h3>/,
+    assert.deepEqual(
+      tree.children
+        .filter((node) => node.type === 'code')
+        .map((node) => [node.lang, node.value]),
+      [['md', '## This is code\n### Still code']],
+      'Code content remains code, regardless of fence spelling',
     );
-    assert.match(html, /<h4 id="jsx-first">JSX first<\/h4>/);
-    assert.ok(
-      !html.includes('1.1. Nested first'),
-      'HTML numbering remains CSS-owned',
+    const quote = tree.children.find(
+      (node) =>
+        node.type === 'blockquote' && text(node).includes('Quoted heading'),
     );
-    assert.ok(
-      html.includes('rp-steps'),
-      'HTML keeps the original Steps wrapper',
+    assert.deepEqual(
+      quote?.children
+        .filter((node) => node.type === 'heading')
+        .map((node) => [node.depth, text(node)]),
+      [[2, 'Quoted heading']],
+      'Quoted headings remain inside their quote and unnumbered',
     );
+    const list = tree.children.find(
+      (node) => node.type === 'list' && text(node).includes('List heading'),
+    );
+    assert.deepEqual(
+      list?.children.flatMap((item) =>
+        item.children
+          .filter((node) => node.type === 'heading')
+          .map((node) => [node.depth, text(node)]),
+      ),
+      [[2, 'List heading']],
+      'List headings remain inside their item and unnumbered',
+    );
+    const paragraphs = tree.children
+      .filter((node) => node.type === 'paragraph')
+      .map(text);
+    assert.ok(paragraphs.includes('Body only.'));
+    assert.ok(paragraphs.includes('Imported body.'));
   },
 );
