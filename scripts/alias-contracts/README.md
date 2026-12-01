@@ -13,6 +13,9 @@ import policy with an exact migration baseline.
   baseline validation on the same raw corpus.
 - [`boundary.ts`](./boundary.ts): shared relative-boundary policy and the
   documentation-only adapter used by Documentation Imports.
+- [`check-source-placement.ts`](./check-source-placement.ts) and
+  [`check-runtime-boundaries.ts`](./check-runtime-boundaries.ts): initial OSS
+  source placement and intact runtime unit checks.
 - [`import-policy-baseline.json`](./import-policy-baseline.json): scanner-derived
   OSS migration occurrences; no consumer findings.
 - [`UNDERSTANDING.md`](./UNDERSTANDING.md): gate architecture, ownership,
@@ -277,6 +280,77 @@ ownership from imported symbol names or guess aliases for undocumented roots.
 Keep MDX and syntax-plugin dependencies explicit and aligned with Rspress;
 do not import Rspress internals. The `Documentation Imports` CI job checks
 committed documents with lifecycle scripts disabled and without root `prepare`.
+Its version audit requires reviewing parser, transform and resolver contracts
+on Rspress/Rsbuild upgrades. `check:aliases` compares bounded local lookup with
+the real web/SSG resolvers; the early OSS entry assumes the audited default
+extension/index and TypeScript fallback rules, not arbitrary host overrides.
+
+### OSS Source Boundary Checks
+
+```bash
+pnpm check:doc-source-placement
+pnpm check:runtime-boundaries
+```
+
+These checks enforce source placement and dependency boundaries:
+
+- Standalone scripts in `docs` and `sharedDocs` use supported literal data,
+  local constant composition and erased types. `_meta.js` may construct
+  navigation with ordinary JavaScript; JSX and recognized rendering imports
+  fail. OSS discourages `_meta.js` usage and navigation overlay logic.
+  Navigation transforms run in native Node during synchronization, before
+  Rspress binds website aliases, so registered alias value imports fail too.
+  Erased types remain allowed; passing does not verify Node execution.
+  Components and styles belong in `src` or `theme`. Generated and ignored
+  source is checked too.
+- Markdown/MDX bodies retain document semantics; only literal module requests
+  are inspected. Documentation must not import runtime source or public assets
+  through relative paths. Both `import` and `require` are checked.
+- `src` and `theme` are separate runtime units with roots anchored below the
+  canonical checkout. Relative dependencies stay within their unit. Any import
+  resolving into the other unit must use a permitted registered alias or the
+  public `@rspress/core/theme` entry. A package import such as `#labels` grants
+  no such permission. Runtime must not depend on
+  documentation or public assets except through the exact `@version-data` entry.
+  Every discovered file, including assets and files without dependencies, keeps
+  its lexical and physical unit.
+- `docs/_ai` is the only temporary directory placement exception: scanned
+  script/style and Markdown/MDX files remain untracked and match the installed
+  producer, without redirects of its manifest, mount or individual files. The
+  file set is not frozen; synchronized producer additions are allowed. Update
+  the producer and regenerate; import rules still apply. Remove this exception
+  after migration. Provenance for other assets remains follow-up work.
+
+Passing verifies these syntax roles and static dependency boundaries. It does
+not inspect computed MDX requests, classify every MDX expression or prove
+navigation behavior. Ordinary data modules use a bounded syntax subset;
+computed forms such as `.map()` fail, and local value export lists follow their
+constant declarations.
+Runtime scripts require literal module requests; declaration-file dependencies
+resolve types without requiring emitted runtime requests. Local executable
+Markdown/MDX targets obey runtime/TypeScript agreement too. Literal `require()`
+requests are inspected for boundaries, but runtime probes use the existing ESM
+resolver and may reject require-only packages; CommonJS export-condition parity
+remains follow-up work. Navigation scanning treats a call named `require` as a
+module request even if a local binding shadows it. Styles cover direct literal
+`@import` / `@use` / `@forward` dependencies in CSS, SCSS and Less; explicitly
+unsupported dependency forms fail. These directives reject registered website
+aliases, including in synchronized `docs/_ai` styles. Sass import-only precedence
+and Less optional imports are not modeled and remain follow-ups. Full Sass/Less compiler resolution, declaration `url()`
+assets and dependencies inside external packages or remote styles are outside
+this check. Local lookup distinguishes exact CSS URLs, Sass partials and Less;
+local bare paths take precedence over declared or installed package identities.
+Sass file and directory candidates together can report ambiguity even when Sass
+prefers the file. Remote URL paths containing `!` are rejected as loader syntax.
+Documentation uses the same style lookup and checks resolved local script
+targets, including extensionless/index requests, without executing modules.
+Gates 2/3 retain alias and export policy checks.
+
+These commands cover intact OSS `src` / `theme` units. Consumer boundary
+validation, mapped units and missing-root existence validation remain follow-up
+work in
+[#1854](https://github.com/lynx-family/lynx-website/issues/1854) and
+[#1857](https://github.com/lynx-family/lynx-website/pull/1857).
 
 ## Import Policy and Baseline Shrinking
 

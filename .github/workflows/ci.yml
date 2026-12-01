@@ -105,6 +105,11 @@ jobs:
             exit 1
           fi
 
+      - name: Prepared Source Boundary Checks
+        run: |
+          pnpm check:doc-source-placement
+          pnpm check:runtime-boundaries
+
       # Installation runs prepare, so generated compatibility data and docs are
       # present. Typecheck the complete root TypeScript program; do not narrow
       # the config or ignore diagnostics.
@@ -263,6 +268,9 @@ jobs:
         run: |
           node --test scripts/ci/check-doc-import-boundaries.test.mjs
           node scripts/ci/check-doc-import-boundaries.mjs
+
+      - name: Documentation Source Placement Check
+        run: node --import tsx scripts/alias-contracts/check-source-placement.ts
 
       - name: Documentation Version Binding Unit Tests
         run: |
