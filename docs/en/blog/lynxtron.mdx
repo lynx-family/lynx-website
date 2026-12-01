@@ -5,6 +5,7 @@ sidebar: false
 authors: ['icecreamx10', 'GuoXi', 'lynx']
 badge_text: 'Introducing Lynxtron'
 featured: true
+blog_hidden: true
 description: 'Build lightweight desktop apps with Electron-style main-process APIs, Lynx, and native extensions.'
 ---
 
@@ -45,7 +46,7 @@ A coding agent adapting an Electron app already has a starting point: its Node.j
 
 ### Manage windows with APIs agents already know
 
-For example, an Electron app opens its first window after `app.whenReady()`. The same pattern works here: create a [`LynxWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.LynxWindow.mdx) and load a compiled Lynx bundle.
+For example, an Electron app opens its first window after `app.whenReady()`. The same pattern works here: create a [`LynxWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.LynxWindow) and load a compiled Lynx bundle.
 
 ```ts
 import { app, LynxWindow } from '@lynx-js/lynxtron';
@@ -59,11 +60,11 @@ app.whenReady().then(() => {
 
 ### Call Node.js objects directly from Lynx
 
-Lynxtron’s [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx) work the same way as [Electron’s](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload): gain Node.js access in an isolated context, then expose what the UI needs. What differs is what can pass between the system environment and the UI environment. Electron’s [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) serializes, proxies, or copies values across contexts, so the page never receives the original objects from the preload context. Lynxtron’s [`contextBridge.exposeInLynxBTS()`](/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge.mdx#exposeinlynxbts) exposes JS objects to Lynx BTS directly: the object can carry functions, and those functions can use closures from the preload context, take other functions as arguments, and return Promises.
+Lynxtron’s [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx) work the same way as [Electron’s](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload): gain Node.js access in an isolated context, then expose what the UI needs. What differs is what can pass between the system environment and the UI environment. Electron’s [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) serializes, proxies, or copies values across contexts, so the page never receives the original objects from the preload context. Lynxtron’s [`contextBridge.exposeInLynxBTS()`](/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) exposes JS objects to Lynx BTS directly: the object can carry functions, and those functions can use closures from the preload context, take other functions as arguments, and return Promises.
 
 Electron also offers `nodeIntegration`, which lets the page use Node.js directly, but it weakens isolation and is generally not recommended. Lynxtron doesn’t need that trade-off: the preload script uses Node.js in an isolated context, and the exposed objects stay directly callable.
 
-The file explorer example below does exactly this: the preload script exposes file APIs, and Lynx code calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed).
+The file explorer example below does exactly this: the preload script exposes file APIs, and Lynx code calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs#exposed).
 
 <Go
   example="file-explorer"
@@ -95,7 +96,7 @@ If your app already has a renderer, it can keep drawing. In the canvas example b
 
 ### Embed native views in Lynxtron
 
-Lynxtron can wrap a native view as a Lynx element and place it directly in the interface, so existing native capabilities carry over. With this capability you can embed a system WebView in the app; if the app needs to ship Chromium, use the [CEF WebView](/lynxtron/api/@lynx-js/cef-webview/index.mdx) we provide. Any other native view can be wrapped the same way — a rich text editor, a large data grid, a map control.
+Lynxtron can wrap a native view as a Lynx element and place it directly in the interface, so existing native capabilities carry over. With this capability you can embed a system WebView in the app; if the app needs to ship Chromium, use the [CEF WebView](/lynxtron/api/@lynx-js/cef-webview/) we provide. Any other native view can be wrapped the same way — a rich text editor, a large data grid, a map control.
 
 <Go
   example="system-webview"

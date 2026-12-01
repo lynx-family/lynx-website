@@ -14,8 +14,11 @@ test('Lynxtron blog entry, localized title and extensionless links', () => {
     const order = JSON.parse(fs.readFileSync(path.join(dir, '_meta.json')));
     assert.equal(order.filter((slug) => slug === 'lynxtron').length, 1);
     const post = matter.read(path.join(dir, 'lynxtron.mdx'));
-    assert.notEqual(post.data.blog_hidden, true);
-    if (lang === 'zh') assert.equal(post.data.title, '正式发布 Lynxtron');
+    if (lang === 'zh')
+      assert.equal(
+        post.data.title,
+        '正式发布 Lynxtron：熟悉的 Electron API，更轻的桌面框架',
+      );
     assert.doesNotMatch(post.content, /\]\(\/[^)]*\.mdx(?:[)#])/);
     assert.ok(
       post.content.includes(
