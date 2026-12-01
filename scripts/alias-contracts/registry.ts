@@ -138,6 +138,26 @@ export const aliases = [
     lifecycle: stablePublicLifecycle,
   },
   {
+    id: 'ai-entry',
+    specifier: '@ai',
+    owner: 'lynx-website',
+    visibility: 'public',
+    kind: 'exact',
+    allowedImporters: ['lynx-website', 'consumer'],
+    bareTargetOwners: ['lynx-website'],
+    canonical: publicCanonicalSpelling,
+    allowMultipleResolverRoots: false,
+    implementationSources: {
+      requiredAreas: ['oss-ai'],
+      additionalOwners: [],
+    },
+    downstream: {
+      implementation: 'required',
+      mayExtendBare: false,
+    },
+    lifecycle: stablePublicLifecycle,
+  },
+  {
     id: 'luna-entry',
     specifier: '@luna',
     owner: 'lynx-website',
@@ -329,6 +349,7 @@ export const aliases = [
     allowMultipleResolverRoots: true,
     implementationSources: {
       requiredAreas: [
+        'oss-ai',
         'oss-components',
         'oss-hooks',
         'oss-lib',
@@ -357,6 +378,13 @@ export const aliases = [
 // required by shared aliases, bind them to their own roots, and may add areas
 // needed to classify consumer source.
 export const ossSourceAreas = [
+  {
+    id: 'oss-ai',
+    root: 'src/ai',
+    owner: 'lynx-website',
+    role: 'authoritative',
+    boundary: 'runtime',
+  },
   {
     // Published version metadata implementing the exact @version-data entry.
     id: 'oss-version-data',

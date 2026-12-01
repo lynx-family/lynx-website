@@ -90,6 +90,7 @@ export default defineConfig({
           'index.ts',
         ),
         '@lynx-ui': path.join(__dirname, 'src', 'lynx-ui', 'components'),
+        '@ai$': path.join(__dirname, 'src', 'ai', 'index.ts'),
         '@luna$': path.join(__dirname, 'src', 'luna', 'index.ts'),
       },
     },

@@ -35,6 +35,11 @@ Gate 1 checks the policy's structure. Gate 2 applies these conditions to the
 first resolved target. `additionalOwners` does not create new source-map IDs
 or override source-map ownership rules.
 
+`@ai` is an exact OSS entry for shared AI documentation components in
+`src/ai/index.ts`, within the `oss-ai` source area. It uses runtime `@ai$`
+and TypeScript `@ai` bindings. Subpaths, fallback roots, and consumer wrappers
+are unsupported.
+
 The exact public host entries `@route-config` and `@version-data` preserve
 the existing route configuration exports and default version metadata object.
 Each host binds them in both Rspress runtime aliases (with an exact `$` key)

@@ -252,6 +252,7 @@ test(
       `export { Value } from './entry';`,
     );
     write(`${areaRoot('oss-luna')}/index.ts`, `export const Value = 1;`);
+    write(`${areaRoot('oss-ai')}/index.ts`, 'export {};');
     write(
       `${areaRoot('oss-open-graph-config')}/index.ts`,
       `export const Value = 1;`,
@@ -358,6 +359,7 @@ test(
       '@lynx-ui$': path.join(cwd, 'consumer/wrappers/ui.ts'),
       '@lynx-ui': path.join(cwd, areaRoot('oss-lynx-ui-components')),
       '@luna$': path.join(cwd, areaRoot('oss-luna'), 'index.ts'),
+      '@ai$': path.join(cwd, areaRoot('oss-ai'), 'index.ts'),
       '@og-config$': path.join(
         cwd,
         areaRoot('oss-open-graph-config'),
@@ -627,6 +629,49 @@ declare module '*.svg';`,
           assert.deepEqual(policy, []);
         } finally {
           bindings['@version-data$'] = original;
+        }
+      },
+    );
+    await t.test(
+      'empty AI entry is required without imports and retains its OSS boundary',
+      async () => {
+        const saved = bindings['@ai$'];
+        try {
+          const empty = await run([]);
+          assert.deepEqual(empty.result.errors, []);
+          assert.deepEqual(empty.policy, []);
+
+          delete bindings['@ai$'];
+          const missing = await run([]);
+          assert.ok(
+            missing.result.errors.some((error) => error.includes('@ai')),
+            missing.result.errors.join('\n'),
+          );
+
+          bindings['@ai$'] = saved!;
+          const subpath = await run([record('@ai/entry')]);
+          assert.ok(
+            subpath.result.errors.some((error) =>
+              /@ai\/entry.*unsupported direct subpath/.test(error),
+            ),
+          );
+          assert.ok(
+            subpath.policy.some((entry) => entry.rule === 'alias-shape'),
+          );
+
+          bindings['@ai$'] = path.join(cwd, 'consumer/local/index.ts');
+          const replaced = await run([consumerRecord('@ai')]);
+          assert.ok(
+            replaced.result.errors.some((error) =>
+              /@ai.*target owner 'consumer'/.test(error),
+            ),
+            replaced.result.errors.join('\n'),
+          );
+          assert.ok(
+            replaced.policy.some((entry) => entry.rule === 'target-policy'),
+          );
+        } finally {
+          bindings['@ai$'] = saved!;
         }
       },
     );
