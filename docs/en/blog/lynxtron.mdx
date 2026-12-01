@@ -5,7 +5,8 @@ sidebar: false
 authors: ['icecreamx10', 'GuoXi', 'lynx']
 badge_text: 'Introducing Lynxtron'
 featured: true
-description: 'Build lightweight desktop apps with Electron-style main-process APIs, Lynx UI, and native extensions.'
+blog_hidden: true
+description: 'Build lightweight desktop apps with Electron-style main-process APIs, Lynx, and native extensions.'
 ---
 
 import { BlogHeader, Go } from '@lynx';
@@ -14,7 +15,7 @@ import { BlogHeader, Go } from '@lynx';
 
 Electron lets front-end developers build desktop apps efficiently in JavaScript: Web technologies for the interface, Node.js for system capabilities. That efficiency rests on Chromium, and so does its cost — every app has to ship its own browser engine, which inflates the base download and runtime memory. To keep that efficiency at a lower cost, we built **[Lynxtron](/lynxtron/)**.
 
-It uses Node.js as the host and Lynx to render the UI, so the base runtime ships without a browser engine. Developers keep using Electron-style main-process APIs to manage windows and the app lifecycle, and write Lynx components and styles the way they would write a web app. With Lynx for Web, developers can [work on the same UI in a browser](/lynxtron/learn/running-on-web).
+It uses Node.js as the [host](/guide/spec#host-application-or-host-app) and Lynx to render the UI, so the base runtime ships without a browser engine. Developers keep using Electron-style main-process APIs to manage windows and the app lifecycle, and write Lynx components and styles the way they would write a web app. With Lynx for Web, developers can [work on the same UI in a browser](/lynxtron/learn/running-on-web).
 
 <span id="light-weight-and-fast" />
 
@@ -45,7 +46,7 @@ A coding agent adapting an Electron app already has a starting point: its Node.j
 
 ### Manage windows with APIs agents already know
 
-For example, an Electron app opens its first window after `app.whenReady()`. The same pattern works here: create a [`LynxWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.LynxWindow.mdx) and load a compiled Lynx bundle.
+For example, an Electron app opens its first window after `app.whenReady()`. The same pattern works here: create a [`LynxWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.LynxWindow) and load a compiled Lynx bundle.
 
 ```ts
 import { app, LynxWindow } from '@lynx-js/lynxtron';
@@ -59,11 +60,11 @@ app.whenReady().then(() => {
 
 ### Call Node.js objects directly from Lynx
 
-Lynxtron’s [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx) work the same way as [Electron’s](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload): gain Node.js access in an isolated context, then expose what the UI needs. What differs is what can pass between the system environment and the UI environment. Electron’s [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) serializes, proxies, or copies values across contexts, so the page never receives the original objects from the preload context. Lynxtron’s [`contextBridge.exposeInLynxBTS()`](/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge.mdx#exposeinlynxbts) exposes JS objects to Lynx BTS directly: the object can carry functions, and those functions can use closures from the preload context, take other functions as arguments, and return Promises.
+Lynxtron’s [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx) work the same way as [Electron’s](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload): gain Node.js access in an isolated context, then expose what the UI needs. What differs is what can pass between the system environment and the UI environment. Electron’s [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) serializes, proxies, or copies values across contexts, so the page never receives the original objects from the preload context. Lynxtron’s [`contextBridge.exposeInLynxBTS()`](/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) exposes JS objects to Lynx BTS directly: the object can carry functions, and those functions can use closures from the preload context, take other functions as arguments, and return Promises.
 
 Electron also offers `nodeIntegration`, which lets the page use Node.js directly, but it weakens isolation and is generally not recommended. Lynxtron doesn’t need that trade-off: the preload script uses Node.js in an isolated context, and the exposed objects stay directly callable.
 
-The file explorer example below does exactly this: the preload script exposes file APIs, and the Lynx UI calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed).
+The file explorer example below does exactly this: the preload script exposes file APIs, and Lynx code calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs#exposed).
 
 <Go
   example="file-explorer"
@@ -95,7 +96,7 @@ If your app already has a renderer, it can keep drawing. In the canvas example b
 
 ### Embed native views in Lynxtron
 
-Lynxtron can wrap a native view as a Lynx element and place it directly in the interface, so existing native capabilities carry over. With this capability you can embed a system WebView in the app; if the app needs to ship Chromium, use the [CEF WebView](/lynxtron/api/@lynx-js/cef-webview/index.mdx) we provide. Any other native view can be wrapped the same way — a rich text editor, a large data grid, a map control.
+Lynxtron can wrap a native view as a Lynx element and place it directly in the interface, so existing native capabilities carry over. With this capability you can embed a system WebView in the app; if the app needs to ship Chromium, use the [CEF WebView](/lynxtron/api/@lynx-js/cef-webview/) we provide. Any other native view can be wrapped the same way — a rich text editor, a large data grid, a map control.
 
 <Go
   example="system-webview"
@@ -108,6 +109,6 @@ Lynxtron can wrap a native view as a Lynx element and place it directly in the i
 
 ### Load Node-API modules on the UI side
 
-Electron’s renderer runs in Chromium and can’t use [Node-API](/guide/use-native-modules.html?platform=node-api), so native modules live in the main process and the UI reaches them over IPC. Lynxtron’s preload script runs in the Node.js environment, so it can `require` native modules and hand the objects to the Lynx UI. The modules are the same npm Node-API packages Electron uses; only the rebuild tool changes, to [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/). We’re also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845).
+Electron’s renderer process runs in Chromium and can’t use [Node-API](/guide/use-native-modules.html?platform=node-api), so native modules live in the main process and the renderer process reaches them over IPC. Lynxtron’s preload script runs in the Node.js environment, so it can `require` native modules and hand the objects to application code. The modules are the same npm Node-API packages Electron uses; only the rebuild tool changes, to [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/). We’re also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845).
 
 [Create your first Lynxtron app](/lynxtron/introduction) or [try the examples in Lynxtron Go](/lynxtron/go).

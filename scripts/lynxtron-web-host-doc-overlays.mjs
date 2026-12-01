@@ -6,7 +6,7 @@ const descriptions = {
   en: {
     index: `## Web host capabilities
 
-Symmetric Host is the architecture of providing a consistent host capability interface to shared Lynx UI through platform-specific adapters. This subpath configures the browser host; it does not provide a Node.js runtime in the browser.
+Symmetric Host is the architecture of providing a consistent host capability interface to shared UI code through platform-specific adapters. This subpath configures the browser host; it does not provide a Node.js runtime in the browser.
 
 - **HostConfig** combines optional browser main-thread bridge handlers and background adapter configuration.
 - **MainThreadBridge** maps method names to browser main-thread handlers called through RPC.
@@ -43,7 +43,7 @@ See [Running Lynxtron on the Web](${guide}) for the adapter's execution environm
   zh: {
     index: `## Web 宿主能力
 
-Symmetric Host（对称宿主）是通过各平台适配层，为共享 Lynx UI 提供一致宿主能力接口的架构模式。此子路径用于配置浏览器宿主，并不为浏览器提供 Node.js 运行时。
+Symmetric Host（对称宿主）是通过各平台适配层，为共享界面代码提供一致宿主能力接口的架构模式。此子路径用于配置浏览器宿主，并不为浏览器提供 Node.js 运行时。
 
 - **HostConfig**：组合可选的浏览器主线程 bridge 处理器与背景适配配置。
 - **MainThreadBridge**：将方法名映射到通过 RPC 调用的浏览器主线程处理器。

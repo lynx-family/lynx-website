@@ -5,6 +5,7 @@ sidebar: false
 authors: ['icecreamx10', 'GuoXi', 'lynx']
 badge_text: 'Lynxtron 框架介绍'
 featured: true
+blog_hidden: true
 description: '沿用 Electron 的主进程 API，用 Lynx 构建轻量桌面应用，并按需接入原生能力。'
 ---
 
@@ -14,7 +15,7 @@ import { BlogHeader, Go } from '@lynx';
 
 Electron 让前端开发者可以用 JavaScript 高效地开发桌面应用：界面用 Web 技术编写，系统能力通过 Node.js 调用。这份效率建立在 Chromium 之上，代价也同样来自它：每个应用都要随包分发一份浏览器内核，基础包体因此偏大，运行时内存占用也偏高。为了在保留这份效率的同时减轻这些代价，我们开发了 **[Lynxtron](/zh/lynxtron/)**。
 
-它以 Node.js 为宿主，由 Lynx 渲染界面，基础运行时不内置浏览器内核。开发者可以继续使用 Electron 风格的主进程 API 管理窗口和应用生命周期，并以开发 Web 应用的方式编写 Lynx 组件和样式。借助 Lynx for Web，开发者也可以[在浏览器里开发同一套界面](/zh/lynxtron/learn/running-on-web)。
+它以 Node.js 为[宿主](/guide/spec#host-application-or-host-app)，由 Lynx 渲染界面，基础运行时不内置浏览器内核。开发者可以继续使用 Electron 风格的主进程 API 管理窗口和应用生命周期，并以开发 Web 应用的方式编写 Lynx 组件和样式。借助 Lynx for Web，开发者也可以[在浏览器里开发同一套界面](/zh/lynxtron/learn/running-on-web)。
 
 <span id="light-weight-and-fast" />
 
@@ -45,7 +46,7 @@ Electron 让前端开发者可以用 JavaScript 高效地开发桌面应用：�
 
 ### 用 Agent 熟悉的 API 管理窗口
 
-例如，Electron 应用通常在 `app.whenReady()` 之后打开第一个窗口。在 Lynxtron 中也一样，创建 [`LynxWindow`](/zh/lynxtron/api/@lynx-js/lynxtron/Class.LynxWindow.mdx)，然后加载编译好的 Lynx bundle 即可。
+例如，Electron 应用通常在 `app.whenReady()` 之后打开第一个窗口。在 Lynxtron 中也一样，创建 [`LynxWindow`](/zh/lynxtron/api/@lynx-js/lynxtron/Class.LynxWindow)，然后加载编译好的 Lynx bundle 即可。
 
 ```ts
 import { app, LynxWindow } from '@lynx-js/lynxtron';
@@ -59,11 +60,11 @@ app.whenReady().then(() => {
 
 ### 在 Lynx 中直接调用 Node.js 对象
 
-Lynxtron 的 [preload script](/zh/lynxtron/learn/Communication-Between-Node-And-Lynx) 与 [Electron 的做法](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload) 一致：在隔离的上下文中获得 Node.js 能力，再暴露给界面。区别在于系统环境与 UI 环境之间能传递什么。Electron 的 [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) 会按自己的规则序列化、代理或拷贝跨上下文的值，页面拿不到 preload 上下文里的原始对象。Lynxtron 的 [`contextBridge.exposeInLynxBTS()`](/zh/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge.mdx#exposeinlynxbts) 则把 JS 对象直接暴露给 Lynx BTS：对象上可以带函数，函数可以使用 preload 上下文中的闭包、接收其他函数作为参数，也可以返回 Promise。
+Lynxtron 的 [preload script](/zh/lynxtron/learn/Communication-Between-Node-And-Lynx) 与 [Electron 的做法](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload) 一致：在隔离的上下文中获得 Node.js 能力，再暴露给界面。区别在于系统环境与 UI 环境之间能传递什么。Electron 的 [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) 会按自己的规则序列化、代理或拷贝跨上下文的值，页面拿不到 preload 上下文里的原始对象。Lynxtron 的 [`contextBridge.exposeInLynxBTS()`](/zh/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) 则把 JS 对象直接暴露给 Lynx BTS：对象上可以带函数，函数可以使用 preload 上下文中的闭包、接收其他函数作为参数，也可以返回 Promise。
 
 Electron 也提供 `nodeIntegration`，让页面直接使用 Node.js 能力，但开启后隔离性变差，通常不被推荐。Lynxtron 不需要这个取舍：preload script 在隔离的上下文中使用 Node.js，暴露出来的对象依然可以直接调用。
 
-下面的文件浏览器示例就是这样做的：preload script 暴露文件读写能力，Lynx 界面通过 [`NativeModules.nodejs.exposed`](/zh/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed) 调用。
+下面的文件浏览器示例就是这样做的：preload script 暴露文件读写能力，Lynx 代码通过 [`NativeModules.nodejs.exposed`](/zh/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs#exposed) 调用。
 
 <Go
   example="file-explorer"
@@ -95,7 +96,7 @@ Electron 也提供 `nodeIntegration`，让页面直接使用 Node.js 能力，�
 
 ### 把原生视图嵌入 Lynxtron
 
-Lynxtron 支持把原生视图封装为 Lynx 元素，直接嵌入界面，从而复用已有的原生能力。借助这一能力，可以把系统 WebView 嵌入应用界面；若应用需要自带 Chromium 内核，可以改用我们提供的 [CEF WebView](/zh/lynxtron/api/@lynx-js/cef-webview/index.mdx)。其他原生视图同样可以按这种方式封装，例如富文本编辑器、大数据量表格、地图控件。
+Lynxtron 支持把原生视图封装为 Lynx 元素，直接嵌入界面，从而复用已有的原生能力。借助这一能力，可以把系统 WebView 嵌入应用界面；若应用需要自带 Chromium 内核，可以改用我们提供的 [CEF WebView](/zh/lynxtron/api/@lynx-js/cef-webview/)。其他原生视图同样可以按这种方式封装，例如富文本编辑器、大数据量表格、地图控件。
 
 <Go
   example="system-webview"
@@ -108,6 +109,6 @@ Lynxtron 支持把原生视图封装为 Lynx 元素，直接嵌入界面，从�
 
 ### 在 UI 侧直接加载 Node-API 模块
 
-Electron 的渲染进程跑在 Chromium 里，用不了 [Node-API](/zh/guide/use-native-modules.html?platform=node-api)，原生模块只能加载在主进程，UI 通过 IPC 调用。Lynxtron 的 preload script 运行在 Node.js 环境中，可以直接 `require` 原生模块，再把对象交给 Lynx UI。模块本身与 Electron 通用，都是 npm 上的 Node-API 模块，重建工具换成 [`@lynx-js/lynxtron-rebuild`](/zh/lynxtron/api/@lynx-js/lynxtron-rebuild/) 即可。我们也在为所有 Lynx 原生平台[引入 Node-API](https://github.com/lynx-family/lynx/discussions/845)。
+Electron 的渲染进程跑在 Chromium 里，用不了 [Node-API](/zh/guide/use-native-modules.html?platform=node-api)，原生模块只能加载在主进程，渲染进程通过 IPC 调用。Lynxtron 的 preload script 运行在 Node.js 环境中，可以直接 `require` 原生模块，再把对象交给应用代码。模块本身与 Electron 通用，都是 npm 上的 Node-API 模块，重建工具换成 [`@lynx-js/lynxtron-rebuild`](/zh/lynxtron/api/@lynx-js/lynxtron-rebuild/) 即可。我们也在为所有 Lynx 原生平台[引入 Node-API](https://github.com/lynx-family/lynx/discussions/845)。
 
 [创建你的第一个 Lynxtron 应用](/zh/lynxtron/introduction)，或[在 Lynxtron Go 中体验示例](/zh/lynxtron/go)。
