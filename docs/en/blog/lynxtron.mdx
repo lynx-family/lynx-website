@@ -5,7 +5,7 @@ sidebar: false
 authors: ['icecreamx10', 'GuoXi', 'lynx']
 badge_text: 'Introducing Lynxtron'
 featured: true
-description: 'Build lightweight desktop apps with Electron-style main-process APIs, Lynx UI, and native extensions.'
+description: 'Build lightweight desktop apps with Electron-style main-process APIs, Lynx, and native extensions.'
 ---
 
 import { BlogHeader, Go } from '@lynx';
@@ -14,7 +14,7 @@ import { BlogHeader, Go } from '@lynx';
 
 Electron lets front-end developers build desktop apps efficiently in JavaScript: Web technologies for the interface, Node.js for system capabilities. That efficiency rests on Chromium, and so does its cost — every app has to ship its own browser engine, which inflates the base download and runtime memory. To keep that efficiency at a lower cost, we built **[Lynxtron](/lynxtron/)**.
 
-It uses Node.js as the host and Lynx to render the UI, so the base runtime ships without a browser engine. Developers keep using Electron-style main-process APIs to manage windows and the app lifecycle, and write Lynx components and styles the way they would write a web app. With Lynx for Web, developers can [work on the same UI in a browser](/lynxtron/learn/running-on-web).
+It uses Node.js as the [host](/guide/spec#host-application-or-host-app) and Lynx to render the UI, so the base runtime ships without a browser engine. Developers keep using Electron-style main-process APIs to manage windows and the app lifecycle, and write Lynx components and styles the way they would write a web app. With Lynx for Web, developers can [work on the same UI in a browser](/lynxtron/learn/running-on-web).
 
 <span id="light-weight-and-fast" />
 
@@ -63,7 +63,7 @@ Lynxtron’s [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Ly
 
 Electron also offers `nodeIntegration`, which lets the page use Node.js directly, but it weakens isolation and is generally not recommended. Lynxtron doesn’t need that trade-off: the preload script uses Node.js in an isolated context, and the exposed objects stay directly callable.
 
-The file explorer example below does exactly this: the preload script exposes file APIs, and the Lynx UI calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed).
+The file explorer example below does exactly this: the preload script exposes file APIs, and application code running in the BTS context calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed).
 
 <Go
   example="file-explorer"
@@ -108,6 +108,6 @@ Lynxtron can wrap a native view as a Lynx element and place it directly in the i
 
 ### Load Node-API modules on the UI side
 
-Electron’s renderer runs in Chromium and can’t use [Node-API](/guide/use-native-modules.html?platform=node-api), so native modules live in the main process and the UI reaches them over IPC. Lynxtron’s preload script runs in the Node.js environment, so it can `require` native modules and hand the objects to the Lynx UI. The modules are the same npm Node-API packages Electron uses; only the rebuild tool changes, to [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/). We’re also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845).
+Electron’s renderer process runs in Chromium and can’t use [Node-API](/guide/use-native-modules.html?platform=node-api), so native modules live in the main process and the renderer process reaches them over IPC. Lynxtron’s preload script runs in the Node.js environment, so it can `require` native modules and hand the objects to application code. The modules are the same npm Node-API packages Electron uses; only the rebuild tool changes, to [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/). We’re also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845).
 
 [Create your first Lynxtron app](/lynxtron/introduction) or [try the examples in Lynxtron Go](/lynxtron/go).
