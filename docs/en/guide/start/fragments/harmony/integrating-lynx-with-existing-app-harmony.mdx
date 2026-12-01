@@ -30,7 +30,8 @@ The core capabilities of [Lynx Engine](/guide/spec.html#engine) include basic ca
 
 2. **Lynx Service**
 
-Lynx Service includes `LynxDevtoolService`, `LynxLogService`, etc. It aims to provide the ability to strongly correlate some host App features, allowing the App to inject custom Services at runtime, or use the default implementation provided by the official. For example, `LynxHttpService` is implemented using the built-in HTTP module of HarmonyOS by default. Lynx provides standard native Log and HTTP service capabilities, which can be quickly accessed and used by the access party;
+Lynx Service includes `LynxDevToolService`, `LynxLogService`, and `LynxHttpService`. Some of these services need to work closely with the host app's own features and infrastructure. You can use the default implementations from Lynx or register custom ones at runtime.
+Lynx provides standard native Log and HTTP services. For example, `LynxHttpService` uses the built-in HTTP module in HarmonyOS by default.
 
 ```json5 title=oh-package.json5 {3-8}
 "dependencies": {
@@ -120,8 +121,7 @@ And configure the `network` key field in `entry/src/main/resources/base/element/
 
 ### Lynx Service Initialization
 
-- Lynx Service provides host feature-related capabilities and it is recommended to complete the initialization of Lynx Service during the `UIAbility#onCreate` lifecycle of the application.
-- Lynx Service needs to be actively injected.
+Register the service implementations with `LynxServiceCenter`. We recommend registering them in `UIAbility#onCreate`, as shown below.
 
 ```ts title=EntryAbility.ets
 import { LLog, LynxServiceCenter, LynxEnv, LynxServiceType } from '@lynx/lynx';

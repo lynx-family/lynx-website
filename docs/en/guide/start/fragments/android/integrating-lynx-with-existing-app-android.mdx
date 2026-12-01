@@ -50,8 +50,9 @@ dependencies {
 
 2. **Lynx Service**
 
-Lynx Service includes `LynxImageService`, `LynxLogService`, etc. It aims to provide the ability to strongly correlate some host App features, allowing the App to inject custom Services at runtime, or use the default implementation provided by the official.For example, `LynxImageService` is implemented using the [Fresco](https://github.com/facebook/fresco) image library by default. Apps that do not integrate Fresco components can rely on other image libraries, such as [Glide](https://github.com/bumptech/glide) to implement Image Service.
-Lynx provides standard native Image, Log, and Http service capabilities, which can be quickly accessed and used by the access party;
+Lynx Service provides standard native Image, Log, and HTTP services. Some of these services need to work closely with the host app's own features and infrastructure. You can use the default implementations, such as `LynxImageService`, `LynxLogService`, and `LynxHttpService`, or register custom implementations at runtime.
+
+The default image service, `LynxImageService`, uses [Fresco](https://github.com/facebook/fresco). If your app uses another image library, such as [Glide](https://github.com/bumptech/glide), you can use it to implement the image service.
 
 :::note
 Since [Fresco](https://github.com/facebook/fresco) depends on [AndroidX](https://developer.android.com/jetpack/androidx), you also need to configure the following in gradle.properties:
@@ -345,8 +346,7 @@ The obfuscation rules for` Lynx Engine` are as follows. It is recommended to ref
 
 ### Lynx Service Initialization
 
-- Lynx Service provides host feature-related capabilities and it is recommended to complete the initialization of Lynx Service during the `Application#onCreate` lifecycle of the application.
-- Lynx Service needs to be actively injected
+Register the service implementations with `LynxServiceCenter`. We recommend registering them in `Application#onCreate`, as shown below.
 
 :::tip
 
