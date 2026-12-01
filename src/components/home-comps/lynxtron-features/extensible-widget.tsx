@@ -4,7 +4,7 @@ import styles from './extensible-widget.module.less';
 import cls from 'classnames';
 
 /**
- * Decorative graph for the "Natively Extensible" card on the Lynxtron
+ * Decorative graph for the "Extensible" card on the Lynxtron
  * home: platform/language icons plugged into the extension socket art.
  */
 export const ExtensibleWidget = () => {

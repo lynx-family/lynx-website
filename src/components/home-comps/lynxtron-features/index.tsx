@@ -35,12 +35,12 @@ const FEATURES: Array<{
   {
     iconVariant: 'extensible',
     title: {
-      en: 'Natively Extensible',
-      zh: '原生可扩展',
+      en: 'Extensible',
+      zh: '可扩展',
     },
     desc: {
-      en: 'Add native UI, textures, and system capabilities through C APIs and Node-API.',
-      zh: '通过 C API 和 Node-API 接入原生 UI、纹理和系统能力。',
+      en: 'Bring in existing renderers through external textures, embed views such as WebViews, and load Node-API modules.',
+      zh: '通过外部纹理接入已有渲染器，嵌入 WebView 等视图，并加载 Node-API 模块。',
     },
   },
 ];
