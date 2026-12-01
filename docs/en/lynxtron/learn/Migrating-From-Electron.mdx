@@ -164,7 +164,7 @@ The renderer process calls through `window.desktop`:
 const config = await window.desktop.readConfig();
 ```
 
-In Lynxtron, the preload script can still use Node.js capabilities, but the exposure target becomes [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed) in Lynx BTS:
+In Lynxtron, the preload script can still use Node.js capabilities, but the exposure target becomes [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed) in Lynx:
 
 ```typescript
 // preload.ts
@@ -180,7 +180,7 @@ contextBridge.exposeInLynxBTS({
 });
 ```
 
-Application code running in the BTS context calls through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed):
+Lynx code calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed):
 
 ```tsx
 const { desktop } = NativeModules.nodejs.exposed;
@@ -200,7 +200,7 @@ const result = await ipcRenderer.invoke('get-system-info', {
 });
 ```
 
-BTS code uses `NativeModules.bridge.call(method, payload, callback)`. It returns `void`, so receive the reply in the callback instead of directly awaiting the call:
+Lynx code uses `NativeModules.bridge.call(method, payload, callback)`. It returns `void`, so receive the reply in the callback instead of directly awaiting the call:
 
 ```tsx
 // App.tsx
@@ -238,7 +238,7 @@ Use [`LynxWindow.sendGlobalEvent()`](/lynxtron/api/@lynx-js/lynxtron/Class.LynxW
 win.sendGlobalEvent('system-info-update', data);
 ```
 
-BTS code receives it through [`GlobalEventEmitter`](/lynxtron/learn/Communication-Between-Node-And-Lynx#push-messages-from-nodejs-to-lynx). For a complete example, see [Bidirectional Message Communication Between Node Main Process and Lynx](/lynxtron/learn/Communication-Between-Node-And-Lynx#bidirectional-message-communication-between-node-main-process-and-lynx).
+Lynx code receives it through [`GlobalEventEmitter`](/lynxtron/learn/Communication-Between-Node-And-Lynx#push-messages-from-nodejs-to-lynx). For a complete example, see [Bidirectional Message Communication Between Node Main Process and Lynx](/lynxtron/learn/Communication-Between-Node-And-Lynx#bidirectional-message-communication-between-node-main-process-and-lynx).
 
 ## Handle Native Modules, Builds, and Packaging
 

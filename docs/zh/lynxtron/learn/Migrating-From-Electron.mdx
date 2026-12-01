@@ -164,7 +164,7 @@ contextBridge.exposeInMainWorld('desktop', {
 const config = await window.desktop.readConfig();
 ```
 
-在 Lynxtron 中，preload script 仍然可以使用 Node.js 能力，但暴露目标变为 Lynx BTS 的 [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed)：
+在 Lynxtron 中，preload script 仍然可以使用 Node.js 能力，但暴露目标变为 Lynx 中的 [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed)：
 
 ```typescript
 // preload.ts
@@ -180,7 +180,7 @@ contextBridge.exposeInLynxBTS({
 });
 ```
 
-运行在 BTS context 中的应用代码通过 [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed) 调用：
+Lynx 代码通过 [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed) 调用：
 
 ```tsx
 const { desktop } = NativeModules.nodejs.exposed;
@@ -200,7 +200,7 @@ const result = await ipcRenderer.invoke('get-system-info', {
 });
 ```
 
-BTS 代码使用 `NativeModules.bridge.call(method, payload, callback)`。该方法返回 `void`，需要通过回调接收结果，不能直接 await 调用：
+Lynx 代码使用 `NativeModules.bridge.call(method, payload, callback)`。该方法返回 `void`，需要通过回调接收结果，不能直接 await 调用：
 
 ```tsx
 // App.tsx
@@ -238,7 +238,7 @@ win.webContents.send('system-info-update', data);
 win.sendGlobalEvent('system-info-update', data);
 ```
 
-BTS 代码通过 [`GlobalEventEmitter`](/lynxtron/learn/Communication-Between-Node-And-Lynx#nodejs-向-lynx-推送消息) 接收。完整示例见 [Node 主进程与 Lynx 双向消息通信](/lynxtron/learn/Communication-Between-Node-And-Lynx#node-主进程与-lynx-双向消息通信)。
+Lynx 代码通过 [`GlobalEventEmitter`](/lynxtron/learn/Communication-Between-Node-And-Lynx#nodejs-向-lynx-推送消息) 接收。完整示例见 [Node 主进程与 Lynx 双向消息通信](/lynxtron/learn/Communication-Between-Node-And-Lynx#node-主进程与-lynx-双向消息通信)。
 
 ## 处理原生模块、构建和打包
 

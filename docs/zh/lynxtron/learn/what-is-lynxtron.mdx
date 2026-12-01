@@ -51,9 +51,9 @@ UI 层就是标准的 Lynx。你可以使用 Lynx 支持的运行时 DSL（如 R
 | Lynxtron 线程     | 线程关系           | Electron 对偶                                 | 主要职责                                                                                                                                    |
 | ----------------- | ------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | **主线程**        | 每个应用一个       | Electron 主进程 + Chromium 渲染侧的主线程职责 | Node.js 主进程 API、窗口管理、原生能力、Lynx [MTS](/react/main-thread-script)、输入、布局、渲染                                             |
-| **Lynx 后台线程** | 可共享或按窗口独立 | Electron 渲染进程中的页面业务 JS              | 直接运行在 Node.js 上，承载各窗口隔离的 BTS Context，执行应用业务逻辑；BTS Context 不是 Node.js 全局环境，可通过桥接访问白名单 Node.js 能力 |
+| **Lynx 后台线程** | 可共享或按窗口独立 | Electron 渲染进程中的页面业务 JS              | 直接运行在 Node.js 上，承载各窗口隔离的 BTS context，执行应用业务逻辑；BTS context 不是 Node.js 全局环境，可通过桥接访问白名单 Node.js 能力 |
 
-Lynxtron 在单进程内，把主控能力和 Lynx 主线程能力放在主线程，把应用业务逻辑放在 Lynx 后台线程。Lynx 后台线程直接运行在 Node.js 上，但每个窗口的 BTS Context 是隔离 context，不是 Node.js 全局环境，不能直接使用 Node.js 接口。多个窗口可以共享同一个后台线程，也可以为窗口分配独立后台线程；无论哪种方式，各窗口的 BTS Context 仍然相互隔离；BTS 只能通过 `NativeModules.bridge` 或 [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx#使用-preload-scripts) 暴露的白名单能力访问 Node.js。
+Lynxtron 在单进程内，把主控能力和 Lynx 主线程能力放在主线程，把应用业务逻辑放在 Lynx 后台线程。Lynx 后台线程直接运行在 Node.js 上，但每个窗口的 BTS context 是隔离 context，不是 Node.js 全局环境，不能直接使用 Node.js 接口。多个窗口可以共享同一个后台线程，也可以为窗口分配独立后台线程；无论哪种方式，各窗口的 BTS context 仍然相互隔离；BTS 只能通过 `NativeModules.bridge` 或 [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx#使用-preload-scripts) 暴露的白名单能力访问 Node.js。
 
 ## Lynxtron 中的关键差异
 
