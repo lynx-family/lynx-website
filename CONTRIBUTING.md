@@ -128,6 +128,18 @@ For changes to this checker, also run:
 node --test scripts/ci/check-doc-unused-imports.test.mjs
 ```
 
+Keep runtime implementations in `src` / `theme` and documentation content and
+data in `docs` / `sharedDocs`. Check source placement and runtime dependencies:
+
+```bash
+pnpm check:doc-source-placement
+pnpm check:runtime-boundaries
+```
+
+See the [source boundary guide](./scripts/alias-contracts/README.md#oss-source-boundary-checks)
+for supported syntax, the temporary producer-directory exception and passing
+check limits.
+
 ### Writing Style
 
 Keep English and Chinese document headings consistent in count, order, and
@@ -422,6 +434,11 @@ internal links; the package's standalone preview checks its own pages and
 anchors. The generated edit links point to the original files in skills.
 
 ## Theme and Component Design
+
+For Sass styles under `src/` and `theme/`, use `.scss`. Do not add or import
+files using the indented `.sass` syntax. `check:runtime-boundaries` rejects
+`.sass` source files in these trees. Do not use website aliases in stylesheet
+directives (`@import`, `@use`, `@forward`).
 
 For site UI changes under `src/` and `theme/`, see the
 [Theme and Component Design guide](./src/README.md). It covers visual
