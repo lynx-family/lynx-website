@@ -62,7 +62,7 @@ app.whenReady().then(() => {
 
 Lynxtron’s [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx) work the same way as [Electron’s](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload): gain Node.js access in an isolated context, then expose what the UI needs. What differs is what can pass between the system environment and the UI environment. Electron’s [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) serializes, proxies, or copies values across contexts, so the page never receives the original objects from the preload context. Lynxtron’s [`contextBridge.exposeInLynxBTS()`](/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) exposes JS objects to Lynx BTS directly: the object can carry functions, and those functions can use closures from the preload context, take other functions as arguments, and return Promises.
 
-Electron also offers `nodeIntegration`, which lets the page use Node.js directly, but it weakens isolation and is generally not recommended. Lynxtron doesn’t need that trade-off: the preload script uses Node.js in an isolated context, and the exposed objects stay directly callable.
+Electron also offers `nodeIntegration`, which lets the page use Node.js directly, but it weakens isolation and is generally not recommended. Lynxtron doesn’t need that trade-off: the preload script uses Node.js in an isolated context, and the exposed objects stay directly callable. This also works for [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules): the preload script can `require` the same npm native packages Electron apps use—swapping `@electron/rebuild` for [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/) when ABI rebuilding is needed—and expose their APIs directly to Lynx BTS.
 
 The file explorer example below does exactly this: the preload script exposes file APIs, and Lynx code calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs#exposed).
 
@@ -107,8 +107,8 @@ Lynxtron can wrap a native view as a Lynx element and place it directly in the i
   nativeFramework="lynxtron"
 />
 
-### Load Node-API modules on the UI side
+### Register native modules directly in Lynx with Node-API
 
-Electron’s renderer process runs in Chromium and can’t use [Node-API](/guide/use-native-modules.html?platform=node-api), so native modules live in the main process and the renderer process reaches them over IPC. Lynxtron’s preload script runs in the Node.js environment, so it can `require` native modules and hand the objects to application code. The modules are the same npm Node-API packages Electron uses; only the rebuild tool changes, to [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/). We’re also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845).
+Electron’s renderer process doesn’t expose a native extension ABI directly to web pages, so custom native code typically lives in the Node.js main process behind IPC. Lynx supports [Node-API](/guide/use-native-modules.html?platform=node-api) directly in the Lynx runtime via Weak Node-API: a [Lynx native library](/lynxtron/Native-Libraries/Lynx-Native-Libraries) can register C/C++ or Rust capabilities into `NativeModules` for application code to call without routing through a separate process. Because this interface belongs to Lynx rather than desktop Node.js, we’re also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845) so the same native modules can be shared across desktop and mobile.
 
 [Create your first Lynxtron app](/lynxtron/introduction) or [try the examples in Lynxtron Go](/lynxtron/go).
