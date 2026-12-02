@@ -40,7 +40,7 @@ Electron 让前端开发者可以用 JavaScript 高效地开发桌面应用：�
 
 ### Node.js 宿主与 Lynx 渲染架构
 
-迁移 Electron 应用时，Agent 可以直接从现有的 Node.js 主进程脚本入手。Lynxtron 沿用 Electron 的主进程 API：应用生命周期、菜单、托盘、对话框等保持同样的用法。最直接的差异在窗口这一层：`BrowserWindow` 换成 `LynxWindow`，窗口的创建、尺寸、显隐和全屏等管理方法沿用 `BaseWindow` 的命名与语义，但加载的是 Lynx bundle 而非 HTML，`webContents` 也不再提供。渲染架构随之改变：Electron 在独立的 Chromium 进程里渲染页面，Lynxtron 在同一进程的主线程上渲染界面，在后台线程执行业务逻辑。[了解 Lynxtron 架构](/zh/lynxtron/learn/what-is-lynxtron)。
+迁移 Electron 应用时，Agent 可以直接从现有的 Node.js 主进程脚本入手。Lynxtron 沿用 Electron 的主进程 API：应用生命周期、菜单、托盘、对话框等保持同样的用法。npm 上的 [Node.js 原生模块](/zh/lynxtron/Native-Libraries/NodeJS-Native-Modules)同样可以沿用，需要按 ABI 重编时将 `@electron/rebuild` 换成 [`@lynx-js/lynxtron-rebuild`](/zh/lynxtron/api/@lynx-js/lynxtron-rebuild/) 即可。最直接的差异在窗口这一层：`BrowserWindow` 换成 `LynxWindow`，窗口的创建、尺寸、显隐和全屏等管理方法沿用 `BaseWindow` 的命名与语义，但加载的是 Lynx bundle 而非 HTML，`webContents` 也不再提供。渲染架构随之改变：Electron 在独立的 Chromium 进程里渲染页面，Lynxtron 在同一进程的主线程上渲染界面，在后台线程执行业务逻辑。[了解 Lynxtron 架构](/zh/lynxtron/learn/what-is-lynxtron)。
 
 ![在 Lynxtron 中，Node.js 宿主和 Lynx 渲染共用主线程，UI 业务逻辑运行在后台线程。](https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/lynxtron-architecture.png)
 
@@ -62,9 +62,9 @@ app.whenReady().then(() => {
 
 Lynxtron 的 [preload script](/zh/lynxtron/learn/Communication-Between-Node-And-Lynx) 与 [Electron 的做法](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload) 一致：在隔离的上下文中获得 Node.js 能力，再暴露给界面。区别在于系统环境与 UI 环境之间能传递什么。Electron 的 [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) 会按自己的规则序列化、代理或拷贝跨上下文的值，页面拿不到 preload 上下文里的原始对象。Lynxtron 的 [`contextBridge.exposeInLynxBTS()`](/zh/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) 则把 JS 对象直接暴露给 Lynx BTS：对象上可以带函数，函数可以使用 preload 上下文中的闭包、接收其他函数作为参数，也可以返回 Promise。
 
-Electron 也提供 `nodeIntegration`，让页面直接使用 Node.js 能力，但开启后隔离性变差，通常不被推荐。Lynxtron 不需要这个取舍：preload script 在隔离的上下文中使用 Node.js，暴露出来的对象依然可以直接调用。这套方式同样适用于 [Node.js 原生模块](/zh/lynxtron/Native-Libraries/NodeJS-Native-Modules)：preload script 可以直接 `require` Electron 应用常用的 npm 原生包（需要按 ABI 重编时将 `@electron/rebuild` 换成 [`@lynx-js/lynxtron-rebuild`](/zh/lynxtron/api/@lynx-js/lynxtron-rebuild/)），并将接口直接暴露给 Lynx BTS。
+Electron 也提供 `nodeIntegration`，让页面直接使用 Node.js 能力，但开启后隔离性变差，通常不被推荐。Lynxtron 不需要这个取舍：preload script 在隔离的上下文中使用 Node.js，暴露出来的对象依然可以直接调用——支持多环境的 [Node.js 原生模块](/zh/lynxtron/Native-Libraries/NodeJS-Native-Modules)（例如 Node-API 模块）也同样适用。
 
-下面的文件浏览器示例就是这样做的：preload script 暴露文件读写能力，Lynx 代码通过 [`NativeModules.nodejs.exposed`](/zh/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs#exposed) 调用。
+在下面的文件浏览器示例中，preload script 正是通过这种方式暴露文件读写能力，Lynx 代码经由 [`NativeModules.nodejs.exposed`](/zh/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs#exposed) 直接调用。
 
 <Go
   example="file-explorer"
