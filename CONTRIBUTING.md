@@ -689,6 +689,7 @@ narrowest shared entry points:
 | Components exported by the OSS shared entry point  | `@lynx`          |
 | Components exported by the `lynx-ui` shared entry  | `@lynx-ui`       |
 | Luna components exported by its exact entry point  | `@luna`          |
+| AI documentation components exported by its entry  | `@ai`            |
 | API Status components exported by the OSS barrel   | `@api-status`    |
 | Shared package-document modules                    | `@docs/<path>`   |
 | Host route metadata and helpers                    | `@route-config`  |
@@ -702,6 +703,10 @@ selecting the active site's theme implementation is intentional.
 
 `@luna` is an exact-match barrel for `src/luna/index.ts`. Use only the bare
 alias; `@luna/*` subpaths are not part of the shared resolver contract.
+
+`@ai` is an exact-match barrel for shared AI documentation components in
+`src/ai/index.ts`. Use only the bare alias; `@ai/*` subpaths are not part of
+the shared resolver contract.
 
 `@route-config` and `@version-data` are exact host-provided entries. Bind them
 in both runtime and TypeScript configuration before consuming updated OSS
