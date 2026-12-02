@@ -40,11 +40,13 @@ Run the Benchmark example in [Lynxtron Go](/lynxtron/go) to see download size, s
 
 ### A Node.js host with Lynx rendering
 
-A coding agent adapting an Electron app already has a starting point: its Node.js main script. Lynxtron carries over Electron’s main-process API: app lifecycle, menus, trays, and dialogs keep the same usage. Existing [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) from npm carry over as well, using [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/) in place of `@electron/rebuild` when ABI rebuilding is needed. The window layer is the most direct difference: `BrowserWindow` becomes `LynxWindow`, and window management methods such as creation, size, visibility, and full screen keep the naming and semantics of `BaseWindow`, but the window loads a Lynx bundle instead of HTML, and `webContents` is no longer available. Rendering changes with it: Electron renders the page in a separate Chromium process, while Lynxtron renders the interface on the main thread of the same process and runs business logic on a background thread. [Explore the architecture.](/lynxtron/learn/what-is-lynxtron)
+Whether a developer or a coding agent is adapting an Electron app, the starting point stays the same: the existing Node.js main script. Lynxtron carries over Electron’s main-process API — app lifecycle, menus, trays, and dialogs keep the same usage. Existing [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) from npm carry over as well, using [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/) in place of `@electron/rebuild` when ABI rebuilding is needed.
+
+The window layer is the most direct difference: `BrowserWindow` becomes `LynxWindow`, and window management methods such as creation, size, visibility, and full screen keep the naming and semantics of `BaseWindow`, but the window loads a Lynx bundle instead of HTML, and `webContents` is no longer available. Rendering changes with it: Electron renders web pages in a separate Chromium renderer process, while Lynxtron renders the user interface on the main thread of the same process and runs application logic on a background thread. [Explore the architecture.](/lynxtron/learn/what-is-lynxtron)
 
 ![Lynxtron runs the Node.js host and Lynx rendering on the main thread, with UI logic on a background thread.](https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/lynxtron-architecture-en.png)
 
-### Manage windows with APIs agents already know
+### Manage windows with familiar Electron APIs
 
 For example, an Electron app opens its first window after `app.whenReady()`. The same pattern works here: create a [`LynxWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.LynxWindow) and load a compiled Lynx bundle.
 
@@ -60,7 +62,7 @@ app.whenReady().then(() => {
 
 ### Call Node.js objects directly from Lynx
 
-Lynxtron’s [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx) work the same way as [Electron’s](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload): gain Node.js access in an isolated context, then expose what the UI needs. What differs is what can pass between the system environment and the UI environment. Electron’s [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) serializes, proxies, or copies values across contexts, so the page never receives the original objects from the preload context. Lynxtron’s [`contextBridge.exposeInLynxBTS()`](/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) exposes JS objects to Lynx BTS directly: the object can carry functions, and those functions can use closures from the preload context, take other functions as arguments, and return Promises.
+Lynxtron’s [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx) work the same way as [Electron’s](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload): gain Node.js access in an isolated context, then expose what the UI needs. What differs is what can pass between the host environment and Lynx. Electron’s [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) serializes, proxies, or copies values across contexts, so the page never receives the original objects from the preload context. Lynxtron’s [`contextBridge.exposeInLynxBTS()`](/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) exposes JS objects directly to Lynx’s [background thread (BTS)](/guide/spec#background-thread-scripting): the object can carry functions, and those functions can use closures from the preload context, take other functions as arguments, and return Promises.
 
 Electron also offers `nodeIntegration`, which lets the page use Node.js directly, but it weakens isolation and is generally not recommended. Lynxtron doesn’t need that trade-off: the preload script uses Node.js in an isolated context, and the exposed objects stay directly callable — including context-aware [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) such as Node-API addons.
 
@@ -110,5 +112,7 @@ Any native view can be wrapped as a Lynx element and placed directly in the user
 ### Register native modules directly in Lynx with Node-API
 
 Electron’s renderer process doesn’t expose a native extension ABI directly to web pages, so custom native code typically lives in the Node.js main process behind IPC. Lynx supports [Node-API](/guide/use-native-modules.html?platform=node-api) directly in the Lynx runtime via Weak Node-API: a [Lynx native library](/lynxtron/Native-Libraries/Lynx-Native-Libraries) can register C/C++ or Rust capabilities into `NativeModules` for application code to call without routing through a separate process. Because this interface belongs to Lynx rather than desktop Node.js, we’re also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845) so the same native modules can be shared across desktop and mobile.
+
+## Get started
 
 [Create your first Lynxtron app](/lynxtron/introduction) or [try the examples in Lynxtron Go](/lynxtron/go).
