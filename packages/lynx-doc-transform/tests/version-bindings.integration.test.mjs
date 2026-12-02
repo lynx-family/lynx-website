@@ -236,6 +236,9 @@ for (const mode of ['build', 'dev']) {
                 {
                   source: { entry: { index: entry } },
                   output: {
+                    // Fresh per-test outputs need no cleanup. Startup recovery
+                    // can repeat first-compile cleanup while peers still emit.
+                    cleanDistPath: false,
                     target: name === 'web' ? 'web' : 'node',
                     distPath: { root: path.join(fixture, 'dist', name) },
                   },
