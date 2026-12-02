@@ -599,7 +599,8 @@ export async function checkResolution(
           );
       }
     }
-    // Check bare wrappers even when only direct subpaths appear in the corpus.
+    // Check required bare bindings and wrapper completeness even without imports.
+    // Wrapper permission does not allow replacing OSS exports or erasing values.
     for (const alias of contracts.aliases) {
       if (alias.kind === 'subpaths-only') continue;
       const importer = path.join(cwd, 'rspress.config.ts');

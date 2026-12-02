@@ -191,6 +191,34 @@ test('accepts the checked-in OSS registry', () => {
 
 // These assert supported consumer contracts against actual registry policy.
 // Gate 2 will exercise resolution; Gate 1 does not resolve fixture paths.
+test('AI and Luna permit wrappers while retaining required exact OSS contracts', () => {
+  for (const [specifier, area, importers] of [
+    ['@ai', 'oss-ai', ['lynx-website', 'consumer']],
+    ['@luna', 'oss-luna', ['lynx-website', 'lynx-ui', 'consumer']],
+  ] as const) {
+    const alias = (aliases as readonly AliasContract[]).find(
+      (alias) => alias.specifier === specifier,
+    )!;
+    assert.equal(alias.kind, 'exact');
+    assert.equal(alias.owner, 'lynx-website');
+    assert.equal(alias.visibility, 'public');
+    assert.deepEqual(alias.allowedImporters, importers);
+    assert.deepEqual(alias.bareTargetOwners, ['lynx-website', 'consumer']);
+    assert.deepEqual(alias.implementationSources.requiredAreas, [area]);
+    assert.deepEqual(alias.implementationSources.additionalOwners, [
+      'consumer',
+    ]);
+    assert.equal(alias.downstream.implementation, 'required');
+    assert.equal(alias.downstream.mayExtendBare, true);
+    assert.equal(alias.allowMultipleResolverRoots, false);
+    assert.equal(alias.subpaths, undefined);
+    assert.equal(
+      ossSourceAreas.find(({ id }) => id === area)?.owner,
+      'lynx-website',
+    );
+  }
+});
+
 test('host entries preserve exact contracts and existing source-map owners', () => {
   const route = (aliases as readonly AliasContract[]).find(
     ({ specifier }) => specifier === '@route-config',
