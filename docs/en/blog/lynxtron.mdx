@@ -40,9 +40,9 @@ Run the Benchmark example in [Lynxtron Go](/lynxtron/go) to see download size, s
 
 ### A Node.js host with Lynx rendering
 
-Whether a developer or a coding agent is adapting an Electron app, the starting point stays the same: the existing Node.js main script. Lynxtron carries over Electron’s main-process API — app lifecycle, menus, trays, and dialogs keep the same usage. Existing [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) from npm carry over as well, using [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/) in place of `@electron/rebuild` when ABI rebuilding is needed.
+Whether a developer or a coding agent is [adapting an Electron app](/lynxtron/learn/Migrating-From-Electron), the starting point stays the same: the existing Node.js main script. Lynxtron carries over Electron’s main-process API — app lifecycle, menus, trays, and dialogs keep the same usage. Existing [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) from npm carry over as well, using [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/) in place of `@electron/rebuild` when ABI rebuilding is needed.
 
-The window layer is the most direct difference: `BrowserWindow` becomes `LynxWindow`, and window management methods such as creation, size, visibility, and full screen keep the naming and semantics of `BaseWindow`, but the window loads a Lynx bundle instead of HTML, and `webContents` is no longer available. Rendering changes with it: Electron renders web pages in a separate Chromium renderer process, while Lynxtron renders the user interface on the main thread of the same process and runs application logic on a background thread. [Explore the architecture.](/lynxtron/learn/what-is-lynxtron)
+The window layer is the most direct difference: `BrowserWindow` becomes `LynxWindow`, and window management methods such as creation, size, visibility, and full screen keep the naming and semantics of [`BaseWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.BaseWindow), but the window loads a Lynx bundle instead of HTML, and `webContents` is no longer available. Rendering changes with it: Electron renders web pages in a separate Chromium renderer process, while Lynxtron renders the user interface on the main thread of the same process and runs application logic on a background thread. [Explore the architecture.](/lynxtron/learn/what-is-lynxtron)
 
 ![Lynxtron runs the Node.js host and Lynx rendering on the main thread, with UI logic on a background thread.](https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/lynxtron-architecture-en.png)
 
@@ -84,7 +84,7 @@ A desktop app’s existing native renderer, native views, and native modules can
 
 ### Bring in a native renderer with external textures
 
-If your app already has a renderer, it can keep drawing. In the canvas example below, an external texture carries the renderer’s output into Lynx so the native canvas and Lynx controls share one interface.
+If your app already has a renderer, it can keep drawing. In the canvas example below, an [external texture](/api/lynx-native-api/lynx-extension-module) carries the renderer’s output into Lynx so the native canvas and Lynx controls share one interface.
 
 <Go
   example="native-texture-canvas"
@@ -98,7 +98,7 @@ If your app already has a renderer, it can keep drawing. In the canvas example b
 
 ### Embed native views in Lynxtron
 
-Any native view can be wrapped as a Lynx element and placed directly in the user interface — a rich text editor, a large data grid, or a map control. The example below embeds a system WebView the same way; if your app needs to ship Chromium, use the [CEF WebView](/lynxtron/api/@lynx-js/cef-webview/) we provide instead.
+Any native view can be wrapped as a [Lynx element](/guide/custom-native-component.html?platform=desktops) and placed directly in the user interface — a rich text editor, a large data grid, or a map control. The example below embeds a system WebView the same way; if your app needs to ship Chromium, use the [CEF WebView](/lynxtron/Native-Libraries/Officially-Maintained-Libraries/cef-webview-getting-started) we provide instead.
 
 <Go
   example="system-webview"
@@ -111,7 +111,7 @@ Any native view can be wrapped as a Lynx element and placed directly in the user
 
 ### Register native modules directly in Lynx with Node-API
 
-Electron’s renderer process doesn’t expose a native extension ABI directly to web pages, so custom native code typically lives in the Node.js main process behind IPC. Lynx supports [Node-API](/guide/use-native-modules.html?platform=node-api) directly in the Lynx runtime via Weak Node-API: a [Lynx native library](/lynxtron/Native-Libraries/Lynx-Native-Libraries) can register C/C++ or Rust capabilities into `NativeModules` for application code to call without routing through a separate process. Because this interface belongs to Lynx rather than desktop Node.js, we’re also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845) so the same native modules can be shared across desktop and mobile.
+Electron’s renderer process doesn’t expose a native extension ABI directly to web pages, so custom native code typically lives in the Node.js main process behind IPC. Lynx supports [Node-API](/guide/use-native-modules.html?platform=node-api) directly in the Lynx runtime via [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api): a [Lynx native library](/lynxtron/Native-Libraries/Lynx-Native-Libraries) can register C/C++ or Rust capabilities into [`NativeModules`](/guide/spec#nativemodules) for application code to call without routing through a separate process. Because this interface belongs to Lynx rather than desktop Node.js, we’re also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845) so the same native modules can be shared across desktop and mobile.
 
 ## Get started
 
