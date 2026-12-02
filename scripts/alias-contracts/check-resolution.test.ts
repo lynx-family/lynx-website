@@ -633,7 +633,7 @@ declare module '*.svg';`,
       },
     );
     await t.test(
-      'empty AI entry is required without imports and retains its OSS boundary',
+      'empty AI entry requires a binding without imports and permits a consumer wrapper',
       async () => {
         const saved = bindings['@ai$'];
         try {
@@ -644,7 +644,9 @@ declare module '*.svg';`,
           delete bindings['@ai$'];
           const missing = await run([]);
           assert.ok(
-            missing.result.errors.some((error) => error.includes('@ai')),
+            missing.result.errors.includes(
+              '@ai [web]: required bare entry does not resolve',
+            ),
             missing.result.errors.join('\n'),
           );
 
@@ -659,22 +661,180 @@ declare module '*.svg';`,
             subpath.policy.some((entry) => entry.rule === 'alias-shape'),
           );
 
-          bindings['@ai$'] = path.join(cwd, 'consumer/local/index.ts');
-          const replaced = await run([consumerRecord('@ai')]);
-          assert.ok(
-            replaced.result.errors.some((error) =>
-              /@ai.*target owner 'consumer'/.test(error),
-            ),
-            replaced.result.errors.join('\n'),
+          write(
+            'consumer/wrappers/ai.ts',
+            `export * from '../../${areaRoot('oss-ai')}'; export const Unique = 2;`,
           );
-          assert.ok(
-            replaced.policy.some((entry) => entry.rule === 'target-policy'),
-          );
+          bindings['@ai$'] = path.join(cwd, 'consumer/wrappers/ai.ts');
+          const wrapped = await run([]);
+          assert.deepEqual(wrapped.result.errors, []);
+          assert.deepEqual(wrapped.policy, []);
         } finally {
           bindings['@ai$'] = saved!;
         }
       },
     );
+    for (const [specifier, area, wrapper] of [
+      ['@ai', 'oss-ai', 'consumer/wrappers/ai.ts'],
+      ['@luna', 'oss-luna', 'consumer/wrappers/luna.ts'],
+    ] as const) {
+      await t.test(
+        `${specifier} wrapper preserves public values and types while exact binding rules remain enforced`,
+        async (t) => {
+          const key = `${specifier}$`;
+          const savedBinding = bindings[key]!;
+          const barrel = `${areaRoot(area)}/index.ts`;
+          const entry = `${areaRoot(area)}/entry.ts`;
+          const savedBarrel = readFileSync(path.join(cwd, barrel), 'utf8');
+          const savedEntry = readFileSync(path.join(cwd, entry), 'utf8');
+          const source = `../../${areaRoot(area)}`;
+          const complete = `export * from '${source}'; export const Unique = 2;`;
+          const imports = [
+            consumerRecord(specifier),
+            {
+              ...consumerRecord(specifier),
+              bindings: [{ name: 'Shape', typeOnly: true }],
+            },
+            {
+              ...consumerRecord(specifier),
+              bindings: [{ name: 'Unique', typeOnly: false }],
+            },
+          ];
+          write(
+            entry,
+            'export function Value(value: number): number { return value; }',
+          );
+          write(
+            barrel,
+            "export { Value } from './entry'; export interface Shape { value: number }",
+          );
+          write(wrapper, complete);
+          bindings[key] = path.join(cwd, wrapper);
+          try {
+            await t.test(
+              'complete forwarding with a unique consumer export passes',
+              async () => {
+                const accepted = await run(imports);
+                assert.deepEqual(accepted.result.errors, []);
+                assert.deepEqual(accepted.policy, []);
+                // No imports must not disable wrapper completeness verification.
+                assert.deepEqual((await run([])).result.errors, []);
+              },
+            );
+            for (const [name, content, missing] of [
+              [
+                'omitted public type',
+                `export { Value } from '${source}';`,
+                'Shape',
+              ],
+              [
+                'omitted public value',
+                `export type { Shape } from '${source}';`,
+                'Value',
+              ],
+              [
+                'lost runtime value',
+                `export type { Value, Shape } from '${source}';`,
+                'Value',
+              ],
+              [
+                'same-name implementation with the original type',
+                `${complete} export const Value: typeof import('${source}').Value = (value) => value + 1;`,
+                'Value',
+              ],
+            ] as const) {
+              await t.test(
+                `${name} is rejected without any imports`,
+                async () => {
+                  write(wrapper, content);
+                  try {
+                    const { result } = await run([]);
+                    assert.ok(
+                      result.errors.includes(
+                        `${specifier}: wrapper must preserve OSS export '${missing}'`,
+                      ),
+                      result.errors.join('\n'),
+                    );
+                  } finally {
+                    write(wrapper, complete);
+                  }
+                },
+              );
+            }
+            await t.test(
+              'subpaths are rejected for the consumer wrapper',
+              async () => {
+                const { result, policy } = await run([
+                  consumerRecord(`${specifier}/entry`),
+                ]);
+                assert.ok(
+                  result.errors.some((error) =>
+                    error.includes(
+                      `${specifier}/entry [contract]: unsupported direct subpath`,
+                    ),
+                  ),
+                  result.errors.join('\n'),
+                );
+                assert.ok(policy.some((entry) => entry.rule === 'alias-shape'));
+              },
+            );
+            await t.test(
+              'non-exact runtime and TypeScript bindings are rejected',
+              async () => {
+                delete bindings[key];
+                bindings[specifier] = path.join(cwd, wrapper);
+                try {
+                  const { result } = await run([], {
+                    [`${specifier}/*`]: ['consumer/wrappers/*'],
+                  });
+                  assert.ok(
+                    result.errors.some((error) =>
+                      error.includes(
+                        `exact alias '${specifier}' must use exact matching`,
+                      ),
+                    ),
+                    result.errors.join('\n'),
+                  );
+                  assert.ok(
+                    result.errors.some((error) =>
+                      error.includes(
+                        `exact alias '${specifier}/*' must use exact matching`,
+                      ),
+                    ),
+                    result.errors.join('\n'),
+                  );
+                } finally {
+                  delete bindings[specifier];
+                  bindings[key] = path.join(cwd, wrapper);
+                }
+              },
+            );
+            await t.test('multiple resolver roots are rejected', async () => {
+              bindings[key] = [path.join(cwd, wrapper), path.join(cwd, barrel)];
+              try {
+                const { result } = await run([]);
+                for (const binding of [key, specifier]) {
+                  assert.ok(
+                    result.errors.some((error) =>
+                      error.includes(
+                        `alias '${binding}' does not support ordered multiple resolver roots`,
+                      ),
+                    ),
+                    result.errors.join('\n'),
+                  );
+                }
+              } finally {
+                bindings[key] = path.join(cwd, wrapper);
+              }
+            });
+          } finally {
+            bindings[key] = savedBinding;
+            write(barrel, savedBarrel);
+            write(entry, savedEntry);
+          }
+        },
+      );
+    }
     await t.test(
       'API Status rejects consumer replacement, fallback roots and subpaths',
       async () => {

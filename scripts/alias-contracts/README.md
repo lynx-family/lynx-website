@@ -35,10 +35,11 @@ Gate 1 checks the policy's structure. Gate 2 applies these conditions to the
 first resolved target. `additionalOwners` does not create new source-map IDs
 or override source-map ownership rules.
 
-`@ai` is an exact OSS entry for shared AI documentation components in
-`src/ai/index.ts`, within the `oss-ai` source area. It uses runtime `@ai$`
-and TypeScript `@ai` bindings. Subpaths, fallback roots, and consumer wrappers
-are unsupported.
+`@ai` and `@luna` are required exact entries for `src/ai/index.ts` (`oss-ai`)
+and `src/luna/index.ts` (`oss-luna`). Each site uses an exact runtime `$` key
+and a TypeScript binding without a wildcard, even when the OSS entry is empty
+and no imports use it. Both permit consumer wrappers; subpaths and fallback
+roots remain unsupported.
 
 The exact public host entries `@route-config` and `@version-data` preserve
 the existing route configuration exports and default version metadata object.
@@ -50,7 +51,10 @@ consumer-owned area. Neither entry permits subpaths or barrel extensions.
 
 `mayExtendBare: true` requires consumer target and additional-source permission.
 A consumer wrapper must preserve all OSS barrel exports and may add unique
-names. Direct subpaths retain their separate owner policy.
+names. Gate 2 still requires each OSS export's original identity and runtime
+value capability; same-name implementation replacements remain rejected,
+even when their types are compatible. Direct subpaths retain their separate
+owner policy.
 
 Source areas use normalized repository-relative roots. Mounted/generated areas
 need non-empty `origins`; authoritative areas omit them. Explicit roots must
@@ -87,6 +91,8 @@ A replacement source map must retain **every OSS source-area ID and owner**,
 including classification-only areas. Roots, roles, and origins may change
 with the layout. New IDs must be consumer-owned. This is distinct from
 `additionalOwners`, which governs where a particular alias may resolve.
+Mounted OSS source retains its original owner; a local wrapper uses a separately
+declared consumer-owned area, not the mounted OSS source-area ID.
 
 The optional `boundary` marks documentation or runtime trees, including relocated
 mounts. Shared IDs inherit their OSS boundary when omitted and cannot change it.

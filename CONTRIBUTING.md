@@ -708,6 +708,12 @@ alias; `@luna/*` subpaths are not part of the shared resolver contract.
 `src/ai/index.ts`. Use only the bare alias; `@ai/*` subpaths are not part of
 the shared resolver contract.
 
+Both entries remain required, including an empty `@ai` barrel. Consumers may
+bind a local wrapper that preserves all OSS exports and adds unique names.
+Mounted OSS source keeps its owner; declare wrappers in separate consumer-owned
+source areas. Neither entry permits fallback roots. Gate 2 still rejects
+same-name implementation replacements, even when their types are compatible.
+
 `@route-config` and `@version-data` are exact host-provided entries. Bind them
 in both runtime and TypeScript configuration before consuming updated OSS
 source. They expose the existing route configuration exports and the default

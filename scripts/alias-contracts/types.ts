@@ -56,7 +56,10 @@ export interface DownstreamContract {
 
 /** Downstream policy for an alias shape that exposes a bare entry module. */
 export interface BareEntryDownstreamContract extends DownstreamContract {
-  /** Whether a consumer may add unique exports to the bare entry module. */
+  /**
+   * Whether a consumer wrapper may preserve all OSS exports and add unique
+   * names. Gate 2 retains original export identities and runtime value capabilities.
+   */
   readonly mayExtendBare: boolean;
 }
 
