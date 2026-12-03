@@ -63,11 +63,13 @@ try {
     '--eval',
     `
 import assert from 'node:assert/strict';
+import { loadScopedSnapshot } from '${manifest.name}/snapshots';
 import {
   prepareDocumentation, parseDocumentation, compileDocumentation,
   parseDocumentationCode,
 } from '${manifest.name}/parser';
 const source = '# Title {#title}\\n\\n\`example\`';
+assert.equal(typeof loadScopedSnapshot, 'function');
 const { tree, ranges } = parseDocumentationCode('guide.mdx', source);
 assert.deepEqual(tree, parseDocumentation('guide.mdx', source));
 assert.deepEqual(ranges.map(({ start, end }) => source.slice(start, end)), ['example']);
@@ -85,6 +87,7 @@ await assert.rejects(import('${manifest.name}/src/version-bindings.mjs'), {
     'README.md',
     'src/parser.d.mts',
     'src/rsbuild.d.mts',
+    'src/snapshots.d.mts',
   ]) {
     assert.ok(
       existsSync(path.join(installedRoot, file)),
@@ -112,10 +115,18 @@ import {
 import {
   pluginVersionBindings, type VersionBindingsOptions,
 } from '${manifest.name}/rsbuild';
+import {
+  loadScopedSnapshot, type ScopedSnapshot,
+} from '${manifest.name}/snapshots';
 import type { RsbuildPlugin } from '@rsbuild/core';
 
 const options: VersionBindingsOptions = { versionFile: '/consumer/version.json' };
 const plugin: RsbuildPlugin = pluginVersionBindings(options);
+const retained: ScopedSnapshot = loadScopedSnapshot('/consumer/snapshot.json');
+const scopedPlugin: RsbuildPlugin = pluginVersionBindings({
+  ...options, contexts: [retained.context],
+});
+const pages: { routePath: string; filepath: string }[] = [...retained.pages];
 const prepared: SourceSegment[] = prepareDocumentation('').segments;
 const ranges: CodeRange[] = parseDocumentationCode('guide.md', '').ranges;
 const root: 'root' = parseDocumentation('guide.md', '').type;

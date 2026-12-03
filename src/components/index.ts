@@ -107,6 +107,7 @@ export {
   versionResolver,
 } from './version-resolver';
 export type { VersionLinkProps, VersionQRCodeProps } from './version-resolver';
+export { createWebsiteVersionComponents } from './version-resolver/website-components';
 
 // ----------------------------------------------------------------------------
 // Media & Visuals

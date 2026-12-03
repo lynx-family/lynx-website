@@ -121,6 +121,29 @@ compilation, including imported Markdown fragments. See
 for the supported syntax and scope. Resolver-backed links expand in both formats
 and do not depend on importing `versionJson` into the document.
 
+## Explicit content bindings
+
+`createWebsiteVersionComponents` is public through `@lynx`. It uses the same
+registry and rendering implementation with caller-supplied version data.
+Create the pair once in a local module:
+
+```ts
+import { createWebsiteVersionComponents } from '@lynx';
+import bindings from './bindings.json';
+
+export const { VersionLink, VersionQRCode } =
+  createWebsiteVersionComponents(bindings);
+```
+
+Retained MDX imports this local module instead of the default pair from
+`@lynx`. Point the build's source context at the same JSON file so code, links,
+and QR output agree. The default pair continues to use `@version-data`.
+No page Provider or runtime Historical mode is involved.
+
+Bindings fix resource parameters; they do not retain the referenced artifact
+or verify that its version combination is supported. Preserve required assets
+through the owning resource contract.
+
 ## Resource authoring
 
 Resource maintainers work in `registry/`. Each definition contains its `params`
@@ -171,6 +194,8 @@ their resource definitions.
   connects the registry to the core.
 - `components.tsx`: generic `createVersionComponents(resolver, getLabel?)`,
   called at module scope. Factories without a label resolver display the URL.
+- `website-components.ts`: creates the same website components with explicit
+  content bindings, without importing the default host data.
 - `index.ts`: composition with the single host import from `@version-data`.
 
 `index.ts` is the composition point: it passes the host's version data to

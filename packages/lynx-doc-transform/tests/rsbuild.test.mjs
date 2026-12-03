@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import {
+  mkdtemp,
+  mkdir,
+  realpath,
+  writeFile,
+  rm,
+  symlink,
+} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -7,7 +14,9 @@ import test from 'node:test';
 import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
 
 async function fixture(t) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'version-bindings-'));
+  const root = await realpath(
+    await mkdtemp(path.join(os.tmpdir(), 'version-bindings-')),
+  );
   t.after(() => rm(root, { recursive: true, force: true }));
   const versionFile = path.join(root, 'version.json');
   const write = (value) =>
@@ -215,4 +224,89 @@ test('keeps metadata contexts independent between consuming sites', async (t) =>
   await b.hooks.build();
   assert.equal(a.hooks.transform().code, '`4.2.0`');
   assert.equal(b.hooks.transform().code, '`3.3.0`');
+});
+
+test('isolates retained sources, dependencies, and failures within one consuming site', async (t) => {
+  const current = await fixture(t);
+  const retained = await fixture(t);
+  await retained.write('3.0.0');
+  const root = path.join(retained.root, 'content');
+  await mkdir(root);
+  const { hooks, dependencies, missingDependencies } = setup({
+    versionFile: current.versionFile,
+    contexts: [{ root, versionFile: retained.versionFile }],
+  });
+  const historical = () =>
+    hooks.transform({ resourcePath: path.join(root, 'fragment.mdx') });
+  await hooks.build();
+  assert.equal(historical().code, '`3.0.0`');
+  assert.equal(hooks.transform().code, '`4.2.0`');
+  assert.deepEqual(dependencies, [retained.versionFile, current.versionFile]);
+  assert.equal(
+    hooks.transform({ resourcePath: `${root}-current/page.mdx` }).code,
+    '`4.2.0`',
+  );
+  await current.write('8.0.0');
+  await hooks.dev();
+  assert.equal(historical().code, '`3.0.0`');
+  assert.equal(hooks.transform().code, '`8.0.0`');
+  await rm(retained.versionFile);
+  await hooks.dev();
+  assert.throws(historical, /Cannot load version metadata/);
+  assert.equal(hooks.transform().code, '`8.0.0`');
+  assert.deepEqual(missingDependencies, [retained.versionFile]);
+  await retained.write('3.0.1');
+  await hooks.dev();
+  assert.equal(historical().code, '`3.0.1`');
+  await writeFile(current.versionFile, 'null');
+  await hooks.dev();
+  assert.throws(() => hooks.transform(), /Cannot load version metadata/);
+  assert.equal(historical().code, '`3.0.1`');
+});
+
+test('rejects ambiguous context ownership instead of using array order', async (t) => {
+  const { root, versionFile } = await fixture(t);
+  await mkdir(path.join(root, 'nested'));
+  for (const otherRoot of [root, path.join(root, 'nested')]) {
+    assert.throws(
+      () =>
+        pluginVersionBindings({
+          versionFile,
+          contexts: [
+            { root, versionFile },
+            { root: otherRoot, versionFile },
+          ],
+        }),
+      /must not overlap/,
+    );
+  }
+});
+
+test('matches physical source ownership when a context root is a symlink', async (t) => {
+  const current = await fixture(t);
+  const retained = await fixture(t);
+  const alias = path.join(current.root, 'historical');
+  await symlink(retained.root, alias, 'junction');
+  await retained.write('3.0.0');
+  const { hooks } = setup({
+    versionFile: current.versionFile,
+    contexts: [{ root: alias, versionFile: retained.versionFile }],
+  });
+  await hooks.build();
+  assert.equal(
+    hooks.transform({ resourcePath: path.join(retained.root, 'page.mdx') })
+      .code,
+    '`3.0.0`',
+  );
+  assert.throws(
+    () =>
+      pluginVersionBindings({
+        versionFile: current.versionFile,
+        contexts: [
+          { root: alias, versionFile: retained.versionFile },
+          { root: retained.root, versionFile: retained.versionFile },
+        ],
+      }),
+    /must not overlap/,
+  );
 });

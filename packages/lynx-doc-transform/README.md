@@ -70,8 +70,9 @@ whitespace or Markdown delimiters also fail.
 The transform does not evaluate JavaScript or change frontmatter, prose,
 JSX/ESM, fence metadata, or imports. It processes imported Markdown modules
 wherever they live, including shared and generated documentation. Each module
-uses the consuming build's context; parent pages do not pass context to
-fragments. `?raw` requests remain literal. To document the binding syntax
+uses the context assigned to its source root, or the consuming build's default
+context when no root matches. Parent pages do not pass context to fragments.
+`?raw` requests remain literal. To document the binding syntax
 itself, callers can provide exact absolute paths in `literalDocuments`.
 External snippets loaded later by Rspress's `file=` remark plugin are outside
 this transform; snippet files do not inherit Markdown module context.
@@ -93,6 +94,103 @@ compilation report the error from dependent modules after registering the
 metadata dependency, so correcting the JSON or recreating a missing file
 triggers recompilation without restarting the watcher.
 There is no module-global metadata or result cache.
+
+## Scoped snapshots
+
+The opt-in `/snapshots` entry loads a retained Markdown/MDX corpus from a JSON
+Manifest. It returns explicit pages for Rspress's public `addPages` hook and a
+source context for `pluginVersionBindings`. Current and Historical use the same
+compiler, renderer, and Markdown export pipeline. No historical content is
+enabled in the main site by default.
+
+```json
+{
+  "scope": "example-guide",
+  "snapshot": "legacy-setup",
+  "appliesTo": { "technology": "the documented historical technical context" },
+  "content": "./content",
+  "bindings": "./content/bindings.json",
+  "entries": {
+    "/history/example/setup": "setup.mdx",
+    "/history/example/connect": "connect.mdx"
+  },
+  "sharedRoutes": ["/api/example"]
+}
+```
+
+`scope` identifies the content boundary; `snapshot` identifies a retained state
+within it. `appliesTo` describes applicability. The loader does not infer or
+validate a supported dependency selection from that description. `bindings`
+points to retained version JSON with the same keys as Current's version file.
+Keep this file inside the retained corpus so code examples and local resource
+adapters can import the same input.
+
+```ts
+import path from 'node:path';
+import { defineConfig } from '@rspress/core';
+import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
+import { loadScopedSnapshot } from '@lynx-js/lynx-doc-transform/snapshots';
+
+const snapshot = loadScopedSnapshot(
+  path.resolve('historical/example/snapshot.json'),
+);
+
+export default defineConfig({
+  root: 'docs',
+  route: { cleanUrls: true },
+  plugins: [
+    {
+      name: 'historical-example',
+      addPages: () => [...snapshot.pages],
+    },
+  ],
+  builderConfig: {
+    plugins: [
+      pluginVersionBindings({
+        versionFile: path.resolve('docs/public/version.json'),
+        contexts: [snapshot.context],
+      }),
+    ],
+  },
+});
+```
+
+Retain the corpus outside Current's synchronized output directories and normal
+route discovery. Entries include their locale prefix when applicable. Each
+entry has a distinct source file; pages need no correspondence with Current.
+Keep required generated outputs and their provenance with the retained sources.
+The loader reads sources in place; it never copies mutable Current content or
+chooses a historical version from today's metadata.
+
+Context roots cannot overlap. A module's physical source path owns its code
+bindings in all compilers. To preserve the same authored fragment under two
+contexts, retain distinct source files. Direct Markdown imports and re-exports
+must use explicit relative `.md`/`.mdx` paths within the corpus. The loader
+recursively checks these edges and rejects escapes, including symlinks.
+Shared public components remain ordinary imports and use the current renderer.
+Components or data that capture Current defaults must be replaced with
+context-specific adapters; a Manifest does not rebind arbitrary JavaScript.
+For resource components, use
+[explicit content bindings](../../src/components/version-resolver/README.md#explicit-content-bindings).
+
+Author navigation using extensionless absolute site routes, without `base`;
+Rspress adds the deployment base. Targets must be another Manifest entry or an
+explicit `sharedRoutes` destination. This check includes Markdown references
+and literal JSX `href` attributes in imported Markdown. Missing historical
+entries fail instead of falling back to Current. Relative navigation is
+rejected because Rspress resolves it from source locations, which differ from
+`addPages` routes. Keep local sidebar configuration with the retained corpus
+and mount it through the normal `themeConfig.sidebar` option.
+
+This first adapter validates the Manifest and static Markdown graph when the
+configuration loads. Restart development after changing entries, navigation,
+or imports to repeat validation. Binding metadata still supports watch refresh
+and error recovery per context. Rspress's own link checks validate destination
+existence; declaring a shared route is an explicit author assertion of its
+historical applicability, not proof of it. Arbitrary JS/TS dependency graphs,
+dynamic navigation, component-generated links, external snippets, and resource
+retention are outside this checker. It does not implement SDK selection UI,
+LCD target evaluation, or a native workflow compatibility check.
 
 ## Parser and source maps
 
@@ -128,6 +226,9 @@ pnpm run build
 
 The integration fixture builds real Rspress HTML, page Markdown, and
 `llms-full.txt`, including an imported fragment outside the docs root.
+The snapshot fixture builds Current and retained pages together, using the
+website's resource link and QR implementations. It changes Current's bindings
+and page organization, then verifies the retained output and navigation again.
 It also changes only the metadata file during real Rsbuild watch builds and
 development compilation, checking recovery from invalid JSON and missing
 files in all three compiler environments, including failures on startup.
