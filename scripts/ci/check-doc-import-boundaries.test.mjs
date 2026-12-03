@@ -39,6 +39,7 @@ const mdxPipelineDependencies = [
   'remark-cjk-friendly',
   'remark-cjk-friendly-gfm-strikethrough',
   'remark-gfm',
+  'unified',
 ];
 const parserAuditTestCommand =
   'node --test scripts/ci/check-doc-import-boundaries.test.mjs';

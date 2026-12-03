@@ -119,8 +119,8 @@ jobs:
       - name: Version Resolver Contract Check
         run: node --import tsx --test src/components/version-resolver/core.test.ts
 
-      # Hooks correctness and the documented React authoring rules only. Type
-      # correctness is covered by the typecheck step above.
+      # Source import consolidation, Hooks correctness and React authoring.
+      # Type correctness is covered by the typecheck step above.
       - name: Website React Lint
         run: pnpm run lint:react
 
@@ -280,6 +280,11 @@ jobs:
         run: |
           node --test scripts/ci/check-doc-unused-imports.test.mjs
           node scripts/ci/check-doc-unused-imports.mjs
+
+      - name: Documentation MDX Lint
+        run: |
+          node --test scripts/lint/mdx.test.mjs
+          pnpm run lint:mdx
 
   alias-contracts:
     name: Alias Contracts

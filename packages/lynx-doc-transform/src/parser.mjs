@@ -12,16 +12,18 @@ function captureEstree() {
   };
 }
 
+// Syntax-only plugins shared with the website's ESLint MDX parser.
+export const documentationRemarkPlugins = Object.freeze([
+  remarkGfm,
+  remarkCjkFriendly,
+  remarkCjkStrikethrough,
+]);
+
 function processor(format, remarkPlugins = []) {
   // Keep package syntax dependencies aligned with the audited Rspress parser.
   return createProcessor({
     format,
-    remarkPlugins: [
-      remarkGfm,
-      remarkCjkFriendly,
-      remarkCjkStrikethrough,
-      ...remarkPlugins,
-    ],
+    remarkPlugins: [...documentationRemarkPlugins, ...remarkPlugins],
     recmaPlugins: [captureEstree],
   });
 }

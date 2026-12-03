@@ -40,7 +40,10 @@ Resolve paths from the consuming site's root or configuration location.
 The package never locates a website checkout or reads OSS metadata implicitly.
 
 The `/parser` entry exports `prepareDocumentation`, `parseDocumentation`,
-`compileDocumentation`, and `parseDocumentationCode`. For example:
+`compileDocumentation`, `parseDocumentationCode`, and
+`documentationRemarkPlugins`. The last export is the immutable syntax-plugin
+list used by the shared parser and the website's ESLint MDX adapter; it includes
+GFM and CJK support without authoring rules. For example:
 
 ```js
 import { parseDocumentationCode } from '@lynx-js/lynx-doc-transform/parser';
@@ -105,7 +108,10 @@ are excluded from editable ranges. Tests compare the collected tree with the
 ordinary parser tree; dependency upgrades must preserve this contract.
 The Rspress MDX audit in `scripts/ci/check-doc-import-boundaries.test.mjs`
 pins the reviewed Rspress and Rsbuild versions and checks that the project's
-package MDX pipeline dependencies resolve to the same installations as Rspress.
+package MDX pipeline dependencies, including `unified`, resolve to the same
+installations as Rspress. The website's MDX lint regressions also require
+`eslint-mdx` to use that same `unified` installation. Its direct declaration
+supports the public `PluggableList` type without importing MDX's JSX types.
 Updating either audited version requires reviewing the transform and watch
 contracts and running the listed parser, binding, and integration tests.
 

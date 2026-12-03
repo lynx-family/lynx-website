@@ -79,7 +79,7 @@ Before opening a pull request, run the relevant checks for your change:
 
 ```bash
 pnpm run typecheck
-pnpm run lint:react
+pnpm run lint
 pnpm run format:check
 pnpm run build
 ```
@@ -90,11 +90,28 @@ generated compatibility data that `pnpm install` produces through `prepare`.
 Plain TypeScript does not check MDX prose; the documentation checks below keep
 their own contracts.
 
-`lint:react` covers Hooks correctness and the React authoring rules in the
-[theme and component guide](./src/README.md) for `src` and `theme`. It does not
-lint documentation, synchronized content, or generated data.
+`lint` runs both ESLint gates. `lint:react` covers duplicate imports, Hooks
+correctness, and the React authoring rules in the
+[theme and component guide](./src/README.md) for `src` and `theme`.
+`lint:mdx` checks duplicate imports in tracked, site-owned documentation.
+See the [ESLint guide](./scripts/lint/README.md) for scope and parser contracts.
 
 ### Documentation Imports
+
+Merge static imports from the same exact module source into one declaration
+whenever the syntax permits it. Multiline declarations are allowed. Preserve
+bindings, aliases, comments, side effects, and the first-occurrence order of
+module dependencies; alphabetical sorting is a separate concern. Namespace
+and named imports may remain separate, as may TypeScript type/value imports.
+
+Run the MDX consolidation gate for documentation import changes:
+
+```bash
+pnpm run lint:mdx
+```
+
+The gate reports original file, line, column, and source. Parse failures fail
+CI. It does not lint plain `.md` examples or automatically fix imports.
 
 For changes to imports in `docs/` or `sharedDocs/`, also run:
 
@@ -119,8 +136,10 @@ site-owned MDX with:
 pnpm run check:doc-unused-imports
 ```
 
-The check analyzes MDX without executing it. It excludes Lynxtron, synchronized
-lynx-ui docs, and API sections owned by `@lynx-js/lynx-stack-docs`.
+The check analyzes MDX without executing it. Both import gates include the
+website-maintained introductions in `sharedDocs/introDocs/`. They exclude
+Lynxtron, synchronized `sharedDocs/packageDocs/`, and API sections owned by
+`@lynx-js/lynx-stack-docs`.
 
 For changes to this checker, also run:
 

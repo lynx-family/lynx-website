@@ -65,7 +65,7 @@ try {
 import assert from 'node:assert/strict';
 import {
   prepareDocumentation, parseDocumentation, compileDocumentation,
-  parseDocumentationCode,
+  parseDocumentationCode, documentationRemarkPlugins,
 } from '${manifest.name}/parser';
 const source = '# Title {#title}\\n\\n\`example\`';
 const { tree, ranges } = parseDocumentationCode('guide.mdx', source);
@@ -73,6 +73,8 @@ assert.deepEqual(tree, parseDocumentation('guide.mdx', source));
 assert.deepEqual(ranges.map(({ start, end }) => source.slice(start, end)), ['example']);
 assert.equal(compileDocumentation('guide.mdx', source).type, 'Program');
 assert.ok(prepareDocumentation(source).value.includes('\\\\{#title}'));
+assert.equal(documentationRemarkPlugins.length, 3);
+assert.ok(Object.isFrozen(documentationRemarkPlugins));
 await assert.rejects(import('${manifest.name}/src/version-bindings.mjs'), {
   code: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
 });
@@ -107,7 +109,7 @@ await assert.rejects(import('${manifest.name}/src/version-bindings.mjs'), {
     `
 import {
   prepareDocumentation, parseDocumentation, compileDocumentation,
-  parseDocumentationCode, type CodeRange, type SourceSegment,
+  parseDocumentationCode, documentationRemarkPlugins, type CodeRange, type SourceSegment,
 } from '${manifest.name}/parser';
 import {
   pluginVersionBindings, type VersionBindingsOptions,
@@ -120,6 +122,7 @@ const prepared: SourceSegment[] = prepareDocumentation('').segments;
 const ranges: CodeRange[] = parseDocumentationCode('guide.md', '').ranges;
 const root: 'root' = parseDocumentation('guide.md', '').type;
 const program: 'Program' = compileDocumentation('guide.mdx', '').type;
+const syntaxPlugins: readonly unknown[] = documentationRemarkPlugins;
 for (const node of parseDocumentation('guide.mdx', '').children) {
   if (node.type === 'mdxjsEsm') {
     const moduleSource: string = node.value;

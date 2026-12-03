@@ -187,7 +187,7 @@ test('malformed executable MDX fails rather than silently skipping imports', () 
   assert.throws(() => names("import { Used } from 'pkg';\n\n<div"));
 });
 
-test('excludes documentation owned by source synchronization pipelines', () => {
+test('includes website introductions and excludes synchronized documentation', () => {
   assert.equal(isAuditedDocumentationFile('docs/en/guide/start.mdx'), true);
   assert.equal(
     isAuditedDocumentationFile('docs/en/lynxtron/introduction.mdx'),
@@ -197,7 +197,7 @@ test('excludes documentation owned by source synchronization pipelines', () => {
     isAuditedDocumentationFile(
       'sharedDocs/introDocs/lynx-ui-button/Introduction.mdx',
     ),
-    false,
+    true,
   );
   assert.equal(
     isAuditedDocumentationFile(
@@ -226,6 +226,7 @@ function fixture(t) {
   );
   for (const script of [
     'check-doc-unused-imports.mjs',
+    'documentation-files.mjs',
     'documentation-parser.mjs',
   ]) {
     copyFileSync(
@@ -272,7 +273,7 @@ test('CLI checks all tracked sources and explicit paths', (t) => {
   write('docs/en/example.md', "import Fake from 'pkg';\n\n<unclosed");
   write(
     'sharedDocs/introDocs/fragment.mdx',
-    "import { Used } from 'pkg';\n\n<Used/>",
+    "import { IntroUnused, Used } from 'pkg';\n\n<Used/>",
   );
   write('docs/en/lynxtron/generated.mdx', "import Unused from 'pkg';\n\nText");
   write(
@@ -292,11 +293,19 @@ test('CLI checks all tracked sources and explicit paths', (t) => {
   const full = run();
   assert.equal(full.status, 1);
   assert.match(full.stderr, /unused import 'Existing'/);
+  assert.match(
+    full.stderr,
+    /introDocs\/fragment\.mdx.*unused import 'IntroUnused'/,
+  );
   assert.doesNotMatch(full.stderr, /generated\.mdx/);
   assert.equal(run('docs/en/lynxtron/generated.mdx').status, 0);
-  assert.equal(run('sharedDocs/introDocs/fragment.mdx').status, 0);
+  assert.equal(run('sharedDocs/introDocs/fragment.mdx').status, 1);
 
   write(file, "import { Existing, Used } from 'pkg';\n\n<Existing/><Used/>");
+  write(
+    'sharedDocs/introDocs/fragment.mdx',
+    "import { Used } from 'pkg';\n\n<Used/>",
+  );
   assert.equal(run().status, 0);
 
   write('docs/en/new.mdx', "import New from 'pkg';\n\nText");

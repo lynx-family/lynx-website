@@ -131,9 +131,13 @@ including `src`, `theme`, `docs`, and `rspress.config.ts`. It reads the
 generated compatibility data produced by `pnpm install`; run `pnpm run prepare`
 when that data is stale.
 
-`lint:react` enforces Hooks correctness and the React authoring rules in this
-guide for `src` and `theme`. Type correctness belongs to `typecheck`, and this
-command does not replace the documentation import, asset URL, or formatting
+`lint:react` enforces duplicate-import consolidation, Hooks correctness, and
+the React authoring rules in this guide for `src` and `theme`. Merge imports
+from the same exact source while retaining local bindings and dependency
+order. Separate TypeScript type/value imports and namespace/named imports
+remain valid. Type correctness belongs to `typecheck`; see the
+[ESLint guide](../scripts/lint/README.md) for the separate MDX gate.
+This command does not replace documentation import, asset URL, or formatting
 checks.
 
 For navigation Markdown changes, run the production-build contract test:
