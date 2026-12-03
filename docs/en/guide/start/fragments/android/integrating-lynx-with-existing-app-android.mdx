@@ -139,11 +139,56 @@ dependencies {
 
 XElement is a library of native extension elements maintained by the Lynx team. It provides richer component capabilities, enabling faster adoption of Lynx in production environments and enhancing the vibrancy of the Lynx ecosystem.
 
+**Aggregate installation**
+
+Add the following to the Lynx and Service dependencies above. If app code imports an individual component's APIs, also declare that component directly.
+
+The aggregate package does not bring in ViewPager2 or the Markdown renderer. Keep the additional dependencies below for the components your templates use.
+
+<Tabs groupId='integrating-lynx-with-existing-app-android-build'>
+<Tab label="build.gradle">
+
+```groovy title=build.gradle
+dependencies {
+    implementation "org.lynxsdk.lynx:xelement:{{version:LYNX}}"
+
+    // Required when templates use <refresh>.
+    implementation "androidx.viewpager2:viewpager2:1.1.0"
+
+    // Required when templates use <markdown>.
+    implementation "org.lynxsdk.lynx:serval_markdown:0.2.9"
+    implementation "org.lynxsdk.lynx:lynxtextra:0.2.0"
+}
+```
+
+</Tab>
+<Tab label="build.gradle.kts">
+
+```kotlin title=build.gradle.kts
+dependencies {
+    implementation("org.lynxsdk.lynx:xelement:{{version:LYNX}}")
+
+    // Required when templates use <refresh>.
+    implementation("androidx.viewpager2:viewpager2:1.1.0")
+
+    // Required when templates use <markdown>.
+    implementation("org.lynxsdk.lynx:serval_markdown:0.2.9")
+    implementation("org.lynxsdk.lynx:lynxtextra:0.2.0")
+}
+```
+
+</Tab>
+</Tabs>
+
+**Individual installation**
+
+Omit `xelement` and keep only the component dependencies your app uses. For Refresh alone, keep `xelement-refresh` and ViewPager2.
+
 <Tabs groupId='integrating-lynx-with-existing-app-android-build'>
 <Tab label="build.gradle">
 <CodeFold height={360} toggle>
 
-```groovy title=build.gradle {20-48}
+```groovy title=build.gradle {19-46}
 dependencies {
     // lynx dependencies
     implementation "org.lynxsdk.lynx:lynx:{{version:LYNX}}"
@@ -163,8 +208,6 @@ dependencies {
     implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
     // integrating http-service
     implementation "org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}"
-    // Required when using any XElement.
-    implementation "org.lynxsdk.lynx:xelement:{{version:LYNX}}"
     // Required when templates use <input> or <textarea>.
     implementation "org.lynxsdk.lynx:xelement-input:{{version:LYNX}}"
     // Required when templates use <overlay>.
@@ -172,10 +215,10 @@ dependencies {
     // Required when templates use <svg>; servalsvg provides the SVG renderer.
     implementation "org.lynxsdk.lynx:xelement-svg:{{version:LYNX}}"
     implementation "org.lynxsdk.lynx:servalsvg:0.0.1-alpha.3"
-    // Required when templates use <markdown>; lynxtextra provides native text layout and serval_markdown provides the Markdown renderer.
+    // Required when templates use <markdown>; serval_markdown provides the Markdown renderer and lynxtextra provides native text layout.
     implementation "org.lynxsdk.lynx:xelement-markdown:{{version:LYNX}}"
-    implementation "org.lynxsdk.lynx:lynxtextra:0.1.1"
-    implementation "org.lynxsdk.lynx:serval_markdown:0.1.1"
+    implementation "org.lynxsdk.lynx:serval_markdown:0.2.9"
+    implementation "org.lynxsdk.lynx:lynxtextra:0.2.0"
     // Required when templates use <viewpager>.
     implementation "org.lynxsdk.lynx:xelement-viewpager:{{version:LYNX}}"
     // Required when templates use scroll-coordinator.
@@ -201,7 +244,7 @@ dependencies {
 <Tab label="build.gradle.kts">
 <CodeFold height={360} toggle>
 
-```kotlin title=build.gradle.kts {26-54}
+```kotlin title=build.gradle.kts {25-52}
 dependencies {
     // lynx dependencies
     implementation("org.lynxsdk.lynx:lynx:{{version:LYNX}}")
@@ -227,8 +270,6 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:4.9.0")
 
-    // Required when using any XElement.
-    implementation("org.lynxsdk.lynx:xelement:{{version:LYNX}}")
     // Required when templates use <input> or <textarea>.
     implementation("org.lynxsdk.lynx:xelement-input:{{version:LYNX}}")
     // Required when templates use <overlay>.
@@ -236,10 +277,10 @@ dependencies {
     // Required when templates use <svg>; servalsvg provides the SVG renderer.
     implementation("org.lynxsdk.lynx:xelement-svg:{{version:LYNX}}")
     implementation("org.lynxsdk.lynx:servalsvg:0.0.1-alpha.3")
-    // Required when templates use <markdown>; lynxtextra provides native text layout and serval_markdown provides the Markdown renderer.
+    // Required when templates use <markdown>; serval_markdown provides the Markdown renderer and lynxtextra provides native text layout.
     implementation("org.lynxsdk.lynx:xelement-markdown:{{version:LYNX}}")
-    implementation("org.lynxsdk.lynx:lynxtextra:0.1.1")
-    implementation("org.lynxsdk.lynx:serval_markdown:0.1.1")
+    implementation("org.lynxsdk.lynx:serval_markdown:0.2.9")
+    implementation("org.lynxsdk.lynx:lynxtextra:0.2.0")
     // Required when templates use <viewpager>.
     implementation("org.lynxsdk.lynx:xelement-viewpager:{{version:LYNX}}")
     // Required when templates use scroll-coordinator.
@@ -701,8 +742,11 @@ class MainActivity : Activity() {
 
 <div style={{ marginBottom: 30 }} />
 
-### Introduce XElement
-XElement requires additional importation in the `LynxViewBuilder`:
+### Enable XElement
+
+To use XElement components in a `LynxView`, register the corresponding behaviors with `LynxViewBuilder`.
+
+**Register all components**
 
 <Tabs groupId='integrating-lynx-with-existing-app-android'>
 <Tab label="Java">
@@ -759,6 +803,31 @@ class MainActivity : Activity() {
         return viewBuilder.build(this)
     }
 }
+```
+
+</Tab>
+</Tabs>
+
+**Register individual components**
+
+Register only the installed components. For example, for `xelement-refresh`, replace the `XElementBehaviors` import and `addBehaviors` call above with:
+
+<Tabs groupId='integrating-lynx-with-existing-app-android'>
+<Tab label="Java">
+
+```java
+import com.lynx.xelement.refresh.BehaviorGenerator;
+// In buildLynxView():
+viewBuilder.addBehaviors(BehaviorGenerator.getBehaviors());
+```
+
+</Tab>
+<Tab label="Kotlin">
+
+```kotlin
+import com.lynx.xelement.refresh.BehaviorGenerator
+// In buildLynxView():
+viewBuilder.addBehaviors(BehaviorGenerator.getBehaviors())
 ```
 
 </Tab>
