@@ -10,8 +10,8 @@ import {
   transformVersionBindings,
 } from '../src/version-bindings.mjs';
 
-const lynx = '{versionJson.LYNX_VERSION}';
-const primjs = '{versionJson.PRIMJS_VERSION}';
+const lynx = '{{version:LYNX}}';
+const primjs = '{{version:PRIMJS}}';
 const context = createVersionContext({
   LYNX_VERSION: '4.2.0',
   PRIMJS_VERSION: '4.2.1',
@@ -75,6 +75,14 @@ test('handles code grammar without evaluating broader expressions', async (t) =>
     ],
     ['unclosed', `~~~\n${lynx}`, '~~~\n4.2.0', 'mdx'],
     ['split token', '`{versionJson.\nLYNX_VERSION}`', undefined, 'mdx'],
+    ['split mustache', '`{{version:\nLYNX}}`', undefined, 'mdx'],
+    ['quoted mustache split', '> `{{version:\n> LYNX}}`', undefined, 'mdx'],
+    [
+      'exact mustache spelling',
+      '`{{ version:LYNX }} {{version: LYNX}} {{version:lynx}}`',
+      undefined,
+      'mdx',
+    ],
     [
       'quoted container split',
       '> `{versionJson.\n> LYNX_VERSION}`',
@@ -112,11 +120,17 @@ test('handles code grammar without evaluating broader expressions', async (t) =>
 });
 
 test('reports unknown and missing bindings at original source positions', () => {
-  const source = `---\r\ntitle: Test\r\n---\r\n# Heading {#id}\r\n\r\n> \`😀 {versionJson.UNKNOWN}\``;
-  assert.throws(
-    () => transformVersionBindings('中文.mdx', source, context),
-    /中文\.mdx:6:7: Unknown version binding: UNKNOWN/,
-  );
+  for (const binding of [
+    '{{version:UNKNOWN}}',
+    '{versionJson.UNKNOWN}',
+    '{{version:LYNX_VERSION}}',
+  ]) {
+    const source = `---\r\ntitle: Test\r\n---\r\n# Heading {#id}\r\n\r\n> \`😀 ${binding}\``;
+    assert.throws(
+      () => transformVersionBindings('中文.mdx', source, context),
+      /中文\.mdx:6:7: Unknown version binding:/,
+    );
+  }
   for (const value of [
     undefined,
     null,
@@ -127,15 +141,25 @@ test('reports unknown and missing bindings at original source positions', () => 
     '4`2',
     '4\\2',
   ]) {
-    assert.throws(
-      () =>
-        transformVersionBindings(
-          'test.md',
-          `\`${lynx}\``,
-          createVersionContext({ LYNX_VERSION: value }),
-        ),
-      /test\.md:1:2: Missing or invalid version value: LYNX_VERSION/,
-    );
+    for (const binding of [
+      lynx,
+      '{{version:LYNX_DEV}}',
+      primjs,
+      '{versionJson.LYNX_VERSION}',
+    ]) {
+      assert.throws(
+        () =>
+          transformVersionBindings(
+            'test.md',
+            `\`${binding}\``,
+            createVersionContext({
+              LYNX_VERSION: value,
+              PRIMJS_VERSION: value,
+            }),
+          ),
+        /test\.md:1:2: Missing or invalid version value:/,
+      );
+    }
   }
   assert.throws(() => createVersionContext(null), /JSON object/);
   assert.throws(() => createVersionContext([]), /JSON object/);
@@ -148,6 +172,30 @@ test('reports unknown and missing bindings at original source positions', () => 
     resolveVersionBindings('test.mdx', 'No bindings', context),
     [],
   );
+});
+
+test('shared keys preserve legacy output and derive dev from the host Lynx version', () => {
+  const legacy =
+    '`{versionJson.LYNX_VERSION} {versionJson.LYNX_VERSION}-dev {versionJson.PRIMJS_VERSION}`';
+  const modern = '`{{version:LYNX}} {{version:LYNX_DEV}} {{version:PRIMJS}}`';
+  for (const version of ['4.2.0', '5.0.0-rc.1']) {
+    const host = createVersionContext({
+      LYNX_VERSION: version,
+      PRIMJS_VERSION: '3.0.1',
+      LYNX_DEV: 'ignored',
+    });
+    const expected = `\`${version} ${version}-dev 3.0.1\``;
+    for (const source of [legacy, modern]) {
+      assert.equal(
+        transformVersionBindings('test.mdx', source, host).code,
+        expected,
+      );
+    }
+    assert.equal(
+      transformVersionBindings('test.mdx', `${legacy}\n\n${modern}`, host).code,
+      `${expected}\n\n${expected}`,
+    );
+  }
 });
 
 test('rejects stale or overlapping edits before producing output', () => {

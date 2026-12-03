@@ -3,7 +3,17 @@ import MagicString from 'magic-string';
 import { parseDocumentationCode } from './parser.mjs';
 
 const keys = new Set(['LYNX_VERSION', 'PRIMJS_VERSION']);
-const bindingPattern = /\{versionJson\.([A-Z][A-Z0-9_]*)\}/g;
+const bindings = new Map([
+  ['LYNX', ['LYNX_VERSION', '']],
+  ['LYNX_DEV', ['LYNX_VERSION', '-dev']],
+  ['PRIMJS', ['PRIMJS_VERSION', '']],
+]);
+const bindingPattern =
+  /\{\{version:([A-Z][A-Z0-9_]*)\}\}|\{versionJson\.([A-Z][A-Z0-9_]*)\}/g;
+
+export function hasVersionBindings(source) {
+  return source.includes('{{version:') || source.includes('{versionJson.');
+}
 
 /** Copy only the supported build inputs; never retain a mutable JSON object. */
 export function createVersionContext(metadata) {
@@ -27,7 +37,7 @@ function fail(file, source, offset, message) {
  * tokens stay separate: a binding cannot span a line or a container prefix.
  */
 export function resolveVersionBindings(file, source, context) {
-  if (!source.includes('{versionJson.')) return [];
+  if (!hasVersionBindings(source)) return [];
   const { ranges } = parseDocumentationCode(file, source);
   const edits = [];
   for (const range of ranges) {
@@ -35,10 +45,16 @@ export function resolveVersionBindings(file, source, context) {
       .slice(range.start, range.end)
       .matchAll(bindingPattern)) {
       const start = range.start + match.index;
-      const key = match[1];
-      if (!keys.has(key))
+      const key = match[1] ?? match[2];
+      const binding = match[1]
+        ? bindings.get(key)
+        : keys.has(key)
+          ? [key, '']
+          : undefined;
+      if (!binding)
         fail(file, source, start, `Unknown version binding: ${key}`);
-      const value = context?.[key];
+      const [metadataKey, suffix] = binding;
+      const value = context?.[metadataKey];
       // Version strings are inserted verbatim into Markdown code. Reject
       // delimiters and whitespace that could change the document's syntax.
       if (
@@ -51,7 +67,7 @@ export function resolveVersionBindings(file, source, context) {
         start,
         end: start + match[0].length,
         expected: match[0],
-        value,
+        value: value + suffix,
       });
     }
   }

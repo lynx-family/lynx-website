@@ -162,7 +162,7 @@ parseDocumentation('guide.md', null);
   );
   writeFileSync(
     path.join(temporary, 'guide.md'),
-    '`{versionJson.LYNX_VERSION}-{versionJson.PRIMJS_VERSION}`',
+    '`{{version:LYNX}} {{version:LYNX_DEV}} {{version:PRIMJS}} {versionJson.LYNX_VERSION}`',
   );
   run('build', process.execPath, [
     '--input-type=module',
@@ -191,7 +191,7 @@ const rsbuild = await createRsbuild({
 const build = await rsbuild.build();
 await build.close();
 const require = createRequire(import.meta.url);
-assert.equal(require(path.resolve('build/index.cjs')), '\`9.8.7-6.5.4\`');
+assert.equal(require(path.resolve('build/index.cjs')), '\`9.8.7 9.8.7-dev 6.5.4 9.8.7\`');
 `,
   ]);
   completed = true;

@@ -140,6 +140,68 @@ test('representative integration pages keep mixed alias and fragment preludes va
   }
 });
 
+test('legacy version authoring diagnostics apply only to maintained MDX code regions', async () => {
+  const source = [
+    '---',
+    'title: "{versionJson.LYNX_VERSION}"',
+    '---',
+    '# 标题 {#id}',
+    '',
+    '> `😀 {versionJson.LYNX_VERSION}-dev`',
+    '',
+    '~~~text title="{versionJson.LYNX_VERSION}"',
+    '{versionJson.PRIMJS_VERSION}',
+    '~~~',
+    '',
+    'export const example = "{versionJson.LYNX_VERSION}";',
+    '',
+    '<X value="{versionJson.LYNX_VERSION}" />',
+  ].join('\r\n');
+  const result = await lint(source);
+  assert.equal(result.fatalErrorCount, 0);
+  assert.deepEqual(
+    result.messages.map(({ ruleId, severity, line, column }) => ({
+      ruleId,
+      severity,
+      line,
+      column,
+    })),
+    [
+      {
+        ruleId: 'lynx/no-legacy-version-binding',
+        severity: 2,
+        line: 6,
+        column: 7,
+      },
+      {
+        ruleId: 'lynx/no-legacy-version-binding',
+        severity: 2,
+        line: 9,
+        column: 1,
+      },
+    ],
+  );
+  assert.equal(result.output, undefined);
+  const fixing = new ESLint({ cwd: repoRoot, fix: true });
+  assert.equal((await lint(source, filePath, fixing)).output, undefined);
+  assert.deepEqual(
+    (await lint('`{{version:LYNX}} {{version:LYNX_DEV}} {{version:PRIMJS}}`'))
+      .messages,
+    [],
+  );
+  for (const file of [
+    'docs/en/lynxtron/generated.mdx',
+    'docs/en/api/build/generated.mdx',
+    'sharedDocs/packageDocs/component.mdx',
+  ]) {
+    assert.ok(
+      !(await lint(source, file)).messages.some(
+        ({ ruleId }) => ruleId === 'lynx/no-legacy-version-binding',
+      ),
+    );
+  }
+});
+
 test('MDX and frontmatter parse failures fail the gate without executing code', async () => {
   for (const source of [
     '# Broken\n\n<Unclosed>',
