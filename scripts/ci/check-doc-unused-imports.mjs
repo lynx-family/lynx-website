@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { analyze } from 'eslint-scope';
 
+import { isAuditedDocumentationFile } from './documentation-files.mjs';
 import {
   compileDocumentation,
   parseDocumentation,
@@ -13,25 +13,9 @@ import {
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const scriptPath = fileURLToPath(import.meta.url);
-const require = createRequire(import.meta.url);
 
-// Derive generated API routes from the same manifest used by the sync script
-// instead of maintaining a second list that can drift from the package.
-const lynxStackManifest = JSON.parse(
-  readFileSync(
-    require.resolve('@lynx-js/lynx-stack-docs/manifest.json'),
-    'utf8',
-  ),
-);
-const separatelyManagedDocumentationPrefixes = [
-  'docs/en/lynxtron/',
-  'docs/zh/lynxtron/',
-  'sharedDocs/introDocs/',
-  'sharedDocs/packageDocs/',
-  ...lynxStackManifest.sections.flatMap(({ route, content }) =>
-    Object.keys(content).map((locale) => `docs/${locale}/${route}/`),
-  ),
-];
+// Preserve this checker's import contract for existing callers.
+export { isAuditedDocumentationFile } from './documentation-files.mjs';
 
 /**
  * Generated ESTree nodes lack source ranges. Give every node a nested range
@@ -125,17 +109,6 @@ export function findUnusedDocumentationImports(file, content) {
     }
     return !variable.references.some((reference) => reference.isRead());
   });
-}
-
-/** Whether a repository-relative path belongs to this site's MDX audit. */
-export function isAuditedDocumentationFile(file) {
-  return (
-    (file.startsWith('docs/') || file.startsWith('sharedDocs/')) &&
-    path.posix.extname(file) === '.mdx' &&
-    !separatelyManagedDocumentationPrefixes.some((prefix) =>
-      file.startsWith(prefix),
-    )
-  );
 }
 
 /** Select tracked docs by default, or normalize explicit CLI paths. */

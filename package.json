@@ -30,7 +30,9 @@
     "gen:living-spec": "node scripts/lynx-living-spec.js",
     "gen:og": "tsx scripts/og/generate.ts",
     "gen:og:assets": "node scripts/og/prepare-assets.mjs",
-    "lint:react": "eslint src theme",
+    "lint": "pnpm lint:react && pnpm lint:mdx",
+    "lint:mdx": "node scripts/lint/docs.mjs",
+    "lint:react": "eslint src theme --max-warnings 0",
     "prepare": "husky && pnpm prepare:docs && pnpm prepare:compat-data && pnpm prepare:examples",
     "prepare:compat-data": "pnpm --filter @lynx-js/lynx-compat-data run build:package && pnpm gen:compat-stats && pnpm prepare:lynx-compat-data",
     "prepare:docs": "pnpm sync:lynx-stack-docs && pnpm sync:skills-docs",
@@ -56,11 +58,13 @@
     "zhlint": "zhlint 'docs/zh/**/*.{md,mdx}'"
   },
   "lint-staged": {
+    "*.{js,jsx,ts,tsx}": "eslint --max-warnings 0 --no-warn-ignored",
     "*.{js,jsx,ts,tsx,md,mdx,json,yml,yaml,css,scss}": "prettier --write",
     "*.{md,mdx}": [
       "cspell lint -c cspell.json --no-must-find-files",
       "node scripts/ci/check-doc-import-boundaries.mjs",
       "node scripts/ci/check-doc-import-placement.mjs",
+      "node scripts/lint/docs.mjs",
       "node scripts/ci/check-doc-unused-imports.mjs",
       "node scripts/ci/check-go-components.mjs"
     ],
@@ -132,6 +136,7 @@
     "@types/semver": "^7.7.1",
     "cspell": "^8.19.4",
     "eslint": "^10.15.0",
+    "eslint-plugin-mdx": "^3.10.1",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-scope": "^9.1.2",
     "gray-matter": "^4.0.3",
