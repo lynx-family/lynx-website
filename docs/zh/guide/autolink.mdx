@@ -1,10 +1,14 @@
+---
+description: '为 Lynx 应用接入 Autolink 并开发原生库。'
+---
+
 import { APITable, PlatformTabs } from '@lynx';
 
 # 原生库与 Autolink
 
 Lynx 原生库是一个 npm 包，可以打包元件、原生模块和 Service 中的任意组合，供宿主 Lynx 应用消费。在此之前，这些能力只能在每个宿主应用里各接一次，Android、iOS 和 HarmonyOS 还要分别写一遍。Autolink 是配套的集成机制，让宿主应用自动发现 `node_modules` 中安装的库，并接入它们的原生能力，避免为每个元件、原生模块或 Service 手动写注册代码。
 
-Autolink 在 Android 和 iOS 上提供应用级全局注册。HarmonyOS 接入方式已在下文说明，但尚未包含在正式发布的 Lynx SDK 中。Autolink 也覆盖 Lynxtron 原生库使用的包元数据和宿主加载，但不会生成单个 `LynxView` 的局部 Library 注册或 Web 接入代码。
+Autolink 在 Android、iOS 和 HarmonyOS 上提供应用级全局注册。SDK 支持范围见[平台兼容性](#平台兼容性)，各平台的工具要求见[接入 Autolink](#接入-autolink)。Autolink 也覆盖 Lynxtron 原生库使用的包元数据和宿主加载，但不会生成单个 `LynxView` 的局部 Library 注册或 Web 接入代码。
 
 本页分为两部分：要在应用里用上一个已有的库，从[使用库](#使用库)开始；要把自己的原生能力发布成库，从[开发库](#开发库)开始。想先建立整体印象，可以直接看 [Autolink 工作原理](#autolink-工作原理)。
 
@@ -18,7 +22,7 @@ Autolink 在 Android 和 iOS 上提供应用级全局注册。HarmonyOS 接入�
 
 :::note 工具可用性
 
-请使用与应用 Lynx SDK 同一发布渠道的 Autolink 工具。相关 package 和 plugin 名称如下：
+Android Gradle 插件和 iOS CocoaPods gem 使用应用的 Lynx SDK 版本。HarmonyOS Hvigor 插件和 npm 库创建/codegen 工具各自使用独立版本号，请按下文各平台的前置条件和版本接入。相关 package 和 plugin 名称如下：
 
 - npm：`create-lynx-library` 和 `@lynx-js/autolink-codegen`（`lynx-autolink-codegen` binary）
 - Android：Gradle plugin `org.lynxsdk.lynx.library-settings` 和 `org.lynxsdk.lynx.library-build`
@@ -26,7 +30,7 @@ Autolink 在 Android 和 iOS 上提供应用级全局注册。HarmonyOS 接入�
 - HarmonyOS：Hvigor plugin `@lynx-js/lynx-library-plugin`
 - Lynxtron：`create-lynx-library` 可以生成 shared native library 包，`@lynx-js/lynxtron-dev-plugins` 通过 `pluginLynxtron()` 提供宿主侧加载能力。
 
-如果当前配置的 registry 还无法解析其中某个包，说明你使用的 Lynx SDK 发布版本尚未在该 registry 中包含 Native Autolink。此时请继续使用既有手动原生注册方式，等待匹配版本发布后再接入。
+如果当前配置的 registry 无法解析所需的包版本，请继续使用既有手动原生注册方式，等待该版本可用后再接入。
 
 :::
 
@@ -96,7 +100,7 @@ lynx-app/
 
 ```groovy
 plugins {
-  id 'org.lynxsdk.lynx.library-settings' version '4.0.1'
+  id 'org.lynxsdk.lynx.library-settings' version '{{version:LYNX}}'
 }
 ```
 
@@ -105,7 +109,7 @@ plugins {
 ```groovy
 plugins {
   id 'com.android.application'
-  id 'org.lynxsdk.lynx.library-build' version '4.0.1'
+  id 'org.lynxsdk.lynx.library-build' version '{{version:LYNX}}'
 }
 ```
 
@@ -115,7 +119,15 @@ Gradle sync/build 后，Autolink 会生成固定的 Android registry 入口并�
 
 <PlatformTabs.Tab platform="ios">
 
-在 iOS 构建环境中安装 `cocoapods-lynx-library` gem。然后在应用的 Podfile 中加入 pod 源和 CocoaPods plugin，并调用 `use_lynx_library!`。执行 `pod install` 时，插件会加入库的 podspec 和生成的 registry pod：
+使用 CocoaPods 1.11.0 或更高版本。在 iOS 构建环境中安装与应用 Lynx SDK 版本一致的 [`cocoapods-lynx-library` gem](https://rubygems.org/gems/cocoapods-lynx-library)：
+
+```bash
+gem install cocoapods-lynx-library -v {{version:LYNX}}
+```
+
+如果工程使用 Bundler，请在 `Gemfile` 中声明相同的 gem 版本，并通过 `bundle exec` 运行 CocoaPods。
+
+然后在应用的 Podfile 中加入 pod 源和 CocoaPods plugin，并调用 `use_lynx_library!`。执行 `pod install` 时，插件会加入库的 podspec 和生成的 registry pod：
 
 ```ruby
 source 'https://cdn.cocoapods.org/'
@@ -133,6 +145,8 @@ end
 </PlatformTabs.Tab>
 
 <PlatformTabs.Tab platform="harmony">
+
+HarmonyOS SDK 支持范围见[平台兼容性](#平台兼容性)。使用 Node.js 18 或更高版本，以及 5.0.0 或更高版本的 `@ohos/hvigor` 和 `@ohos/hvigor-ohos-plugin`。[`@lynx-js/lynx-library-plugin` 0.1.0](https://www.npmjs.com/package/@lynx-js/lynx-library-plugin/v/0.1.0) 已发布，其版本独立于 SDK HAR 包。
 
 在 HarmonyOS 工程根目录的 `hvigor/hvigor-config.json5` 中添加插件依赖：
 

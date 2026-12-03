@@ -1,10 +1,14 @@
+---
+description: 'Set up Autolink and develop native libraries for Lynx apps.'
+---
+
 import { APITable, PlatformTabs } from '@lynx';
 
 # Native Libraries and Autolink
 
 A Lynx native library is an npm package that ships any combination of Elements, Native Modules, and Services for a host Lynx app to consume. Before this, those capabilities had to be wired up once per host app, with a separate pass for Android, iOS, and HarmonyOS. Autolink is the companion integration mechanism that lets the host app discover libraries installed under `node_modules` and connect their native capabilities without wiring each Element, Native Module, or Service by hand.
 
-Autolink provides app-wide registration on Android and iOS. HarmonyOS integration is documented below but is not yet available in a released Lynx SDK. Autolink also covers the package metadata and host loading used by Lynxtron native libraries, but does not generate per-`LynxView` library registration or Web integration code.
+Autolink provides app-wide registration on Android, iOS, and HarmonyOS. See [Platform Compatibility](#platform-compatibility) for SDK support and [Set Up Autolink](#set-up-autolink) for platform tooling requirements. Autolink also covers the package metadata and host loading used by Lynxtron native libraries, but does not generate per-`LynxView` library registration or Web integration code.
 
 This page has two halves: to use an existing library in your app, start from [Consuming a Library](#consuming-a-library); to publish your own native capability as a library, start from [Authoring a Library](#authoring-a-library). If you would rather understand the machinery first, read [How Autolink Works](#how-autolink-works).
 
@@ -18,7 +22,7 @@ This page has two halves: to use an existing library in your app, start from [Co
 
 :::note Tooling Availability
 
-Use Autolink tooling from the same Lynx release channel as your app. The package and plugin names are:
+The Android Gradle plugins and iOS CocoaPods gem use the app's Lynx SDK version. The HarmonyOS Hvigor plugin and npm library creation/codegen tools have their own version numbers; use the platform prerequisites and versions below. The package and plugin names are:
 
 - npm: `create-lynx-library` and `@lynx-js/autolink-codegen` (`lynx-autolink-codegen` binary)
 - Android: Gradle plugins `org.lynxsdk.lynx.library-settings` and `org.lynxsdk.lynx.library-build`
@@ -26,7 +30,7 @@ Use Autolink tooling from the same Lynx release channel as your app. The package
 - HarmonyOS: Hvigor plugin `@lynx-js/lynx-library-plugin`
 - Lynxtron: `create-lynx-library` can generate shared native library packages, and `@lynx-js/lynxtron-dev-plugins` provides host-side loading through `pluginLynxtron()`.
 
-If one of these packages cannot be resolved from your configured registries, your current Lynx SDK release does not include Native Autolink in that registry yet. Keep using the existing manual native registration flow until the matching release is available.
+If a required package version cannot be resolved from your configured registries, keep using the existing manual native registration flow until that version is available.
 
 :::
 
@@ -96,7 +100,7 @@ Enable the settings plugin in `settings.gradle` so library Android projects can 
 
 ```groovy
 plugins {
-  id 'org.lynxsdk.lynx.library-settings' version '4.0.1'
+  id 'org.lynxsdk.lynx.library-settings' version '{{version:LYNX}}'
 }
 ```
 
@@ -105,7 +109,7 @@ Enable the build plugin in the Android application project so the generated regi
 ```groovy
 plugins {
   id 'com.android.application'
-  id 'org.lynxsdk.lynx.library-build' version '4.0.1'
+  id 'org.lynxsdk.lynx.library-build' version '{{version:LYNX}}'
 }
 ```
 
@@ -115,7 +119,15 @@ After Gradle sync/build, Autolink generates a fixed Android registry entry and a
 
 <PlatformTabs.Tab platform="ios">
 
-Install the `cocoapods-lynx-library` gem in your iOS build environment. Then add the pod sources and the CocoaPods plugin to the app's Podfile and call `use_lynx_library!` so podspecs from installed libraries and the generated registry pod are added during `pod install`:
+Use CocoaPods 1.11.0 or later. Install the [`cocoapods-lynx-library` gem](https://rubygems.org/gems/cocoapods-lynx-library) with the app's Lynx SDK version in your iOS build environment:
+
+```bash
+gem install cocoapods-lynx-library -v {{version:LYNX}}
+```
+
+If your project uses Bundler, declare the same gem version in `Gemfile` and run CocoaPods through `bundle exec`.
+
+Then add the pod sources and the CocoaPods plugin to the app's Podfile and call `use_lynx_library!` so podspecs from installed libraries and the generated registry pod are added during `pod install`:
 
 ```ruby
 source 'https://cdn.cocoapods.org/'
@@ -133,6 +145,8 @@ After `pod install`, Autolink generates the registry pod and hooks it into the L
 </PlatformTabs.Tab>
 
 <PlatformTabs.Tab platform="harmony">
+
+See [Platform Compatibility](#platform-compatibility) for supported HarmonyOS SDK versions. Use Node.js 18 or later and `@ohos/hvigor` and `@ohos/hvigor-ohos-plugin` 5.0.0 or later. The [`@lynx-js/lynx-library-plugin` 0.1.0 release](https://www.npmjs.com/package/@lynx-js/lynx-library-plugin/v/0.1.0) is published independently of the SDK HAR packages.
 
 Add the plugin dependency to `hvigor/hvigor-config.json5` in the HarmonyOS project root:
 
