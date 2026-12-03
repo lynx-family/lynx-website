@@ -33,7 +33,7 @@ import { PlatformTabs } from '@lynx';
 
 ### 切换为 Lynx 开发版本
 
-在 `Podfile` 里，将 Lynx 组件版本号改为开发版本。
+在 `Podfile` 里，将 `Lynx`、`LynxDevtool` 和 `LynxService` 的版本号一并改为对应的开发版本。
 请确保 Podfile 已按 [Lynx 集成指南](/guide/start/integrate-with-existing-apps.html?platform=ios) 声明 `lynx-family` Specs 仓库作为源。
 
 ```ruby title="Podfile"
@@ -42,7 +42,13 @@ pod 'Lynx', '{{version:LYNX_DEV}}' # [!code ++]
 
 pod 'LynxDevtool', '{{version:LYNX}}' # [!code --]
 pod 'LynxDevtool', '{{version:LYNX_DEV}}' # [!code ++]
+
+pod 'LynxService', '{{version:LYNX}}', :subspecs => ['Devtool'] # [!code --]
+pod 'LynxService', '{{version:LYNX_DEV}}', :subspecs => ['Devtool'] # [!code ++]
 ```
+
+示例展示了 DevTool 集成指南要求的 `Devtool` 子组件。请在同一 `LynxService` 版本下保留此前已选的所有子组件，包括 `Image`、`Log` 和 `Http`。
+如果应用还使用了 `XElement`，也需将其声明切换到对应的开发版本，并保留已选的子组件。PrimJS 和第三方依赖继续使用各自要求的版本。
 
 ### 安装依赖
 
