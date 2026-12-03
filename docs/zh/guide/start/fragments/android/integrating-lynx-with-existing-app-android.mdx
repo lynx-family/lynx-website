@@ -67,7 +67,7 @@ android.useAndroidX=true
 <Tab label="build.gradle">
 <CodeFold height={360} toggle>
 
-```groovy title=build.gradle {8-24}
+```groovy title=build.gradle {8-23}
 dependencies {
     // lynx dependencies
     implementation "org.lynxsdk.lynx:lynx:{{version:LYNX}}"
@@ -75,23 +75,22 @@ dependencies {
     implementation "org.lynxsdk.lynx:lynx-trace:{{version:LYNX}}"
     implementation "org.lynxsdk.lynx:primjs:{{version:PRIMJS}}"
 
+    // integrating log-service
+    implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
+    // integrating http-service
+    implementation "org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}"
     // integrating image-service
     implementation "org.lynxsdk.lynx:lynx-service-image:{{version:LYNX}}"
 
-    // image-service dependencies, if not added, images cannot be loaded; if the host APP needs to use other image libraries, you can customize the image-service and remove this dependency
+    // 默认 HTTP Service 需要此依赖。如果自定义 HTTP Service 不使用 OkHttp，可以省略。
+    implementation "com.squareup.okhttp3:okhttp:4.9.0"
+
+    // 默认 Image Service 需要这些依赖。如果自定义 Image Service 不使用 Fresco，可以省略。
     implementation "com.facebook.fresco:fresco:2.3.0"
     implementation "com.facebook.fresco:animated-gif:2.3.0"
     implementation "com.facebook.fresco:animated-webp:2.3.0"
     implementation "com.facebook.fresco:webpsupport:2.3.0"
     implementation "com.facebook.fresco:animated-base:2.3.0"
-
-    implementation "com.squareup.okhttp3:okhttp:4.9.0"
-
-    // integrating log-service
-    implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
-
-    // integrating http-service
-    implementation "org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}"
 }
 ```
 
@@ -101,7 +100,7 @@ dependencies {
 <Tab label="build.gradle.kts">
 <CodeFold height={360} toggle>
 
-```kotlin title=build.gradle.kts {8-24}
+```kotlin title=build.gradle.kts {8-23}
 dependencies {
     // lynx dependencies
     implementation("org.lynxsdk.lynx:lynx:{{version:LYNX}}")
@@ -109,23 +108,22 @@ dependencies {
     implementation("org.lynxsdk.lynx:lynx-trace:{{version:LYNX}}")
     implementation("org.lynxsdk.lynx:primjs:{{version:PRIMJS}}")
 
+    // integrating log-service
+    implementation("org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}")
+    // integrating http-service
+    implementation("org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}")
     // integrating image-service
     implementation("org.lynxsdk.lynx:lynx-service-image:{{version:LYNX}}")
 
-    // image-service dependencies, if not added, images cannot be loaded; if the host APP needs to use other image libraries, you can customize the image-service and remove this dependency
+    // 默认 HTTP Service 需要此依赖。如果自定义 HTTP Service 不使用 OkHttp，可以省略。
+    implementation("com.squareup.okhttp3:okhttp:4.9.0")
+
+    // 默认 Image Service 需要这些依赖。如果自定义 Image Service 不使用 Fresco，可以省略。
     implementation("com.facebook.fresco:fresco:2.3.0")
     implementation("com.facebook.fresco:animated-gif:2.3.0")
     implementation("com.facebook.fresco:animated-webp:2.3.0")
     implementation("com.facebook.fresco:webpsupport:2.3.0")
     implementation("com.facebook.fresco:animated-base:2.3.0")
-
-    // integrating log-service
-    implementation("org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}")
-
-    // integrating http-service
-    implementation("org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}")
-
-    implementation("com.squareup.okhttp3:okhttp:4.9.0")
 }
 ```
 
@@ -140,32 +138,83 @@ dependencies {
 
 XElement 是 Lynx 团队维护的客户端扩展元件集合，提供更丰富的元件能力，帮助 Lynx 更快地应用于生产环境，并提升 Lynx 生态的活力。
 
+**聚合接入**
+
+保留上方的 Lynx 和 Lynx Service 依赖，再按下面的示例添加 `xelement` 和所需的补充依赖。
+
+聚合包会在运行时引入各个元件包，因此仅在模板中使用元件时，无需单独声明对应的元件包。如果应用的 Java 或 Kotlin 代码使用了某个元件包中的类，请在使用该类的 Gradle 模块中直接声明对应的元件包，使编译器能找到该类。
+
+<Tabs groupId='integrating-lynx-with-existing-app-android-build'>
+<Tab label="build.gradle">
+
+```groovy title=build.gradle
+dependencies {
+    implementation "org.lynxsdk.lynx:xelement:{{version:LYNX}}"
+
+    // 仅在模板使用 <refresh> 时需要。
+    implementation "androidx.viewpager2:viewpager2:1.1.0"
+
+    // 仅在模板使用 <markdown> 时需要。
+    implementation "org.lynxsdk.lynx:serval_markdown:0.2.9"
+    implementation "org.lynxsdk.lynx:lynxtextra:0.2.0"
+}
+```
+
+</Tab>
+<Tab label="build.gradle.kts">
+
+```kotlin title=build.gradle.kts
+dependencies {
+    implementation("org.lynxsdk.lynx:xelement:{{version:LYNX}}")
+
+    // 仅在模板使用 <refresh> 时需要。
+    implementation("androidx.viewpager2:viewpager2:1.1.0")
+
+    // 仅在模板使用 <markdown> 时需要。
+    implementation("org.lynxsdk.lynx:serval_markdown:0.2.9")
+    implementation("org.lynxsdk.lynx:lynxtextra:0.2.0")
+}
+```
+
+</Tab>
+</Tabs>
+
+**按需接入**
+
+下面是完整的 `dependencies` 示例，包含 Lynx 和 Lynx Service 依赖。元件部分不添加 `xelement`，只声明应用用到的元件包及其所需的依赖。
+
+- 如果使用 `xelement-refresh`，还需声明 ViewPager2。
+- 如果使用 `xelement-markdown`，还需声明 `serval_markdown` 和 `lynxtextra`。
+
 <Tabs groupId='integrating-lynx-with-existing-app-android-build'>
 <Tab label="build.gradle">
 <CodeFold height={360} toggle>
 
-```groovy title=build.gradle {20-48}
+```groovy title=build.gradle {25-50}
 dependencies {
     // lynx dependencies
     implementation "org.lynxsdk.lynx:lynx:{{version:LYNX}}"
     implementation "org.lynxsdk.lynx:lynx-jssdk:{{version:LYNX}}"
     implementation "org.lynxsdk.lynx:lynx-trace:{{version:LYNX}}"
     implementation "org.lynxsdk.lynx:primjs:{{version:PRIMJS}}"
+
+    // integrating log-service
+    implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
+    // integrating http-service
+    implementation "org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}"
     // integrating image-service
     implementation "org.lynxsdk.lynx:lynx-service-image:{{version:LYNX}}"
-    // image-service dependencies, if not added, images cannot be loaded; if the host APP needs to use other image libraries, you can customize the image-service and remove this dependency
+
+    // 默认 HTTP Service 需要此依赖。如果自定义 HTTP Service 不使用 OkHttp，可以省略。
+    implementation "com.squareup.okhttp3:okhttp:4.9.0"
+
+    // 默认 Image Service 需要这些依赖。如果自定义 Image Service 不使用 Fresco，可以省略。
     implementation "com.facebook.fresco:fresco:2.3.0"
     implementation "com.facebook.fresco:animated-gif:2.3.0"
     implementation "com.facebook.fresco:animated-webp:2.3.0"
     implementation "com.facebook.fresco:webpsupport:2.3.0"
     implementation "com.facebook.fresco:animated-base:2.3.0"
-    implementation "com.squareup.okhttp3:okhttp:4.9.0"
-    // integrating log-service
-    implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
-    // integrating http-service
-    implementation "org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}"
-    // 使用任意 XElement 时都需要。
-    implementation "org.lynxsdk.lynx:xelement:{{version:LYNX}}"
+
     // 仅在模板使用 <input> 或 <textarea> 时需要。
     implementation "org.lynxsdk.lynx:xelement-input:{{version:LYNX}}"
     // 仅在模板使用 <overlay> 时需要。
@@ -173,17 +222,16 @@ dependencies {
     // 仅在模板使用 <svg> 时需要；servalsvg 提供 SVG 渲染能力。
     implementation "org.lynxsdk.lynx:xelement-svg:{{version:LYNX}}"
     implementation "org.lynxsdk.lynx:servalsvg:0.0.1-alpha.3"
-    // 仅在模板使用 <markdown> 时需要；lynxtextra 提供原生文本排版能力，serval_markdown 提供 Markdown 渲染能力。
+    // 仅在模板使用 <markdown> 时需要；serval_markdown 提供 Markdown 渲染能力，lynxtextra 提供原生文本排版能力。
     implementation "org.lynxsdk.lynx:xelement-markdown:{{version:LYNX}}"
-    implementation "org.lynxsdk.lynx:lynxtextra:0.1.1"
-    implementation "org.lynxsdk.lynx:serval_markdown:0.1.1"
+    implementation "org.lynxsdk.lynx:serval_markdown:0.2.9"
+    implementation "org.lynxsdk.lynx:lynxtextra:0.2.0"
     // 仅在模板使用 <viewpager> 时需要。
     implementation "org.lynxsdk.lynx:xelement-viewpager:{{version:LYNX}}"
-    // 仅在模板使用 scroll-coordinator 时需要。
+    // 仅在模板使用 <scroll-coordinator> 时需要。
     implementation "org.lynxsdk.lynx:xelement-scroll-coordinator:{{version:LYNX}}"
-    // 仅在模板使用下拉刷新时需要。
+    // 仅在模板使用 <refresh> 时需要；底层刷新库依赖 ViewPager2 来识别可滚动内容。
     implementation "org.lynxsdk.lynx:xelement-refresh:{{version:LYNX}}"
-    // xelement-refresh 通过 refresh-layout-kernel 间接使用 ViewPager2，但后者并未声明该依赖。
     implementation "androidx.viewpager2:viewpager2:1.1.0"
     // 仅在模板使用 <blur-view> 时需要。
     implementation "org.lynxsdk.lynx:xelement-blur-view:{{version:LYNX}}"
@@ -191,7 +239,7 @@ dependencies {
     implementation "org.lynxsdk.lynx:xelement-video:{{version:LYNX}}"
     // 仅在模板使用 <webview> 时需要。
     implementation "org.lynxsdk.lynx:xelement-webview:{{version:LYNX}}"
-    // 仅在模板使用 AnimaX 动画时需要。
+    // 仅在模板使用 <animax-view> 时需要。
     implementation "org.lynxsdk.lynx:xelement-animax:{{version:LYNX}}"
 }
 ```
@@ -202,7 +250,7 @@ dependencies {
 <Tab label="build.gradle.kts">
 <CodeFold height={360} toggle>
 
-```kotlin title=build.gradle.kts {26-54}
+```kotlin title=build.gradle.kts {25-50}
 dependencies {
     // lynx dependencies
     implementation("org.lynxsdk.lynx:lynx:{{version:LYNX}}")
@@ -210,26 +258,23 @@ dependencies {
     implementation("org.lynxsdk.lynx:lynx-trace:{{version:LYNX}}")
     implementation("org.lynxsdk.lynx:primjs:{{version:PRIMJS}}")
 
+    // integrating log-service
+    implementation("org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}")
+    // integrating http-service
+    implementation("org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}")
     // integrating image-service
     implementation("org.lynxsdk.lynx:lynx-service-image:{{version:LYNX}}")
 
-    // image-service dependencies, if not added, images cannot be loaded; if the host APP needs to use other image libraries, you can customize the image-service and remove this dependency
+    // 默认 HTTP Service 需要此依赖。如果自定义 HTTP Service 不使用 OkHttp，可以省略。
+    implementation("com.squareup.okhttp3:okhttp:4.9.0")
+
+    // 默认 Image Service 需要这些依赖。如果自定义 Image Service 不使用 Fresco，可以省略。
     implementation("com.facebook.fresco:fresco:2.3.0")
     implementation("com.facebook.fresco:animated-gif:2.3.0")
     implementation("com.facebook.fresco:animated-webp:2.3.0")
     implementation("com.facebook.fresco:webpsupport:2.3.0")
     implementation("com.facebook.fresco:animated-base:2.3.0")
 
-    // integrating log-service
-    implementation("org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}")
-
-    // integrating http-service
-    implementation("org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}")
-
-    implementation("com.squareup.okhttp3:okhttp:4.9.0")
-
-    // 使用任意 XElement 时都需要。
-    implementation("org.lynxsdk.lynx:xelement:{{version:LYNX}}")
     // 仅在模板使用 <input> 或 <textarea> 时需要。
     implementation("org.lynxsdk.lynx:xelement-input:{{version:LYNX}}")
     // 仅在模板使用 <overlay> 时需要。
@@ -237,17 +282,16 @@ dependencies {
     // 仅在模板使用 <svg> 时需要；servalsvg 提供 SVG 渲染能力。
     implementation("org.lynxsdk.lynx:xelement-svg:{{version:LYNX}}")
     implementation("org.lynxsdk.lynx:servalsvg:0.0.1-alpha.3")
-    // 仅在模板使用 <markdown> 时需要；lynxtextra 提供原生文本排版能力，serval_markdown 提供 Markdown 渲染能力。
+    // 仅在模板使用 <markdown> 时需要；serval_markdown 提供 Markdown 渲染能力，lynxtextra 提供原生文本排版能力。
     implementation("org.lynxsdk.lynx:xelement-markdown:{{version:LYNX}}")
-    implementation("org.lynxsdk.lynx:lynxtextra:0.1.1")
-    implementation("org.lynxsdk.lynx:serval_markdown:0.1.1")
+    implementation("org.lynxsdk.lynx:serval_markdown:0.2.9")
+    implementation("org.lynxsdk.lynx:lynxtextra:0.2.0")
     // 仅在模板使用 <viewpager> 时需要。
     implementation("org.lynxsdk.lynx:xelement-viewpager:{{version:LYNX}}")
-    // 仅在模板使用 scroll-coordinator 时需要。
+    // 仅在模板使用 <scroll-coordinator> 时需要。
     implementation("org.lynxsdk.lynx:xelement-scroll-coordinator:{{version:LYNX}}")
-    // 仅在模板使用下拉刷新时需要。
+    // 仅在模板使用 <refresh> 时需要；底层刷新库依赖 ViewPager2 来识别可滚动内容。
     implementation("org.lynxsdk.lynx:xelement-refresh:{{version:LYNX}}")
-    // xelement-refresh 通过 refresh-layout-kernel 间接使用 ViewPager2，但后者并未声明该依赖。
     implementation("androidx.viewpager2:viewpager2:1.1.0")
     // 仅在模板使用 <blur-view> 时需要。
     implementation("org.lynxsdk.lynx:xelement-blur-view:{{version:LYNX}}")
@@ -255,7 +299,7 @@ dependencies {
     implementation("org.lynxsdk.lynx:xelement-video:{{version:LYNX}}")
     // 仅在模板使用 <webview> 时需要。
     implementation("org.lynxsdk.lynx:xelement-webview:{{version:LYNX}}")
-    // 仅在模板使用 AnimaX 动画时需要。
+    // 仅在模板使用 <animax-view> 时需要。
     implementation("org.lynxsdk.lynx:xelement-animax:{{version:LYNX}}")
 }
 ```
@@ -696,9 +740,11 @@ class MainActivity : Activity() {
 
 <div style={{ marginBottom: 30 }} />
 
-### 引入 XElement
-XElement 需要额外在`LynxViewBuilder `中被引入：
+### 启用 XElement
 
+使用 XElement 时，请通过 `LynxViewBuilder` 注册对应的 `Behavior`。
+
+**注册所有组件**
 
 <Tabs groupId='integrating-lynx-with-existing-app-android'>
 <Tab label="Java">
@@ -755,6 +801,31 @@ class MainActivity : Activity() {
         return viewBuilder.build(this)
     }
 }
+```
+
+</Tab>
+</Tabs>
+
+**按需注册组件**
+
+只注册已安装的元件。例如，使用 `xelement-refresh` 时，将上方的 `XElementBehaviors` 导入和 `addBehaviors` 调用替换为：
+
+<Tabs groupId='integrating-lynx-with-existing-app-android'>
+<Tab label="Java">
+
+```java
+import com.lynx.xelement.refresh.BehaviorGenerator;
+// 在 buildLynxView() 中：
+viewBuilder.addBehaviors(BehaviorGenerator.getBehaviors());
+```
+
+</Tab>
+<Tab label="Kotlin">
+
+```kotlin
+import com.lynx.xelement.refresh.BehaviorGenerator
+// 在 buildLynxView() 中：
+viewBuilder.addBehaviors(BehaviorGenerator.getBehaviors())
 ```
 
 </Tab>
