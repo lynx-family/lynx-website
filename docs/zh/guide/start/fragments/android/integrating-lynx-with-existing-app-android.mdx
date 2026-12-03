@@ -140,11 +140,42 @@ dependencies {
 
 XElement 是 Lynx 团队维护的客户端扩展元件集合，提供更丰富的元件能力，帮助 Lynx 更快地应用于生产环境，并提升 Lynx 生态的活力。
 
+**聚合接入**
+
+在上方的 Lynx 和 Service 依赖基础上添加以下依赖。如果应用代码直接使用某个元件包的 API，还需直接声明该元件包。
+
+<Tabs groupId='integrating-lynx-with-existing-app-android-build'>
+<Tab label="build.gradle">
+
+```groovy title=build.gradle
+dependencies {
+    implementation "org.lynxsdk.lynx:xelement:{{version:LYNX}}"
+    implementation "androidx.viewpager2:viewpager2:1.1.0" // 下拉刷新需要此依赖。
+}
+```
+
+</Tab>
+<Tab label="build.gradle.kts">
+
+```kotlin title=build.gradle.kts
+dependencies {
+    implementation("org.lynxsdk.lynx:xelement:{{version:LYNX}}")
+    implementation("androidx.viewpager2:viewpager2:1.1.0") // 下拉刷新需要此依赖。
+}
+```
+
+</Tab>
+</Tabs>
+
+**按需接入**
+
+省略 `xelement`，只保留应用使用的元件依赖。如果只使用下拉刷新，保留 `xelement-refresh` 和 ViewPager2。
+
 <Tabs groupId='integrating-lynx-with-existing-app-android-build'>
 <Tab label="build.gradle">
 <CodeFold height={360} toggle>
 
-```groovy title=build.gradle {20-48}
+```groovy title=build.gradle {19-46}
 dependencies {
     // lynx dependencies
     implementation "org.lynxsdk.lynx:lynx:{{version:LYNX}}"
@@ -164,8 +195,6 @@ dependencies {
     implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
     // integrating http-service
     implementation "org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}"
-    // 使用任意 XElement 时都需要。
-    implementation "org.lynxsdk.lynx:xelement:{{version:LYNX}}"
     // 仅在模板使用 <input> 或 <textarea> 时需要。
     implementation "org.lynxsdk.lynx:xelement-input:{{version:LYNX}}"
     // 仅在模板使用 <overlay> 时需要。
@@ -202,7 +231,7 @@ dependencies {
 <Tab label="build.gradle.kts">
 <CodeFold height={360} toggle>
 
-```kotlin title=build.gradle.kts {26-54}
+```kotlin title=build.gradle.kts {25-52}
 dependencies {
     // lynx dependencies
     implementation("org.lynxsdk.lynx:lynx:{{version:LYNX}}")
@@ -228,8 +257,6 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:4.9.0")
 
-    // 使用任意 XElement 时都需要。
-    implementation("org.lynxsdk.lynx:xelement:{{version:LYNX}}")
     // 仅在模板使用 <input> 或 <textarea> 时需要。
     implementation("org.lynxsdk.lynx:xelement-input:{{version:LYNX}}")
     // 仅在模板使用 <overlay> 时需要。
@@ -699,6 +726,7 @@ class MainActivity : Activity() {
 ### 引入 XElement
 XElement 需要额外在`LynxViewBuilder `中被引入：
 
+**聚合接入**
 
 <Tabs groupId='integrating-lynx-with-existing-app-android'>
 <Tab label="Java">
@@ -755,6 +783,31 @@ class MainActivity : Activity() {
         return viewBuilder.build(this)
     }
 }
+```
+
+</Tab>
+</Tabs>
+
+**按需接入**
+
+只注册已安装的元件。例如，使用 `xelement-refresh` 时，将上方的 `XElementBehaviors` 导入和 `addBehaviors` 调用替换为：
+
+<Tabs groupId='integrating-lynx-with-existing-app-android'>
+<Tab label="Java">
+
+```java
+import com.lynx.xelement.refresh.BehaviorGenerator;
+// 在 buildLynxView() 中：
+viewBuilder.addBehaviors(BehaviorGenerator.getBehaviors());
+```
+
+</Tab>
+<Tab label="Kotlin">
+
+```kotlin
+import com.lynx.xelement.refresh.BehaviorGenerator
+// 在 buildLynxView() 中：
+viewBuilder.addBehaviors(BehaviorGenerator.getBehaviors())
 ```
 
 </Tab>
