@@ -34,7 +34,7 @@ function setup(options) {
       hooks.descriptor = descriptor;
       hooks.transform = (overrides = {}) =>
         handler({
-          code: '`{versionJson.LYNX_VERSION}`',
+          code: '`{{version:LYNX}}`',
           resourcePath: '/downstream/sharedDocs/fragment.mdx',
           resourceQuery: '',
           environment: { name: 'web' },
@@ -67,7 +67,7 @@ test('applies the same snapshot in every compiler and refreshes each build cycle
     assert.equal(result.code, '`4.2.0`');
     assert.equal(
       JSON.parse(result.map).sourcesContent[0],
-      '`{versionJson.LYNX_VERSION}`',
+      '`{{version:LYNX}}`',
     );
   }
   assert.deepEqual(dependencies, [versionFile, versionFile, versionFile]);
@@ -86,7 +86,7 @@ test('keeps raw requests and explicitly literal documents unchanged', async (t) 
     literalDocuments: [literal],
   });
   await hooks.build();
-  const source = '`{versionJson.UNKNOWN}`';
+  const source = '`{{version:UNKNOWN}} {versionJson.UNKNOWN}`';
   for (const resourceQuery of ['?raw', '?raw=true', '?other=1&raw']) {
     assert.equal(hooks.transform({ code: source, resourceQuery }), source);
   }
@@ -166,7 +166,7 @@ test('watch and development compilation recover from invalid or missing metadata
         assert.equal(hooks.transform({ code: 'No bindings' }), 'No bindings');
         assert.equal(
           hooks.transform({ resourceQuery: '?raw' }),
-          '`{versionJson.LYNX_VERSION}`',
+          '`{{version:LYNX}}`',
         );
         await write('5.1.0');
         await refresh();
@@ -215,4 +215,21 @@ test('keeps metadata contexts independent between consuming sites', async (t) =>
   await b.hooks.build();
   assert.equal(a.hooks.transform().code, '`4.2.0`');
   assert.equal(b.hooks.transform().code, '`3.3.0`');
+});
+
+test('resolves all shared keys and legacy bindings in each compiler', async (t) => {
+  const { versionFile } = await fixture(t);
+  const { hooks } = setup({ versionFile });
+  await hooks.build();
+  for (const name of ['web', 'node', 'node_md']) {
+    for (const code of [
+      '`{{version:LYNX}} {{version:LYNX_DEV}} {{version:PRIMJS}}`',
+      '`{versionJson.LYNX_VERSION} {versionJson.LYNX_VERSION}-dev {versionJson.PRIMJS_VERSION}`',
+    ]) {
+      assert.equal(
+        hooks.transform({ code, environment: { name } }).code,
+        '`4.2.0 4.2.0-dev 4.2.1`',
+      );
+    }
+  }
 });

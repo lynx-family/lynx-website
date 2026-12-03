@@ -77,7 +77,9 @@ test(
         '# Setup {#setup}',
         '',
         '```text',
-        'lynx={versionJson.LYNX_VERSION}-rc.1',
+        'lynx={{version:LYNX}}-rc.1',
+        'dev={{version:LYNX_DEV}}',
+        'legacy={versionJson.LYNX_VERSION}',
         '```',
         '',
         '<Fragment />',
@@ -85,13 +87,11 @@ test(
     );
     await write(
       'sharedDocs/native.mdx',
-      ['```text', 'primjs={versionJson.PRIMJS_VERSION}-debug', '```'].join(
-        '\n',
-      ),
+      ['```text', 'primjs={{version:PRIMJS}}-debug', '```'].join('\n'),
     );
     await write(
       'docs/plain.md',
-      '---\ndescription: A native dependency example.\n---\n# Plain Markdown\n\n`plain={versionJson.LYNX_VERSION}`\n',
+      '---\ndescription: A native dependency example.\n---\n# Plain Markdown\n\n`plain={{version:LYNX}}`\n',
     );
     const result = spawnSync(
       process.execPath,
@@ -116,13 +116,35 @@ test(
       `${result.error ?? ''}\n${result.stdout}\n${result.stderr}`,
     );
     for (const [file, values] of [
-      ['index.html', ['lynx=9.8.7-rc.1', 'primjs=6.5.4-debug']],
-      ['index.md', ['lynx=9.8.7-rc.1', 'primjs=6.5.4-debug']],
+      [
+        'index.html',
+        [
+          'lynx=9.8.7-rc.1',
+          'dev=9.8.7-dev',
+          'legacy=9.8.7',
+          'primjs=6.5.4-debug',
+        ],
+      ],
+      [
+        'index.md',
+        [
+          'lynx=9.8.7-rc.1',
+          'dev=9.8.7-dev',
+          'legacy=9.8.7',
+          'primjs=6.5.4-debug',
+        ],
+      ],
       ['plain.html', ['plain=9.8.7']],
       ['plain.md', ['plain=9.8.7']],
       [
         'llms-full.txt',
-        ['lynx=9.8.7-rc.1', 'primjs=6.5.4-debug', 'plain=9.8.7'],
+        [
+          'lynx=9.8.7-rc.1',
+          'dev=9.8.7-dev',
+          'legacy=9.8.7',
+          'primjs=6.5.4-debug',
+          'plain=9.8.7',
+        ],
       ],
     ]) {
       const output = await readFile(path.join(fixture, 'build', file), 'utf8');
@@ -130,7 +152,7 @@ test(
       const text = file.endsWith('.html') ? textContent(parse(output)) : output;
       for (const value of values)
         assert.ok(text.includes(value), `${file}: missing ${value}`);
-      const unresolved = output.indexOf('{versionJson.');
+      const unresolved = output.search(/\{\{version:|\{versionJson\./);
       assert.equal(
         unresolved,
         -1,
@@ -156,7 +178,10 @@ for (const mode of ['build', 'dev']) {
         });
         const versionFile = path.join(fixture, 'version.json');
         const entry = path.join(fixture, 'example.md');
-        await writeFile(entry, '`{versionJson.LYNX_VERSION}`');
+        await writeFile(
+          entry,
+          '`{{version:LYNX}} {{version:LYNX_DEV}} {{version:PRIMJS}} {versionJson.LYNX_VERSION}`',
+        );
         const writeVersion = (version) =>
           writeFile(
             versionFile,
@@ -195,7 +220,11 @@ for (const mode of ['build', 'dev']) {
                   /Cannot load version metadata/,
                 );
                 assert.ok(!seen.has(name), `${name}: used a stale snapshot`);
-              } else assert.equal(seen.get(name), `\`${value}\``);
+              } else
+                assert.equal(
+                  seen.get(name),
+                  `\`${value} ${value}-dev 4.2.1 ${value}\``,
+                );
             }
           } finally {
             clearTimeout(timer);

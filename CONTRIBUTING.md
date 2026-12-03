@@ -93,7 +93,8 @@ their own contracts.
 `lint` runs both ESLint gates. `lint:react` covers duplicate imports, Hooks
 correctness, and the React authoring rules in the
 [theme and component guide](./src/README.md) for `src` and `theme`.
-`lint:mdx` checks duplicate imports in tracked, site-owned documentation.
+`lint:mdx` checks duplicate imports and legacy version bindings in tracked,
+site-owned documentation.
 See the [ESLint guide](./scripts/lint/README.md) for scope and parser contracts.
 
 ### Documentation Imports
@@ -631,12 +632,18 @@ architecture and scope.
 
 ### Version Bindings in Code Examples
 
-Use `{versionJson.LYNX_VERSION}` and `{versionJson.PRIMJS_VERSION}` inside
+Use `{{version:LYNX}}`, `{{version:LYNX_DEV}}`, and `{{version:PRIMJS}}` inside
 Markdown code examples when the example follows the site's native SDK
-versions. These exact bindings resolve before both HTML and Markdown-export
+versions. `LYNX_DEV` selects the Lynx version with the `-dev` suffix.
+These exact bindings resolve before both HTML and Markdown-export
 compilation; surrounding text and suffixes remain unchanged. Unknown uppercase
 keys and missing version values fail the build. This syntax does not evaluate
 arbitrary JavaScript.
+
+The metadata fields in `docs/public/version.json` remain `LYNX_VERSION` and
+`PRIMJS_VERSION`. Legacy `{versionJson.*}` code bindings remain supported by
+the shared compiler for downstream compatibility; the site's MDX gate rejects
+them in maintained documentation.
 
 See [Documentation version bindings](./packages/lynx-doc-transform/README.md) for supported
 code regions, literal examples, downstream configuration, and compiler

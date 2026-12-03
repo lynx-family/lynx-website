@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import {
   createVersionContext,
+  hasVersionBindings,
   transformVersionBindings,
 } from './version-bindings.mjs';
 
@@ -66,7 +67,7 @@ export function pluginVersionBindings({ versionFile, literalDocuments = [] }) {
           if (
             new URLSearchParams(resourceQuery).has('raw') ||
             literals.has(path.normalize(resourcePath)) ||
-            !code.includes('{versionJson.')
+            !hasVersionBindings(code)
           )
             return code;
           if (metadataError?.cause?.code === 'ENOENT')

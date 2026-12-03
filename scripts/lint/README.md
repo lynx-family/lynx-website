@@ -47,6 +47,13 @@ raw MDX by default: document body expressions compile inside a component even
 though the ESLint AST represents them at module level. Evaluate any additional
 rules against the shared parser and real documentation corpus first.
 
+The adapter also reports `lynx/no-legacy-version-binding` for exact
+`{versionJson.UPPERCASE_KEY}` bindings inside AST-approved code regions.
+Use `{{version:LYNX}}`, `{{version:LYNX_DEV}}`, or `{{version:PRIMJS}}` instead.
+This authoring gate shares the MDX ownership scope above and leaves frontmatter,
+JSX/ESM, and fence metadata alone. The packaged compiler retains legacy support
+for downstream consumers.
+
 Import placement, portable boundaries, unused MDX bindings, public API
 admission, formatting, and asset checks remain separate contracts.
 Documentation Imports CI runs the MDX gate and its regressions without prepare;

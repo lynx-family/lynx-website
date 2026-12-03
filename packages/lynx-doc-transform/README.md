@@ -63,12 +63,23 @@ the HTML and Markdown-export compilers. The site supplies an absolute
 `versionFile` path; downstream sites must register the plugin in their own
 `builderConfig.plugins` with their own metadata path.
 
-Only the exact `{versionJson.LYNX_VERSION}` and
-`{versionJson.PRIMJS_VERSION}` spellings inside Markdown code contents resolve.
-This includes fenced and inline code, and indented code in `.md` files.
-Suffixes such as `-debug` remain authored text. Other uppercase keys fail with
-the original file, line, and column. Missing values and values containing
+Use these exact spellings inside Markdown code contents:
+
+| Binding                | Value from the consuming site's metadata |
+| ---------------------- | ---------------------------------------- |
+| `{{version:LYNX}}`     | `LYNX_VERSION`                           |
+| `{{version:LYNX_DEV}}` | `LYNX_VERSION` followed by `-dev`        |
+| `{{version:PRIMJS}}`   | `PRIMJS_VERSION`                         |
+
+Supported regions include fenced and inline code, and indented code in `.md`
+files. Suffixes such as `-debug` remain authored text. Other uppercase keys fail
+with the original file, line, and column. Missing values and values containing
 whitespace or Markdown delimiters also fail.
+
+Metadata fields and their values are unchanged. The compiler also accepts
+`{versionJson.LYNX_VERSION}` and `{versionJson.PRIMJS_VERSION}` for downstream
+compatibility. New documentation should use the bindings above; the website's
+MDX gate rejects legacy code bindings in maintained documents.
 
 The transform does not evaluate JavaScript or change frontmatter, prose,
 JSX/ESM, fence metadata, or imports. It processes imported Markdown modules

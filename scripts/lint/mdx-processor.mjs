@@ -1,4 +1,7 @@
-import { prepareDocumentation } from '@lynx-js/lynx-doc-transform/parser';
+import {
+  parseDocumentationCode,
+  prepareDocumentation,
+} from '@lynx-js/lynx-doc-transform/parser';
 
 function offsetAt(text, line, column) {
   let offset = 0;
@@ -56,7 +59,7 @@ export function createMdxProcessor() {
           : source.length;
         return pointAt(source, original);
       }
-      return messages.map((message) => {
+      const mappedMessages = messages.map((message) => {
         // Fixes and suggestions refer to prepared offsets. This adapter is
         // intentionally diagnostic-only, including when ESLint uses --fix.
         const { fix, suggestions, ...mapped } = message;
@@ -69,6 +72,28 @@ export function createMdxProcessor() {
         }
         return mapped;
       });
+      // Authoring policy belongs to the site; the shared compiler retains
+      // legacy support for consuming sites that have not migrated yet.
+      if (
+        source.includes('{versionJson.') &&
+        !messages.some(({ fatal }) => fatal)
+      ) {
+        const { ranges } = parseDocumentationCode(filename, source);
+        for (const { start, end } of ranges) {
+          for (const match of source
+            .slice(start, end)
+            .matchAll(/\{versionJson\.([A-Z][A-Z0-9_]*)\}/g)) {
+            mappedMessages.push({
+              ruleId: 'lynx/no-legacy-version-binding',
+              severity: 2,
+              message:
+                'Use {{version:LYNX}}, {{version:LYNX_DEV}}, or {{version:PRIMJS}} instead of legacy versionJson code bindings.',
+              ...pointAt(source, start + match.index),
+            });
+          }
+        }
+      }
+      return mappedMessages;
     },
   };
 }
