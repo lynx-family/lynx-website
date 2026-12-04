@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import {
   mkdtemp,
   mkdir,
+  readdir,
   readFile,
   rm,
   symlink,
@@ -56,7 +57,10 @@ test(
       llms: true,
       route: { cleanUrls: true, exclude: ['fragments/**'] },
       builderConfig: {
-        plugins: [pluginVersionBindings({ versionFile: ${JSON.stringify(path.join(fixture, 'version.json'))} })],
+        plugins: [pluginVersionBindings({
+          versionFile: ${JSON.stringify(path.join(fixture, 'version.json'))},
+          dependencyVersionsFile: ${JSON.stringify(path.join(fixture, 'dependency-versions.json'))},
+        })],
         performance: { printFileSize: false, buildCache: false }
       }
     };
@@ -65,6 +69,14 @@ test(
     await write(
       'version.json',
       JSON.stringify({ LYNX_VERSION: '9.8.7', PRIMJS_VERSION: '6.5.4' }),
+    );
+    await write(
+      'dependency-versions.json',
+      JSON.stringify({
+        LYNX: { from: 'LYNX_VERSION' },
+        LYNX_DEV: { from: 'LYNX_VERSION', suffix: '-nightly' },
+        PRIMJS: { from: 'PRIMJS_VERSION' },
+      }),
     );
     await write(
       'docs/index.mdx',
@@ -120,7 +132,7 @@ test(
         'index.html',
         [
           'lynx=9.8.7-rc.1',
-          'dev=9.8.7-dev',
+          'dev=9.8.7-nightly',
           'legacy=9.8.7',
           'primjs=6.5.4-debug',
         ],
@@ -129,7 +141,7 @@ test(
         'index.md',
         [
           'lynx=9.8.7-rc.1',
-          'dev=9.8.7-dev',
+          'dev=9.8.7-nightly',
           'legacy=9.8.7',
           'primjs=6.5.4-debug',
         ],
@@ -140,7 +152,7 @@ test(
         'llms-full.txt',
         [
           'lynx=9.8.7-rc.1',
-          'dev=9.8.7-dev',
+          'dev=9.8.7-nightly',
           'legacy=9.8.7',
           'primjs=6.5.4-debug',
           'plain=9.8.7',
@@ -159,13 +171,27 @@ test(
         `${file}: unresolved binding in ${output.slice(Math.max(0, unresolved - 150), unresolved + 150)}`,
       );
     }
+    assert.ok(
+      !(await readdir(path.join(fixture, 'build'), { recursive: true })).some(
+        (file) => path.basename(file) === 'dependency-versions.json',
+      ),
+    );
   },
 );
 
 for (const mode of ['build', 'dev']) {
-  for (const initial of ['valid', 'invalid', 'missing']) {
+  for (const { input, initial } of [
+    ...['valid', 'invalid', 'missing'].map((initial) => ({
+      input: 'version metadata',
+      initial,
+    })),
+    {
+      input: 'dependency versions',
+      initial: mode === 'build' ? 'missing' : 'invalid',
+    },
+  ]) {
     test(
-      `${mode} watch recovers from metadata errors in all environments (initially ${initial})`,
+      `${mode} watch recovers from ${input} errors in all environments (initially ${initial})`,
       { timeout: 60_000 },
       async (t) => {
         const fixture = await mkdtemp(
@@ -177,6 +203,11 @@ for (const mode of ['build', 'dev']) {
           await rm(fixture, { recursive: true, force: true });
         });
         const versionFile = path.join(fixture, 'version.json');
+        const dependencyVersionsFile =
+          input === 'dependency versions'
+            ? path.join(fixture, 'dependency-versions.json')
+            : undefined;
+        const watchedInput = dependencyVersionsFile ?? versionFile;
         const entry = path.join(fixture, 'example.md');
         await writeFile(
           entry,
@@ -190,13 +221,25 @@ for (const mode of ['build', 'dev']) {
               PRIMJS_VERSION: '4.2.1',
             }),
           );
-        if (initial === 'valid') await writeVersion('4.2.0');
+        const writeInput = (value) =>
+          dependencyVersionsFile
+            ? writeFile(
+                dependencyVersionsFile,
+                JSON.stringify({
+                  LYNX: { from: 'LYNX_VERSION' },
+                  LYNX_DEV: { from: 'LYNX_VERSION', suffix: `-${value}` },
+                  PRIMJS: { from: 'PRIMJS_VERSION' },
+                }),
+              )
+            : writeVersion(value);
+        if (dependencyVersionsFile) await writeVersion('4.2.0');
+        if (initial === 'valid') await writeInput('4.2.0');
         else if (initial === 'invalid')
-          await writeFile(versionFile, '{invalid json');
+          await writeFile(watchedInput, '{invalid json');
         const seen = new Map();
         const compiled = new Map();
         let cycle = Promise.withResolvers();
-        const waitForCycle = async (hasErrors, value) => {
+        const waitForCycle = async (hasErrors, value, sdk = '4.2.0') => {
           let timer;
           try {
             const stats = await Promise.race([
@@ -217,13 +260,15 @@ for (const mode of ['build', 'dev']) {
               if (hasErrors) {
                 assert.match(
                   compiled.get(name).toString(),
-                  /Cannot load version metadata/,
+                  new RegExp(`Cannot load ${input}`),
                 );
                 assert.ok(!seen.has(name), `${name}: used a stale snapshot`);
               } else
                 assert.equal(
                   seen.get(name),
-                  `\`${value} ${value}-dev 4.2.1 ${value}\``,
+                  dependencyVersionsFile
+                    ? `\`${sdk} ${sdk}-${value} 4.2.1 ${sdk}\``
+                    : `\`${value} ${value}-dev 4.2.1 ${value}\``,
                 );
             }
           } finally {
@@ -239,7 +284,7 @@ for (const mode of ['build', 'dev']) {
             mode: 'development',
             logLevel: 'silent',
             plugins: [
-              pluginVersionBindings({ versionFile }),
+              pluginVersionBindings({ versionFile, dependencyVersionsFile }),
               {
                 name: 'observe-transformed-markdown',
                 setup(api) {
@@ -298,16 +343,20 @@ for (const mode of ['build', 'dev']) {
         if (mode === 'build') build = await rsbuild.build({ watch: true });
         else build = await rsbuild.createDevServer();
         await waitForCycle(initial !== 'valid', '4.2.0');
-        await writeVersion('5.1.0');
+        await writeInput('5.1.0');
         await waitForCycle(false, '5.1.0');
-        await writeFile(versionFile, '{invalid json');
+        await writeFile(watchedInput, '{invalid json');
         await waitForCycle(true);
-        await writeVersion('6.0.0');
+        await writeInput('6.0.0');
         await waitForCycle(false, '6.0.0');
-        await rm(versionFile);
+        await rm(watchedInput);
         await waitForCycle(true);
-        await writeVersion('7.0.0');
+        await writeInput('7.0.0');
         await waitForCycle(false, '7.0.0');
+        if (dependencyVersionsFile) {
+          await writeVersion('8.0.0');
+          await waitForCycle(false, '7.0.0', '8.0.0');
+        }
       },
     );
   }

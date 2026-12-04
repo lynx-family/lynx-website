@@ -6,6 +6,7 @@ import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 import {
   applyVersionEdits,
   createVersionContext,
+  parseDependencyVersions,
   resolveVersionBindings,
   transformVersionBindings,
 } from '../src/version-bindings.mjs';
@@ -166,7 +167,7 @@ test('reports unknown and missing bindings at original source positions', () => 
   const metadata = { LYNX_VERSION: '4.2.0' };
   const snapshot = createVersionContext(metadata);
   metadata.LYNX_VERSION = '9.0.0';
-  assert.equal(snapshot.LYNX_VERSION, '4.2.0');
+  assert.equal(snapshot.metadata.LYNX_VERSION, '4.2.0');
   assert.ok(Object.isFrozen(snapshot));
   assert.deepEqual(
     resolveVersionBindings('test.mdx', 'No bindings', context),
@@ -194,6 +195,48 @@ test('shared keys preserve legacy output and derive dev from the host Lynx versi
     assert.equal(
       transformVersionBindings('test.mdx', `${legacy}\n\n${modern}`, host).code,
       `${expected}\n\n${expected}`,
+    );
+  }
+});
+
+test('uses the configured keys while preserving legacy metadata bindings', () => {
+  const manifest = { SDK: { from: 'LYNX_VERSION', suffix: '-nightly.1' } };
+  const host = createVersionContext(
+    { LYNX_VERSION: '9.0.0' },
+    parseDependencyVersions(manifest),
+  );
+  manifest.SDK.suffix = '-changed';
+  assert.equal(
+    transformVersionBindings(
+      'guide.mdx',
+      '`{{version:SDK}} {versionJson.LYNX_VERSION}`',
+      host,
+    ).code,
+    '`9.0.0-nightly.1 9.0.0`',
+  );
+  assert.throws(
+    () => transformVersionBindings('guide.mdx', '`{{version:LYNX}}`', host),
+    /guide\.mdx:1:2: Unknown version binding: LYNX/,
+  );
+
+  for (const manifest of [null, [], 'latest']) {
+    assert.throws(() => parseDependencyVersions(manifest), /JSON object/);
+  }
+  assert.throws(
+    () => parseDependencyVersions({ sdk: { from: 'LYNX_VERSION' } }),
+    /Invalid dependency version key: sdk/,
+  );
+  for (const entry of [
+    '4.2.0',
+    {},
+    { from: 'OTHER_VERSION' },
+    { from: 'LYNX_VERSION', suffix: '-bad\n' },
+    { from: 'LYNX_VERSION', suffix: null },
+    { from: 'LYNX_VERSION', extra: true },
+  ]) {
+    assert.throws(
+      () => parseDependencyVersions({ SDK: entry }),
+      /Invalid dependency version binding: SDK/,
     );
   }
 });

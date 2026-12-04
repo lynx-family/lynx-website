@@ -640,8 +640,11 @@ compilation; surrounding text and suffixes remain unchanged. Unknown uppercase
 keys and missing version values fail the build. This syntax does not evaluate
 arbitrary JavaScript.
 
-The metadata fields in `docs/public/version.json` remain `LYNX_VERSION` and
-`PRIMJS_VERSION`. Legacy `{versionJson.*}` code bindings remain supported by
+The site's [dependency version manifest](./dependency-versions.json) maps
+these keys to `LYNX_VERSION` and `PRIMJS_VERSION` in `docs/public/version.json`.
+Update the SDK version values in `docs/public/version.json`. Add keys to the
+manifest only after confirming they resolve in any downstream site that
+consumes the same examples. Legacy `{versionJson.*}` code bindings remain supported by
 the shared compiler for downstream compatibility; the site's MDX gate rejects
 them in maintained documentation.
 
