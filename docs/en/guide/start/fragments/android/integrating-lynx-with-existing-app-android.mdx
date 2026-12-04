@@ -139,11 +139,42 @@ dependencies {
 
 XElement is a library of native extension elements maintained by the Lynx team. It provides richer component capabilities, enabling faster adoption of Lynx in production environments and enhancing the vibrancy of the Lynx ecosystem.
 
+**Aggregate installation**
+
+Add the following to the Lynx and Service dependencies above. If app code imports an individual component's APIs, also declare that component directly.
+
+<Tabs groupId='integrating-lynx-with-existing-app-android-build'>
+<Tab label="build.gradle">
+
+```groovy title=build.gradle
+dependencies {
+    implementation "org.lynxsdk.lynx:xelement:{{version:LYNX}}"
+    implementation "androidx.viewpager2:viewpager2:1.1.0" // Required by Refresh.
+}
+```
+
+</Tab>
+<Tab label="build.gradle.kts">
+
+```kotlin title=build.gradle.kts
+dependencies {
+    implementation("org.lynxsdk.lynx:xelement:{{version:LYNX}}")
+    implementation("androidx.viewpager2:viewpager2:1.1.0") // Required by Refresh.
+}
+```
+
+</Tab>
+</Tabs>
+
+**Individual installation**
+
+Omit `xelement` and keep only the component dependencies your app uses. For Refresh alone, keep `xelement-refresh` and ViewPager2.
+
 <Tabs groupId='integrating-lynx-with-existing-app-android-build'>
 <Tab label="build.gradle">
 <CodeFold height={360} toggle>
 
-```groovy title=build.gradle {20-48}
+```groovy title=build.gradle {19-46}
 dependencies {
     // lynx dependencies
     implementation "org.lynxsdk.lynx:lynx:{{version:LYNX}}"
@@ -163,8 +194,6 @@ dependencies {
     implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
     // integrating http-service
     implementation "org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}"
-    // Required when using any XElement.
-    implementation "org.lynxsdk.lynx:xelement:{{version:LYNX}}"
     // Required when templates use <input> or <textarea>.
     implementation "org.lynxsdk.lynx:xelement-input:{{version:LYNX}}"
     // Required when templates use <overlay>.
@@ -201,7 +230,7 @@ dependencies {
 <Tab label="build.gradle.kts">
 <CodeFold height={360} toggle>
 
-```kotlin title=build.gradle.kts {26-54}
+```kotlin title=build.gradle.kts {25-52}
 dependencies {
     // lynx dependencies
     implementation("org.lynxsdk.lynx:lynx:{{version:LYNX}}")
@@ -227,8 +256,6 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:4.9.0")
 
-    // Required when using any XElement.
-    implementation("org.lynxsdk.lynx:xelement:{{version:LYNX}}")
     // Required when templates use <input> or <textarea>.
     implementation("org.lynxsdk.lynx:xelement-input:{{version:LYNX}}")
     // Required when templates use <overlay>.
@@ -704,6 +731,8 @@ class MainActivity : Activity() {
 ### Introduce XElement
 XElement requires additional importation in the `LynxViewBuilder`:
 
+**Aggregate installation**
+
 <Tabs groupId='integrating-lynx-with-existing-app-android'>
 <Tab label="Java">
 
@@ -759,6 +788,31 @@ class MainActivity : Activity() {
         return viewBuilder.build(this)
     }
 }
+```
+
+</Tab>
+</Tabs>
+
+**Individual installation**
+
+Register only the installed components. For example, for `xelement-refresh`, replace the `XElementBehaviors` import and `addBehaviors` call above with:
+
+<Tabs groupId='integrating-lynx-with-existing-app-android'>
+<Tab label="Java">
+
+```java
+import com.lynx.xelement.refresh.BehaviorGenerator;
+// In buildLynxView():
+viewBuilder.addBehaviors(BehaviorGenerator.getBehaviors());
+```
+
+</Tab>
+<Tab label="Kotlin">
+
+```kotlin
+import com.lynx.xelement.refresh.BehaviorGenerator
+// In buildLynxView():
+viewBuilder.addBehaviors(BehaviorGenerator.getBehaviors())
 ```
 
 </Tab>
