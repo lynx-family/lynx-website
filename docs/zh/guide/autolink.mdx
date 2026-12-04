@@ -182,11 +182,47 @@ enableHarmonyLynxAutolink(hvigorApi, {
 
 :::note Lynxtron 工具链版本
 
-下文的 `targets` 清单和原生产物自动打包已包含在 `@lynx-js/create-lynxtron`、`@lynx-js/lynxtron`、`@lynx-js/lynxtron-dev-plugins` 和 `@lynx-js/lynxtron-builder` 的 `0.0.22` 正式发布版本中。库创建流程已使用 `create-lynx-library@0.6.1` 和 `@lynx-js/autolink-codegen@0.6.0` 验证。复现本教程时，请配套使用这些版本并保留锁文件。
+下文的 `targets` 清单和原生产物自动打包已包含在 [Lynxtron `0.0.22`](https://github.com/lynx-family/lynxtron/releases/tag/v0.0.22) 中。本教程配套使用以下已发布的包：
+
+| 包                              | 版本     | 职责                                              |
+| ------------------------------- | -------- | ------------------------------------------------- |
+| `@lynx-js/create-lynxtron`      | `0.0.22` | 创建应用项目，固定下列配套工具的版本。            |
+| `@lynx-js/lynxtron`             | `0.0.22` | 提供宿主 API 和启动 CLI，下载原生 runtime。       |
+| `@lynx-js/lynxtron-dev-plugins` | `0.0.22` | 通过 `pluginLynxtron()` 接入宿主构建和 Autolink。 |
+| `@lynx-js/lynxtron-builder`     | `0.0.22` | 打包应用及其原生库，供分发使用。                  |
+
+这些版本属于 Lynxtron 发布版本。Lynxtron `0.0.22` 在 [`DEPS.lynx`](https://github.com/lynx-family/lynxtron/blob/v0.0.22/src/dependencies/DEPS.lynx) 中固定了 [Lynx commit `00a051d9`](https://github.com/lynx-family/lynx/commit/00a051d9d6055624a0e77a10edbc2d9bd8696a23)，并应用 [Lynxtron 补丁](https://github.com/lynx-family/lynxtron/blob/v0.0.22/src/patches/lynx/config.json)。核对引擎兼容性时应使用这份源码 pin；这些 npm 版本不代表移动端 Lynx SDK 版本。升级时需重新核对发布源码。
+
+库创建流程已使用 `create-lynx-library@0.6.1` 和 `@lynx-js/autolink-codegen@0.6.0` 验证。复现本教程时，请配套使用这些版本并保留锁文件。
 
 :::
 
 Lynxtron 为桌面端原生库提供了 Autolink 支持。并不是所有嵌入 Lynx 的桌面宿主都开箱支持 Autolink，这是 Lynxtron 自带的能力。
+
+同一个 `@lynx-js/lynxtron@0.0.22` 包可以选择 `release` 或 `devtool` 原生 runtime。安装时会下载 `devtool`，`lynxtron` CLI 也默认使用它。预览生产 runtime 时，运行：
+
+```bash
+npx lynxtron dist/desktop --lynxtron-runtime=release
+```
+
+如果所选 runtime 尚未安装，CLI 会下载它。`lynxtron-builder` 默认使用 `release`；要打包带 DevTool 的应用，在 `electron-builder.yml` 中加入：
+
+```yaml
+lynxtron:
+  runtimeVariant: devtool
+```
+
+两个命令都支持 `--lynxtron-runtime=release` 和 `--lynxtron-runtime=devtool`。选择优先级为命令行参数、`LYNXTRON_RUNTIME_VARIANT`、命令默认值；builder 还会在默认值之前读取 YAML 配置。显式设置 builder 的 `electronDownload` 会覆盖自动 runtime 下载选择。这些变体使用同一个 npm 版本。
+
+`0.0.22` 为以下目标发布了两种 runtime 变体：
+
+| 操作系统（`os`）   | 架构（`arch`） |
+| ------------------ | -------------- |
+| macOS（`darwin`）  | `arm64`、`x64` |
+| Windows（`win32`） | `x64`          |
+| Linux（`linux`）   | `x64`          |
+
+请选择已发布 runtime 且原生库产物匹配的目标。安装和宿主 Autolink 默认使用当前机器的操作系统与架构。builder 的目标参数（例如 `npx lynxtron-builder --mac --arm64`）选择打包的 runtime，不会改变先前 Rspack Autolink 构建使用的目标。打包前需为目标平台构建并收集库产物。清单选择器合法，并不代表已有对应 runtime 或兼容的原生库。
 
 在 Lynxtron 宿主侧 Rspack 配置中使用 `pluginLynxtron()`。这个插件默认包含 Lynxtron Autolink：它会扫描已安装依赖中的 `lynx.lib.json`，选择匹配的 `platforms.lynxtron.targets` 记录，把对应原生库 package 收集到宿主输出目录，并注入前置代码来加载所收集 package 的 `./lynxtron` 入口。业务代码直接导入 `<package>/lynxtron` 时，也会被别名到生成的代理模块，并在运行时解析已收集的 package，但原生注册不需要这种显式导入。`./lynxtron` 入口负责加载当前宿主对应的 `.node` 产物。
 
@@ -204,7 +240,7 @@ export default {
 };
 ```
 
-`entry` 是 Lynxtron 宿主自身的 bundle 入口。`pluginLynxtron()` 会把已收集的原生库包放到 Rspack 配置的 `output.path` 下；electron-builder 的 `directories.app` 必须指向同一个应用输出目录。打包应用时，`lynxtron-builder` 会把这些 package 保留在 ASAR 外；macOS 会把所选 target 的 Framework 和嵌套 app bundle payload 复制到 `Contents/Frameworks`，Windows 则让 `.node`、DLL、资源包和 locales 继续相邻地保存在解包目录中。完整的参数含义请参考 `@lynx-js/lynxtron-dev-plugins` 包。
+`isDev` 控制构建优化和宿主进程自动重启，不会选择原生 runtime 变体。`entry` 是 Lynxtron 宿主自身的 bundle 入口。`pluginLynxtron()` 会把已收集的原生库包放到 Rspack 配置的 `output.path` 下；electron-builder 的 `directories.app` 必须指向同一个应用输出目录。打包应用时，`lynxtron-builder` 会把这些 package 保留在 ASAR 外；macOS 会把所选 target 的 Framework 和嵌套 app bundle payload 复制到 `Contents/Frameworks`，Windows 则让 `.node`、DLL、资源包和 locales 继续相邻地保存在解包目录中。完整的参数含义请参考 `@lynx-js/lynxtron-dev-plugins` 包。
 
 Lynxtron 加载原生库后，其中的 Lynx 静态注册会在 Lynx runtime 中生效。库作者不需要 Lynxtron 专用注册宏。
 
