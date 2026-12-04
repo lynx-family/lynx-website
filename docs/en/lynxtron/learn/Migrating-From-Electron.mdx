@@ -117,7 +117,7 @@ export function Toolbar() {
 
 If your Electron app depends heavily on DOM APIs, browser layout behavior, Canvas, WebGL, or Web component libraries, treat UI migration as a separate phase. Keep the main-process services and communication protocol first, then rewrite each window with Lynx.
 
-### Progressive Migration: Put Existing Web Pages in `<webview>` First
+### Progressive Migration: Put Existing Web Pages in `<webview>` First {#progressive-migration-put-existing-web-ui-in-webview-first}
 
 If rewriting every renderer page at once is too expensive, you can build the window shell with Lynx first and put web pages that have not been migrated yet into [`<webview>`](/api/elements/built-in/webview). This lets you migrate the main process, window creation, packaging, preload scripts, and IPC first while keeping parts of the existing Web pages running.
 
@@ -164,7 +164,7 @@ The renderer process calls through `window.desktop`:
 const config = await window.desktop.readConfig();
 ```
 
-In Lynxtron, the preload script can still use Node.js capabilities, but the exposure target becomes [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed) in Lynx:
+In Lynxtron, the preload script can still use Node.js capabilities, but the exposure target becomes [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed) in Lynx's [background thread (BTS)](/guide/spec#background-thread-script-or-bts). Like `NativeModules.bridge` and `GlobalEventEmitter` below, it is available only in the BTS context, not in the [main-thread script context](/guide/spec#main-thread-script-or-mts):
 
 ```typescript
 // preload.ts
@@ -180,7 +180,7 @@ contextBridge.exposeInLynxBTS({
 });
 ```
 
-Lynx code calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed):
+BTS code calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed):
 
 ```tsx
 const { desktop } = NativeModules.nodejs.exposed;
@@ -200,7 +200,7 @@ const result = await ipcRenderer.invoke('get-system-info', {
 });
 ```
 
-Lynx code uses `NativeModules.bridge.call(method, payload, callback)`. It returns `void`, so receive the reply in the callback instead of directly awaiting the call:
+BTS code uses `NativeModules.bridge.call(method, payload, callback)`. It returns `void`, so receive the reply in the callback instead of directly awaiting the call:
 
 ```tsx
 // App.tsx
@@ -238,7 +238,7 @@ Use [`LynxWindow.sendGlobalEvent()`](/lynxtron/api/@lynx-js/lynxtron/Class.LynxW
 win.sendGlobalEvent('system-info-update', data);
 ```
 
-Lynx code receives it through [`GlobalEventEmitter`](/lynxtron/learn/Communication-Between-Node-And-Lynx#push-messages-from-nodejs-to-lynx). For a complete example, see [Bidirectional Message Communication Between Node Main Process and Lynx](/lynxtron/learn/Communication-Between-Node-And-Lynx#bidirectional-message-communication-between-node-main-process-and-lynx).
+BTS code receives it through [`GlobalEventEmitter`](/lynxtron/learn/Communication-Between-Node-And-Lynx#push-messages-from-nodejs-to-lynx). For a complete example, see [Bidirectional Message Communication Between Node Main Process and Lynx](/lynxtron/learn/Communication-Between-Node-And-Lynx#bidirectional-message-communication-between-node-main-process-and-lynx).
 
 ## Handle Native Modules, Builds, and Packaging
 
