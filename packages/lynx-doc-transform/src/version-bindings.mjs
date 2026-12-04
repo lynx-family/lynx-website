@@ -3,11 +3,11 @@ import MagicString from 'magic-string';
 import { parseDocumentationCode } from './parser.mjs';
 
 const keys = new Set(['LYNX_VERSION', 'PRIMJS_VERSION']);
-const bindings = new Map([
-  ['LYNX', ['LYNX_VERSION', '']],
-  ['LYNX_DEV', ['LYNX_VERSION', '-dev']],
-  ['PRIMJS', ['PRIMJS_VERSION', '']],
-]);
+const defaultBindings = parseDependencyVersions({
+  LYNX: { from: 'LYNX_VERSION' },
+  LYNX_DEV: { from: 'LYNX_VERSION', suffix: '-dev' },
+  PRIMJS: { from: 'PRIMJS_VERSION' },
+});
 const bindingPattern =
   /\{\{version:([A-Z][A-Z0-9_]*)\}\}|\{versionJson\.([A-Z][A-Z0-9_]*)\}/g;
 
@@ -15,14 +15,49 @@ export function hasVersionBindings(source) {
   return source.includes('{{version:') || source.includes('{versionJson.');
 }
 
-/** Copy only the supported build inputs; never retain a mutable JSON object. */
-export function createVersionContext(metadata) {
-  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
-    throw new Error('Version metadata must be a JSON object');
+function isJsonObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function parseDependencyVersions(manifest) {
+  if (!isJsonObject(manifest)) {
+    throw new Error('Dependency versions must be a JSON object');
   }
   return Object.freeze(
-    Object.fromEntries([...keys].map((key) => [key, metadata[key]])),
+    Object.fromEntries(
+      Object.entries(manifest).map(([key, entry]) => {
+        if (!/^[A-Z][A-Z0-9_]*$/.test(key)) {
+          throw new Error(`Invalid dependency version key: ${key}`);
+        }
+        if (
+          !isJsonObject(entry) ||
+          !keys.has(entry.from) ||
+          Object.keys(entry).some(
+            (field) => field !== 'from' && field !== 'suffix',
+          ) ||
+          (Object.hasOwn(entry, 'suffix') &&
+            (typeof entry.suffix !== 'string' ||
+              !/^-[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(entry.suffix)))
+        ) {
+          throw new Error(`Invalid dependency version binding: ${key}`);
+        }
+        return [key, Object.freeze([entry.from, entry.suffix ?? ''])];
+      }),
+    ),
   );
+}
+
+/** Copy only the supported build inputs; never retain a mutable JSON object. */
+export function createVersionContext(metadata, bindings = defaultBindings) {
+  if (!isJsonObject(metadata)) {
+    throw new Error('Version metadata must be a JSON object');
+  }
+  return Object.freeze({
+    metadata: Object.freeze(
+      Object.fromEntries([...keys].map((key) => [key, metadata[key]])),
+    ),
+    bindings,
+  });
 }
 
 function fail(file, source, offset, message) {
@@ -47,14 +82,14 @@ export function resolveVersionBindings(file, source, context) {
       const start = range.start + match.index;
       const key = match[1] ?? match[2];
       const binding = match[1]
-        ? bindings.get(key)
+        ? context?.bindings[key]
         : keys.has(key)
           ? [key, '']
           : undefined;
       if (!binding)
         fail(file, source, start, `Unknown version binding: ${key}`);
       const [metadataKey, suffix] = binding;
-      const value = context?.[metadataKey];
+      const value = context?.metadata[metadataKey];
       // Version strings are inserted verbatim into Markdown code. Reject
       // delimiters and whitespace that could change the document's syntax.
       if (

@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   createVersionContext,
   hasVersionBindings,
+  parseDependencyVersions,
   transformVersionBindings,
 } from './version-bindings.mjs';
 
@@ -13,13 +14,20 @@ import {
  * @param {import('./rsbuild.mjs').VersionBindingsOptions} options
  * @returns {import('@rsbuild/core').RsbuildPlugin}
  */
-export function pluginVersionBindings({ versionFile, literalDocuments = [] }) {
-  for (const file of [versionFile, ...literalDocuments]) {
+export function pluginVersionBindings({
+  versionFile,
+  dependencyVersionsFile,
+  literalDocuments = [],
+}) {
+  const inputs = [versionFile];
+  if (dependencyVersionsFile !== undefined) inputs.push(dependencyVersionsFile);
+  for (const file of [...inputs, ...literalDocuments]) {
     if (typeof file !== 'string' || !path.isAbsolute(file)) {
       throw new Error('Version binding paths must be absolute');
     }
   }
-  const metadataFile = path.normalize(versionFile);
+  const inputFiles = inputs.map((file) => path.normalize(file));
+  const [metadataFile, dependencyFile] = inputFiles;
   const literals = new Set(
     literalDocuments.map((file) => path.normalize(file)),
   );
@@ -27,27 +35,35 @@ export function pluginVersionBindings({ versionFile, literalDocuments = [] }) {
     name: 'lynx-version-bindings',
     setup(api) {
       let snapshot;
-      let metadataError;
+      const inputErrors = new Map();
+      function load(file, label, parse) {
+        try {
+          return parse(JSON.parse(readFileSync(file, 'utf8')));
+        } catch (error) {
+          inputErrors.set(
+            file,
+            new Error(`Cannot load ${label} ${file}: ${error.message}`, {
+              cause: error,
+            }),
+          );
+        }
+      }
       async function refresh({ isWatch }) {
         // Do not yield between clearing and replacing the snapshot: another
         // watch compiler may already be running. A failed read leaves the
         // snapshot unset instead of retaining stale metadata.
         snapshot = undefined;
-        metadataError = undefined;
-        try {
-          snapshot = createVersionContext(
-            JSON.parse(readFileSync(metadataFile, 'utf8')),
-          );
-        } catch (error) {
-          metadataError = new Error(
-            `Cannot load version metadata ${metadataFile}: ${error.message}`,
-            { cause: error },
-          );
-          // Rejecting watchRun prevents Rspack from resuming its file watches.
-          // Watch errors instead fail dependent modules, after they register
-          // the metadata dependency needed to recover on the next file edit.
-          if (!isWatch) throw metadataError;
-        }
+        inputErrors.clear();
+        const bindings = dependencyFile
+          ? load(dependencyFile, 'dependency versions', parseDependencyVersions)
+          : undefined;
+        const context = load(metadataFile, 'version metadata', (metadata) =>
+          createVersionContext(metadata, bindings),
+        );
+        if (inputErrors.size === 0) snapshot = context;
+        // Rejecting watchRun prevents Rspack from resuming its file watches.
+        // Let dependent modules register both inputs before reporting errors.
+        else if (!isWatch) throw inputErrors.values().next().value;
       }
       // Refresh before build/dev compilation, including watch rebuilds.
       // Environments share a replaceable reference to a frozen snapshot.
@@ -70,10 +86,12 @@ export function pluginVersionBindings({ versionFile, literalDocuments = [] }) {
             !hasVersionBindings(code)
           )
             return code;
-          if (metadataError?.cause?.code === 'ENOENT')
-            addMissingDependency(metadataFile);
-          else addDependency(metadataFile);
-          if (metadataError) throw metadataError;
+          for (const file of inputFiles) {
+            if (inputErrors.get(file)?.cause?.code === 'ENOENT')
+              addMissingDependency(file);
+            else addDependency(file);
+          }
+          if (inputErrors.size) throw inputErrors.values().next().value;
           if (!snapshot)
             throw new Error(
               'Version bindings require a build metadata snapshot',

@@ -59,6 +59,10 @@ export default defineConfig({
     plugins: [
       pluginVersionBindings({
         versionFile: path.join(__dirname, 'docs/public/version.json'),
+        dependencyVersionsFile: path.join(
+          __dirname,
+          'dependency-versions.json',
+        ),
       }),
       pluginGoogleAnalytics({ id: 'G-WGP37JWP9M' }),
       // Open Graph / Twitter Card meta is injected per-page by the theme
