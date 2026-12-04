@@ -1,0 +1,112 @@
+---
+title: 'Introducing agent-lynx: Lynx for your Agent'
+date: 2026-12-01
+sidebar: false
+authors: ['hzy']
+badge_text: 'New: Introducing agent-lynx: Lynx for your Agent'
+description: 'agent-lynx gives your agent the CLI and companion Skills to run, operate, and observe Lynx apps end to end—across UI snapshots, ReactLynx components, dual-thread runtimes, and trace evidence.'
+---
+
+import {
+  BlogDaemonArchitecture,
+  BlogPurpleScope,
+  BlogSkillsArchitecture,
+} from '@ai';
+import { BlogHeader } from '@lynx';
+import { AgentConversation } from '../../_ai/agent-conversation';
+import { runtimeErrorExample } from '../ai/agent-lynx/_examples/debugging';
+import { traceCaptureExample } from '../ai/agent-lynx/_examples/performance';
+
+<BlogHeader />
+
+{/* cspell:ignore pftrace */}
+
+“Your agent writes better code when it can verify its own work” — adapted from [this post by the Claude Code team](https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/).
+
+Verification shouldn't rely on self-deceiving unit tests; it works best with end-to-end, red-green checks. Lynx built [agent-lynx](/ai/agent-lynx/) around that goal. We believe the best way to verify a Lynx app is to run it end to end, then operate and observe it through the capabilities agent-lynx provides—not just the UI surface, but internal runtime state and logs as well. Those are what an agent needs to prove it didn't merely finish writing code, but wrote the right code. The broader and deeper the dimensions an agent can act on and observe, the more it gains from verification—and that is where agent-lynx invests heavily.
+
+## So, What Is It?
+
+### Lynx UI Automation, and More
+
+agent-lynx gives your agent the tools to open your Lynx app, inspect what is rendered on screen, tap, type, and scroll like a real user, and confirm how the UI responds—all essential to verifying its work. Beyond UI automation, agent-lynx also brings:
+
+- **ReactLynx Component Tree**: Inspect component hierarchy, props, and state, map rendered elements back to source components, or live-edit state to test a hypothesis on the spot.
+- **Dual-Thread Runtime Observation**: Read logs, loaded scripts, and live values across both the main thread and background thread to see what the runtime is actually doing.
+- **Performance and Memory Capture**: Record page-load and rendering timelines, memory breakdowns, and heap snapshots to ground smoothness and memory investigations.
+- **Interaction Recording and Replay**: Capture page loads and user interactions end to end so bug reproduction and regression checks stay deterministic.
+
+Together, these let an agent look beneath the UI surface to see what is truly happening inside the app—replacing guesswork from surface symptoms with runtime evidence that pinpoints root causes and confirms fixes.
+
+### One CLI, and Its Companion Skills
+
+The CLI answers **“how to execute an action”**; Skills answer **“what to do first, which pitfalls to avoid, and what counts as valid evidence.”** Guided by **“atomic execution in the CLI, domain judgment in Skills,”** we package domain workflows and validation criteria as on-demand Skills rather than bloating always-on context.
+
+Core runtime Skills ship directly inside `agent-lynx` and can be discovered with zero configuration through `skills list / get`. On top of that, [`lynx-community/skills`](https://github.com/lynx-community/skills) provides the top-level routing `agent-lynx` Skill alongside **17 open-source specialist Skills**, connecting runtime debugging and performance diagnostics with dual-thread coding best practices.
+
+<BlogSkillsArchitecture locale="en" />
+
+### Daemon, CDP, Human-Agent Collaboration, and Parallel Tool Calls
+
+These four ideas may sound unrelated, yet they all point to a single architectural choice: **short-lived CLI + persistent Daemon + CDP protocol**.
+
+Coding agents naturally invoke short-lived shell commands that run and exit—and often fire multiple commands in parallel within a single turn (for instance, keeping `get-console --watch` listening for errors while `tap` triggers the reproduction). Reconnecting to the device on every call would be slow, contend for connections, and drop state. `agent-lynx` therefore introduces a persistent local **Daemon**: upstream, it serves arbitrary concurrent CLI invocations while keeping long-lived device connections, `@eN` element snapshots, and `@cN` component caches warm in memory; downstream, it multiplexes over the **CDP / DevTool protocol** to the host app. Thanks to CDP's design, opening the browser GUI via `agent-lynx inspect` attaches human developers and agents to the very same Daemon session—observing side by side and stepping in anytime without disconnecting each other:
+
+<BlogDaemonArchitecture locale="en" />
+
+## What We Want to Share...
+
+### When Page Behavior Drifts from Expectations, How an Agent Proves the Root Cause
+
+When runtime behavior goes wrong, the worst move is staring at static source code and guessing blindly. Reliable debugging closes a **“reproduce → observe → narrow down → prove”** loop against the live app: combine page snapshots with live console streaming to capture first-hand error signals at the moment of reproduction, then drill through the scripts actually loaded in the dual-thread VMs and evaluate live expressions to turn guesswork into proof:
+
+<BlogPurpleScope>
+
+<AgentConversation
+  locale="en"
+  steps={runtimeErrorExample.steps}
+  prompt="I opened the Settings page from Lynx Examples and tapped Ocean under Theme, but the theme did not switch. Help me find out why."
+  caption="Captured from Lynx Explorer on Android (public Tailwind CSS Settings example). Click any step to inspect the CLI call and live output."
+>
+
+The tap fired the event handler, which threw a `TypeError` while reading `lynx.__globalProps.themeNames[t]`. In the active background VM, `themeNames` is `undefined`, so reading its `ocean` property failed before `setCurrentTheme` could run.
+
+Because the loop already has the theme key `t`, restoring `setCurrentTheme(t)` fixes the issue; if host configuration is genuinely intended, pass `themeNames` and guard the missing-field fallback.
+
+</AgentConversation>
+
+</BlogPurpleScope>
+
+### When Capturing Performance and Memory, How an Agent Verifies Its Own Data
+
+In performance and memory diagnostics, **“having a file” is not the same as “having valid evidence.”** Capture quality depends heavily on timing and track configuration—start after the first frame or miss a flag, and every downstream conclusion rests on incomplete data. An agent should align with the domain capture rules in its Skill first, then run offline SQL self-checks once the artifact lands on disk to verify that key lifecycle events and flags were genuinely recorded before analyzing or reporting:
+
+<BlogPurpleScope>
+
+<AgentConversation
+  locale="en"
+  steps={traceCaptureExample.steps}
+  prompt="I have connected an Android phone running Lynx Explorer and started the local dev server for the Lynx Examples Settings page. Record a page-load performance trace with memory data included, and verify that the trace is usable for analysis."
+  caption="Captured from Lynx Explorer on Android (public Tailwind CSS Settings example). Click any step to inspect the CLI call and live output."
+>
+
+Saved `settings-memory.pftrace` and parsed **8,257 events across 889 event names** with zero data loss reported. Offline SQL verification confirms `LynxLoadTemplate` and `LynxDomReady` are present, with both memory capture and automatic GC recorded as `1`.
+
+This trace contains complete first-frame lifecycle and memory tracks; next, the agent can load `lynx-trace-analysis` to produce a startup or memory breakdown report.
+
+</AgentConversation>
+
+</BlogPurpleScope>
+
+{/* WIP: When operations are mechanical, repetitive, and tedious, agents can orchestrate them in code */}
+
+## What's Next
+
+To make this end-to-end verification loop even lighter and more reliable, we are investing in four directions:
+
+- **`agent-lynx simulator`**: Launch a lightweight Lynx runtime locally without a physical device, closing everyday development verification loops in seconds.
+- **Environment and Data Mocking**: Inject `templateData`, `globalProps`, and bridge responses when opening a page so edge cases can be reproduced deterministically outside complex host setups.
+- **Official Testing Infrastructure**: Turn snapshot actions, Recorder replay artifacts, and multi-layered runtime assertions into composable, CI-ready end-to-end testing primitives.
+- **Official Verification Skill**: Distill “establish red-green baselines, collect multi-layered evidence, and prove fixes work” into an out-of-the-box verification workflow Skill.
+
+Try `npx -y agent-lynx --help` and `npx -y skills add github.com/lynx-community/skills` today, and hand a real Lynx runtime to your agent.
