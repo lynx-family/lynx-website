@@ -4,6 +4,7 @@ import { MaskIcon } from '../../icons/MaskIcon';
 import appleUrl from './assets/home-icon-apple.svg';
 import windowsUrl from './assets/windows.svg';
 import cplusUrl from './assets/c+.svg';
+import webUrl from './assets/web.svg';
 import extensibleUrl from './assets/extensible.svg';
 import lightningUrl from './assets/lightning.svg';
 import multiplatformUrl from './assets/multiplatform.svg';
@@ -12,6 +13,7 @@ const MASK_URLS = {
   apple: appleUrl,
   windows: windowsUrl,
   cplus: cplusUrl,
+  web: webUrl,
   extensible: extensibleUrl,
   lightning: lightningUrl,
   multiplatform: multiplatformUrl,
