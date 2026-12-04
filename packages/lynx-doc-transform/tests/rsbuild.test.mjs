@@ -217,6 +217,50 @@ test('keeps metadata contexts independent between consuming sites', async (t) =>
   assert.equal(b.hooks.transform().code, '`3.3.0`');
 });
 
+test('inherits independent versions and watches only the consumer’s configured overrides', async (t) => {
+  const { root, versionFile } = await fixture(t);
+  const dependencyVersionsFile = path.join(root, 'manifest.json');
+  const dependencyVersionOverridesFile = path.join(root, 'overrides.json');
+  await writeFile(
+    dependencyVersionsFile,
+    JSON.stringify({
+      LYNX: { from: 'LYNX_VERSION' },
+      SVG: { value: '1.0' },
+      TEXT: { value: '2.0' },
+    }),
+  );
+  const base = { versionFile, dependencyVersionsFile };
+  const upstream = setup(base);
+  const consumer = setup({ ...base, dependencyVersionOverridesFile });
+  const code = '`{{version:SVG}} {{version:TEXT}} {{version:LYNX}}`';
+  const render = (site) => site.hooks.transform({ code }).code;
+  await upstream.hooks.build();
+  assert.equal(render(upstream), '`1.0 2.0 4.2.0`');
+  await consumer.hooks.dev();
+  assert.throws(
+    () => render(consumer),
+    /Cannot load dependency version overrides/,
+  );
+  assert.deepEqual(consumer.missingDependencies, [
+    dependencyVersionOverridesFile,
+  ]);
+  await writeFile(
+    dependencyVersionOverridesFile,
+    JSON.stringify({ TEXT: '3.1' }),
+  );
+  await consumer.hooks.build();
+  assert.equal(render(consumer), '`1.0 3.1 4.2.0`');
+  assert.ok(consumer.dependencies.includes(dependencyVersionOverridesFile));
+  assert.equal(render(upstream), '`1.0 2.0 4.2.0`');
+  for (const wrong of [{ TYPO: '1' }, { LYNX: '1' }, { TEXT: null }]) {
+    await writeFile(dependencyVersionOverridesFile, JSON.stringify(wrong));
+    await assert.rejects(
+      consumer.hooks.build(),
+      /Invalid independent version override/,
+    );
+  }
+});
+
 test('resolves all shared keys and legacy bindings in each compiler', async (t) => {
   const { versionFile } = await fixture(t);
   const { hooks } = setup({ versionFile });
