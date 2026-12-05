@@ -193,6 +193,23 @@ export const SUBSITES_CONFIG: SubsiteConfig[] = [
       dark: 'https://tiktok.github.io/sparkling/sparkling_logo_144.png',
     },
   },
+  {
+    value: 'douyin-mini-app',
+    label: 'Douyin Mini-App',
+    // The Douyin Mini-App docs are Chinese-only, so the English description
+    // flags it before the reader leaves the site.
+    description: 'Lynx in Douyin (CN)',
+    descriptionZh: '抖音小程序的 Lynx 渲染',
+    external:
+      'https://developer.open-douyin.com/docs/resource/zh-CN/mini-app/develop/tutorial/miniapp-framework/lynx/introduction',
+    home: '',
+    url: '',
+    category: 'native-framework',
+    logo: {
+      light: '/assets/douyin/douyin-logo-light.svg',
+      dark: '/assets/douyin/douyin-logo-dark.svg',
+    },
+  },
 ];
 
 /** Subsites with internal docs routes, excluding disabled ones (for sidebar). */
