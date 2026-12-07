@@ -10,7 +10,7 @@
 
 **严重程度：关键**
 
-在 Lynx 的双线程架构中，**主线程**负责 React 组件渲染和 JSX 求值，**后台线程**管理 effects、事件处理和原生模块调用。在主线程上调用 `lynx.getJSModule` 或 `NativeModules` 等原生 API 会导致 UI 阻塞、同步开销和用户体验下降。
+在 Lynx 的双线程架构中，组件渲染代码在首屏渲染（以及首屏交接前的更新与 reload）阶段会运行在**主线程**，而**后台线程**运行完整的 React 运行时，负责后续重渲染、effects、事件处理和原生模块调用。`lynx.getJSModule` 和 `NativeModules` 等 API 在主线程中并不存在，在渲染逻辑或其他主线程可达代码中调用它们会在运行时直接报错，并将后台逻辑带入主线程产物。
 
 ### 错误示例
 
@@ -119,7 +119,7 @@ function App() {
 
   return (
     <view id="my-view" bindtap={handleTap}>
-      点击我
+      <text>点击我</text>
     </view>
   );
 }
@@ -140,7 +140,9 @@ function App() {
 
   return (
     <view bindtap={handleOuterTap}>
-      <view bindtap={handleInnerTap}>内部</view>
+      <view bindtap={handleInnerTap}>
+        <text>内部</text>
+      </view>
     </view>
   );
 }
@@ -160,7 +162,9 @@ function App() {
 
   return (
     <view bindtap={handleOuterTap}>
-      <view catchtap={handleInnerTap}>内部</view>
+      <view catchtap={handleInnerTap}>
+        <text>内部</text>
+      </view>
     </view>
   );
 }
@@ -179,7 +183,7 @@ function App() {
 
   return (
     <view data-item-id="123" data-item-name="Product" bindtap={handleTap}>
-      点击我
+      <text>点击我</text>
     </view>
   );
 }
@@ -221,19 +225,24 @@ function App() {
 
 ```tsx
 // ✅ 滚动处理在主线程上 — 无延迟
+import { useMainThreadRef } from '@lynx-js/react';
+import type { MainThread, ScrollEvent } from '@lynx-js/types';
+
 function App() {
-  function onScroll(event: MainThread.IScrollEvent) {
+  const boxRef = useMainThreadRef<MainThread.Element>(null);
+
+  function onScroll(event: ScrollEvent) {
     'main thread';
     const scrollTop = event.detail.scrollTop;
-    event.currentTarget.setStyleProperty(
+    boxRef.current?.setStyleProperty(
       'transform',
       `translateY(${scrollTop}px)`,
     );
   }
 
   return (
-    <scroll-view main-thread:global-bindscroll={onScroll}>
-      <view />
+    <scroll-view main-thread:bindscroll={onScroll}>
+      <view main-thread:ref={boxRef} />
     </scroll-view>
   );
 }
@@ -250,7 +259,7 @@ function App() {
 2. 使用 `'main thread'` 指令声明函数：
 
 ```tsx
-function onTap(event: MainThread.ITouchEvent) {
+function onTap(event: MainThread.TouchEvent) {
   'main thread';
   event.currentTarget.setStyleProperty('background-color', 'red');
 }
@@ -266,7 +275,7 @@ import { useMainThreadRef } from '@lynx-js/react';
 function App() {
   const textRef = useMainThreadRef<MainThread.Element>();
 
-  function handleTap(event: MainThread.ITouchEvent) {
+  function handleTap(event: MainThread.TouchEvent) {
     'main thread';
     textRef.current?.setStyleProperty('background-color', 'red');
   }
@@ -289,7 +298,7 @@ import { useMainThreadRef } from '@lynx-js/react';
 function App() {
   const countRef = useMainThreadRef(0);
 
-  function handleTap(event: MainThread.ITouchEvent) {
+  function handleTap(event: MainThread.TouchEvent) {
     'main thread';
     countRef.current++;
     event.currentTarget.setStyleProperty(

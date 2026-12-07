@@ -91,7 +91,7 @@ let onScroll = (event) => {
 export default function App() {
   const red = 'red';
 
-  function addBackgroundColor(event: MainThread.ITouchEvent) {
+  function addBackgroundColor(event: MainThread.TouchEvent) {
     'main thread';
     event.currentTarget.setStyleProperty('background-color', red);
   }
@@ -131,7 +131,7 @@ export default function App() {
   const red = 'red';
   const textRef = useMainThreadRef<MainThread.Element>();
 
-  function addBackgroundColor(event: MainThread.ITouchEvent) {
+  function addBackgroundColor(event: MainThread.TouchEvent) {
     'main thread';
     textRef.current?.setStyleProperty('background-color', red);
   }
@@ -185,9 +185,9 @@ export function App() {
 import { MainThreadRef } from '@lynx-js/react';
 
 class App extends Component {
-  eleRef = new MainThreadRef<MainThread.Element>();
+  eleRef = new MainThreadRef<MainThread.Element | null>(null);
 
-  handleTapMainThread(event: MainThread.ITouchEvent) {
+  handleTapMainThread(event: MainThread.TouchEvent) {
     'main thread';
     this.eleRef.current?.setStyleProperty('height', '30px');
   }
@@ -210,7 +210,7 @@ import { useMainThreadRef } from '@lynx-js/react';
 function App() {
   const countRef = useMainThreadRef(0);
 
-  function handleTapMainThread(event: MainThread.ITouchEvent) {
+  function handleTapMainThread(event: MainThread.TouchEvent) {
     'main thread';
     event.currentTarget.setStyleProperty('background-color', ++countRef.current % 2 ? 'blue' : 'green');
   }
@@ -270,15 +270,15 @@ import { runOnBackground, useState } from '@lynx-js/react';
 function App() {
   const [current, setCurrent] = useState(0);
 
-  const syncIndexToBackground = runOnBackground((nextIndex) => {
+  const updateIndex = (nextIndex) => {
     setCurrent(nextIndex);
     return `Current index updated to ${nextIndex}`;
-  });
+  };
 
   const onScrollMainThread = async (event) => {
     'main thread';
     const index = Math.round(event.detail.scrollTop / 300);
-    const result = await syncIndexToBackground(index);
+    const result = await runOnBackground(updateIndex)(index);
     console.log(result);
   };
 
