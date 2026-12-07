@@ -67,7 +67,7 @@ android.useAndroidX=true
 <Tab label="build.gradle">
 <CodeFold height={360} toggle>
 
-```groovy title=build.gradle {8-24}
+```groovy title=build.gradle {8-23}
 dependencies {
     // lynx dependencies
     implementation "org.lynxsdk.lynx:lynx:{{version:LYNX}}"
@@ -75,23 +75,22 @@ dependencies {
     implementation "org.lynxsdk.lynx:lynx-trace:{{version:LYNX}}"
     implementation "org.lynxsdk.lynx:primjs:{{version:PRIMJS}}"
 
+    // integrating log-service
+    implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
+    // integrating http-service
+    implementation "org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}"
     // integrating image-service
     implementation "org.lynxsdk.lynx:lynx-service-image:{{version:LYNX}}"
 
-    // image-service dependencies, if not added, images cannot be loaded; if the host APP needs to use other image libraries, you can customize the image-service and remove this dependency
+    // Required by the default HTTP Service. Omit if your custom HTTP Service does not use OkHttp.
+    implementation "com.squareup.okhttp3:okhttp:4.9.0"
+
+    // Required by the default Image Service. Omit if your custom Image Service does not use Fresco.
     implementation "com.facebook.fresco:fresco:2.3.0"
     implementation "com.facebook.fresco:animated-gif:2.3.0"
     implementation "com.facebook.fresco:animated-webp:2.3.0"
     implementation "com.facebook.fresco:webpsupport:2.3.0"
     implementation "com.facebook.fresco:animated-base:2.3.0"
-
-    implementation "com.squareup.okhttp3:okhttp:4.9.0"
-
-    // integrating log-service
-    implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
-
-    // integrating http-service
-    implementation "org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}"
 }
 ```
 
@@ -101,7 +100,7 @@ dependencies {
 <Tab label="build.gradle.kts">
 <CodeFold height={360} toggle>
 
-```kotlin title=build.gradle.kts {8-24}
+```kotlin title=build.gradle.kts {8-23}
 dependencies {
     // lynx dependencies
     implementation("org.lynxsdk.lynx:lynx:{{version:LYNX}}")
@@ -109,23 +108,22 @@ dependencies {
     implementation("org.lynxsdk.lynx:lynx-trace:{{version:LYNX}}")
     implementation("org.lynxsdk.lynx:primjs:{{version:PRIMJS}}")
 
+    // integrating log-service
+    implementation("org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}")
+    // integrating http-service
+    implementation("org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}")
     // integrating image-service
     implementation("org.lynxsdk.lynx:lynx-service-image:{{version:LYNX}}")
 
-    // image-service dependencies, if not added, images cannot be loaded; if the host APP needs to use other image libraries, you can customize the image-service and remove this dependency
+    // Required by the default HTTP Service. Omit if your custom HTTP Service does not use OkHttp.
+    implementation("com.squareup.okhttp3:okhttp:4.9.0")
+
+    // Required by the default Image Service. Omit if your custom Image Service does not use Fresco.
     implementation("com.facebook.fresco:fresco:2.3.0")
     implementation("com.facebook.fresco:animated-gif:2.3.0")
     implementation("com.facebook.fresco:animated-webp:2.3.0")
     implementation("com.facebook.fresco:webpsupport:2.3.0")
     implementation("com.facebook.fresco:animated-base:2.3.0")
-
-    // integrating log-service
-    implementation("org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}")
-
-    // integrating http-service
-    implementation("org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}")
-
-    implementation("com.squareup.okhttp3:okhttp:4.9.0")
 }
 ```
 
@@ -139,32 +137,83 @@ dependencies {
 
 XElement is a library of native extension elements maintained by the Lynx team. It provides richer component capabilities, enabling faster adoption of Lynx in production environments and enhancing the vibrancy of the Lynx ecosystem.
 
+**Aggregate installation**
+
+Keep the Lynx and Lynx Service dependencies above. Use the snippet below to add `xelement` and any extra dependencies your templates need.
+
+The aggregate package brings in the individual component packages at runtime, so you do not need to declare them separately if you use the components only in templates. If your app's Java or Kotlin code uses a class from a component package, declare that package directly in the Gradle module that uses it so the class is available at compile time.
+
+<Tabs groupId='integrating-lynx-with-existing-app-android-build'>
+<Tab label="build.gradle">
+
+```groovy title=build.gradle
+dependencies {
+    implementation "org.lynxsdk.lynx:xelement:{{version:LYNX}}"
+
+    // Required when templates use <refresh>.
+    implementation "androidx.viewpager2:viewpager2:1.1.0"
+
+    // Required when templates use <markdown>.
+    implementation "org.lynxsdk.lynx:serval_markdown:0.2.9"
+    implementation "org.lynxsdk.lynx:lynxtextra:0.2.0"
+}
+```
+
+</Tab>
+<Tab label="build.gradle.kts">
+
+```kotlin title=build.gradle.kts
+dependencies {
+    implementation("org.lynxsdk.lynx:xelement:{{version:LYNX}}")
+
+    // Required when templates use <refresh>.
+    implementation("androidx.viewpager2:viewpager2:1.1.0")
+
+    // Required when templates use <markdown>.
+    implementation("org.lynxsdk.lynx:serval_markdown:0.2.9")
+    implementation("org.lynxsdk.lynx:lynxtextra:0.2.0")
+}
+```
+
+</Tab>
+</Tabs>
+
+**Individual installation**
+
+The example below shows the full `dependencies` block, including Lynx and Lynx Service dependencies. Omit `xelement` and declare only the component packages your app uses and their required dependencies.
+
+- If you use `xelement-refresh`, also declare ViewPager2.
+- If you use `xelement-markdown`, also declare `serval_markdown` and `lynxtextra`.
+
 <Tabs groupId='integrating-lynx-with-existing-app-android-build'>
 <Tab label="build.gradle">
 <CodeFold height={360} toggle>
 
-```groovy title=build.gradle {20-48}
+```groovy title=build.gradle {25-50}
 dependencies {
     // lynx dependencies
     implementation "org.lynxsdk.lynx:lynx:{{version:LYNX}}"
     implementation "org.lynxsdk.lynx:lynx-jssdk:{{version:LYNX}}"
     implementation "org.lynxsdk.lynx:lynx-trace:{{version:LYNX}}"
     implementation "org.lynxsdk.lynx:primjs:{{version:PRIMJS}}"
+
+    // integrating log-service
+    implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
+    // integrating http-service
+    implementation "org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}"
     // integrating image-service
     implementation "org.lynxsdk.lynx:lynx-service-image:{{version:LYNX}}"
-    // image-service dependencies, if not added, images cannot be loaded; if the host APP needs to use other image libraries, you can customize the image-service and remove this dependency
+
+    // Required by the default HTTP Service. Omit if your custom HTTP Service does not use OkHttp.
+    implementation "com.squareup.okhttp3:okhttp:4.9.0"
+
+    // Required by the default Image Service. Omit if your custom Image Service does not use Fresco.
     implementation "com.facebook.fresco:fresco:2.3.0"
     implementation "com.facebook.fresco:animated-gif:2.3.0"
     implementation "com.facebook.fresco:animated-webp:2.3.0"
     implementation "com.facebook.fresco:webpsupport:2.3.0"
     implementation "com.facebook.fresco:animated-base:2.3.0"
-    implementation "com.squareup.okhttp3:okhttp:4.9.0"
-    // integrating log-service
-    implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
-    // integrating http-service
-    implementation "org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}"
-    // Required when using any XElement.
-    implementation "org.lynxsdk.lynx:xelement:{{version:LYNX}}"
+
     // Required when templates use <input> or <textarea>.
     implementation "org.lynxsdk.lynx:xelement-input:{{version:LYNX}}"
     // Required when templates use <overlay>.
@@ -172,17 +221,16 @@ dependencies {
     // Required when templates use <svg>; servalsvg provides the SVG renderer.
     implementation "org.lynxsdk.lynx:xelement-svg:{{version:LYNX}}"
     implementation "org.lynxsdk.lynx:servalsvg:0.0.1-alpha.3"
-    // Required when templates use <markdown>; lynxtextra provides native text layout and serval_markdown provides the Markdown renderer.
+    // Required when templates use <markdown>; serval_markdown provides the Markdown renderer and lynxtextra provides native text layout.
     implementation "org.lynxsdk.lynx:xelement-markdown:{{version:LYNX}}"
-    implementation "org.lynxsdk.lynx:lynxtextra:0.1.1"
-    implementation "org.lynxsdk.lynx:serval_markdown:0.1.1"
+    implementation "org.lynxsdk.lynx:serval_markdown:0.2.9"
+    implementation "org.lynxsdk.lynx:lynxtextra:0.2.0"
     // Required when templates use <viewpager>.
     implementation "org.lynxsdk.lynx:xelement-viewpager:{{version:LYNX}}"
-    // Required when templates use scroll-coordinator.
+    // Required when templates use <scroll-coordinator>.
     implementation "org.lynxsdk.lynx:xelement-scroll-coordinator:{{version:LYNX}}"
-    // Required when templates use pull-to-refresh.
+    // Required when templates use <refresh>; the underlying refresh library uses ViewPager2 to identify scrollable content.
     implementation "org.lynxsdk.lynx:xelement-refresh:{{version:LYNX}}"
-    // xelement-refresh reaches ViewPager2 through refresh-layout-kernel, which does not declare it.
     implementation "androidx.viewpager2:viewpager2:1.1.0"
     // Required when templates use <blur-view>.
     implementation "org.lynxsdk.lynx:xelement-blur-view:{{version:LYNX}}"
@@ -190,7 +238,7 @@ dependencies {
     implementation "org.lynxsdk.lynx:xelement-video:{{version:LYNX}}"
     // Required when templates use <webview>.
     implementation "org.lynxsdk.lynx:xelement-webview:{{version:LYNX}}"
-    // Required when templates use AnimaX animations.
+    // Required when templates use <animax-view>.
     implementation "org.lynxsdk.lynx:xelement-animax:{{version:LYNX}}"
 }
 ```
@@ -201,7 +249,7 @@ dependencies {
 <Tab label="build.gradle.kts">
 <CodeFold height={360} toggle>
 
-```kotlin title=build.gradle.kts {26-54}
+```kotlin title=build.gradle.kts {25-50}
 dependencies {
     // lynx dependencies
     implementation("org.lynxsdk.lynx:lynx:{{version:LYNX}}")
@@ -209,26 +257,23 @@ dependencies {
     implementation("org.lynxsdk.lynx:lynx-trace:{{version:LYNX}}")
     implementation("org.lynxsdk.lynx:primjs:{{version:PRIMJS}}")
 
+    // integrating log-service
+    implementation("org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}")
+    // integrating http-service
+    implementation("org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}")
     // integrating image-service
     implementation("org.lynxsdk.lynx:lynx-service-image:{{version:LYNX}}")
 
-    // image-service dependencies, if not added, images cannot be loaded; if the host APP needs to use other image libraries, you can customize the image-service and remove this dependency
+    // Required by the default HTTP Service. Omit if your custom HTTP Service does not use OkHttp.
+    implementation("com.squareup.okhttp3:okhttp:4.9.0")
+
+    // Required by the default Image Service. Omit if your custom Image Service does not use Fresco.
     implementation("com.facebook.fresco:fresco:2.3.0")
     implementation("com.facebook.fresco:animated-gif:2.3.0")
     implementation("com.facebook.fresco:animated-webp:2.3.0")
     implementation("com.facebook.fresco:webpsupport:2.3.0")
     implementation("com.facebook.fresco:animated-base:2.3.0")
 
-    // integrating log-service
-    implementation("org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}")
-
-    // integrating http-service
-    implementation("org.lynxsdk.lynx:lynx-service-http:{{version:LYNX}}")
-
-    implementation("com.squareup.okhttp3:okhttp:4.9.0")
-
-    // Required when using any XElement.
-    implementation("org.lynxsdk.lynx:xelement:{{version:LYNX}}")
     // Required when templates use <input> or <textarea>.
     implementation("org.lynxsdk.lynx:xelement-input:{{version:LYNX}}")
     // Required when templates use <overlay>.
@@ -236,17 +281,16 @@ dependencies {
     // Required when templates use <svg>; servalsvg provides the SVG renderer.
     implementation("org.lynxsdk.lynx:xelement-svg:{{version:LYNX}}")
     implementation("org.lynxsdk.lynx:servalsvg:0.0.1-alpha.3")
-    // Required when templates use <markdown>; lynxtextra provides native text layout and serval_markdown provides the Markdown renderer.
+    // Required when templates use <markdown>; serval_markdown provides the Markdown renderer and lynxtextra provides native text layout.
     implementation("org.lynxsdk.lynx:xelement-markdown:{{version:LYNX}}")
-    implementation("org.lynxsdk.lynx:lynxtextra:0.1.1")
-    implementation("org.lynxsdk.lynx:serval_markdown:0.1.1")
+    implementation("org.lynxsdk.lynx:serval_markdown:0.2.9")
+    implementation("org.lynxsdk.lynx:lynxtextra:0.2.0")
     // Required when templates use <viewpager>.
     implementation("org.lynxsdk.lynx:xelement-viewpager:{{version:LYNX}}")
-    // Required when templates use scroll-coordinator.
+    // Required when templates use <scroll-coordinator>.
     implementation("org.lynxsdk.lynx:xelement-scroll-coordinator:{{version:LYNX}}")
-    // Required when templates use pull-to-refresh.
+    // Required when templates use <refresh>; the underlying refresh library uses ViewPager2 to identify scrollable content.
     implementation("org.lynxsdk.lynx:xelement-refresh:{{version:LYNX}}")
-    // xelement-refresh reaches ViewPager2 through refresh-layout-kernel, which does not declare it.
     implementation("androidx.viewpager2:viewpager2:1.1.0")
     // Required when templates use <blur-view>.
     implementation("org.lynxsdk.lynx:xelement-blur-view:{{version:LYNX}}")
@@ -254,7 +298,7 @@ dependencies {
     implementation("org.lynxsdk.lynx:xelement-video:{{version:LYNX}}")
     // Required when templates use <webview>.
     implementation("org.lynxsdk.lynx:xelement-webview:{{version:LYNX}}")
-    // Required when templates use AnimaX animations.
+    // Required when templates use <animax-view>.
     implementation("org.lynxsdk.lynx:xelement-animax:{{version:LYNX}}")
 }
 ```
@@ -701,8 +745,11 @@ class MainActivity : Activity() {
 
 <div style={{ marginBottom: 30 }} />
 
-### Introduce XElement
-XElement requires additional importation in the `LynxViewBuilder`:
+### Enable XElement
+
+To use XElement components in a `LynxView`, register the corresponding behaviors with `LynxViewBuilder`.
+
+**Register all components**
 
 <Tabs groupId='integrating-lynx-with-existing-app-android'>
 <Tab label="Java">
@@ -759,6 +806,31 @@ class MainActivity : Activity() {
         return viewBuilder.build(this)
     }
 }
+```
+
+</Tab>
+</Tabs>
+
+**Register individual components**
+
+Register only the installed components. For example, for `xelement-refresh`, replace the `XElementBehaviors` import and `addBehaviors` call above with:
+
+<Tabs groupId='integrating-lynx-with-existing-app-android'>
+<Tab label="Java">
+
+```java
+import com.lynx.xelement.refresh.BehaviorGenerator;
+// In buildLynxView():
+viewBuilder.addBehaviors(BehaviorGenerator.getBehaviors());
+```
+
+</Tab>
+<Tab label="Kotlin">
+
+```kotlin
+import com.lynx.xelement.refresh.BehaviorGenerator
+// In buildLynxView():
+viewBuilder.addBehaviors(BehaviorGenerator.getBehaviors())
 ```
 
 </Tab>
