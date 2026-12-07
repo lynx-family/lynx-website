@@ -90,6 +90,8 @@ However, we sometimes still need data from the background thread.
 Fortunately, obtaining data from the background thread inside a main thread function is straightforward: just use it directly, as if it were a normal function.
 
 ```tsx
+import type { MainThread } from '@lynx-js/types';
+
 export default function App() {
   const red = 'red';
 
@@ -131,10 +133,11 @@ Create a [`MainThreadRef`] using the [`useMainThreadRef()`] Hook, and then assig
 
 ```tsx
 import { useMainThreadRef } from '@lynx-js/react';
+import type { MainThread } from '@lynx-js/types';
 
 export default function App() {
   const red = 'red';
-  const textRef = useMainThreadRef<MainThread.Element>();
+  const textRef = useMainThreadRef<MainThread.Element>(null);
 
   function addBackgroundColor(event: MainThread.TouchEvent) {
     'main thread';
@@ -158,9 +161,10 @@ Similar to a regular `ref`, you can also pass a main thread function to `main-th
 
 ```tsx
 import { useMainThreadRef } from '@lynx-js/react';
+import type { MainThread } from '@lynx-js/types';
 
 export function App() {
-  let eleRef = useMainThreadRef<MainThread.Element>();
+  const eleRef = useMainThreadRef<MainThread.Element | null>(null);
 
   function handleTapMainThread() {
     'main thread';
@@ -170,7 +174,7 @@ export function App() {
   return (
     <view main-thread:bindtap={handleTapMainThread}>
       <view
-        main-thread:ref={(ele: MainThread.Element) => {
+        main-thread:ref={(ele: MainThread.Element | null) => {
           'main thread';
           eleRef.current = ele;
         }}
@@ -187,7 +191,8 @@ You can also return a cleanup function in the main thread function passed to `ma
 If you are using traditional class components, you cannot use the [`useMainThreadRef()`] Hook. Instead, you can directly create a [`MainThreadRef`] object:
 
 ```tsx
-import { MainThreadRef } from '@lynx-js/react';
+import { Component, MainThreadRef } from '@lynx-js/react';
+import type { MainThread } from '@lynx-js/types';
 
 class App extends Component {
   eleRef = new MainThreadRef<MainThread.Element | null>(null);
@@ -209,15 +214,19 @@ Main thread functions cannot modify captured variables. Therefore, if you need t
 
 For example, changing the background color of a node based on the number of clicks:
 
-```jsx
+```tsx
 import { useMainThreadRef } from '@lynx-js/react';
+import type { MainThread } from '@lynx-js/types';
 
 function App() {
   const countRef = useMainThreadRef(0);
 
   function handleTapMainThread(event: MainThread.TouchEvent) {
     'main thread';
-    event.currentTarget.setStyleProperty('background-color', ++countRef.current % 2 ? 'blue' : 'green');
+    event.currentTarget.setStyleProperty(
+      'background-color',
+      ++countRef.current % 2 ? 'blue' : 'green',
+    );
   }
 
   return (

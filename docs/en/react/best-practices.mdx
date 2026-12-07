@@ -114,7 +114,7 @@ Use function references over inline functions for better performance:
 // ✅ Function reference (recommended)
 function App() {
   function handleTap(event) {
-    console.log('Target id:', event.target.id);
+    console.log('Current target id:', event.currentTarget.id);
   }
 
   return (
@@ -206,17 +206,33 @@ In Lynx's multi-threaded architecture, events are triggered on the main thread, 
 
 ```tsx
 // ❌ Scroll handler on background thread — animation lags behind gesture
+import { useState } from '@lynx-js/react';
+import type { ScrollEvent } from '@lynx-js/types';
+
 function App() {
   const [pos, setPos] = useState(0);
 
-  function onScroll(event) {
+  function onScroll(event: ScrollEvent) {
     setPos(event.detail.scrollTop);
   }
 
   return (
-    <scroll-view global-bindscroll={onScroll}>
-      <view style={{ transform: `translateY(${pos}px)` }} />
-    </scroll-view>
+    <view>
+      <scroll-view
+        scroll-orientation="vertical"
+        style={{ height: '300px' }}
+        bindscroll={onScroll}
+      >
+        <view style={{ height: '1000px' }} />
+      </scroll-view>
+      <view
+        style={{
+          width: '50px',
+          height: '50px',
+          transform: `translateY(${pos}px)`,
+        }}
+      />
+    </view>
   );
 }
 ```
@@ -238,9 +254,19 @@ function App() {
   }
 
   return (
-    <scroll-view main-thread:bindscroll={onScroll}>
-      <view main-thread:ref={boxRef} />
-    </scroll-view>
+    <view>
+      <scroll-view
+        scroll-orientation="vertical"
+        style={{ height: '300px' }}
+        main-thread:bindscroll={onScroll}
+      >
+        <view style={{ height: '1000px' }} />
+      </scroll-view>
+      <view
+        main-thread:ref={boxRef}
+        style={{ width: '50px', height: '50px' }}
+      />
+    </view>
   );
 }
 ```
@@ -256,6 +282,8 @@ function App() {
 2. Declare the function with the `'main thread'` directive:
 
 ```tsx
+import type { MainThread } from '@lynx-js/types';
+
 function onTap(event: MainThread.TouchEvent) {
   'main thread';
   event.currentTarget.setStyleProperty('background-color', 'red');
@@ -268,9 +296,10 @@ Use `useMainThreadRef()` to get a node object usable on the main thread:
 
 ```tsx
 import { useMainThreadRef } from '@lynx-js/react';
+import type { MainThread } from '@lynx-js/types';
 
 function App() {
-  const textRef = useMainThreadRef<MainThread.Element>();
+  const textRef = useMainThreadRef<MainThread.Element>(null);
 
   function handleTap(event: MainThread.TouchEvent) {
     'main thread';
@@ -291,6 +320,7 @@ Use `MainThreadRef` to persist state between main thread function calls:
 
 ```tsx
 import { useMainThreadRef } from '@lynx-js/react';
+import type { MainThread } from '@lynx-js/types';
 
 function App() {
   const countRef = useMainThreadRef(0);
