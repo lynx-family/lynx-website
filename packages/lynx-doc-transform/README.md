@@ -43,7 +43,7 @@ Resolve paths from the consuming site's root or configuration location.
 The package never locates a website checkout or reads OSS metadata implicitly.
 
 The `/parser` entry exports `prepareDocumentation`, `parseDocumentation`,
-`compileDocumentation`, `parseDocumentationCode`, and
+`parseDocumentationWithSourceMap`, `compileDocumentation`, `parseDocumentationCode`, and
 `documentationRemarkPlugins`. The last export is the immutable syntax-plugin
 list used by the shared parser and the website's ESLint MDX adapter; it includes
 GFM and CJK support without authoring rules. For example:
@@ -158,6 +158,18 @@ piecewise map to original UTF-16 source offsets. The public mdast compiler
 handlers. Container prefixes, delimiters, metadata, and synthetic characters
 are excluded from editable ranges. Tests compare the collected tree with the
 ordinary parser tree; dependency upgrades must preserve this contract.
+
+`parseDocumentationWithSourceMap(file, content)` returns the same tree alongside
+`source`, prepared `value`, original-source `segments`, `containerPrefixes`, and
+`jsxTags`. The last two arrays use prepared UTF-16 offsets: prefixes identify
+only structural Markdown indentation and quote/list markers; JSX ranges cover
+complete MDX opening, closing, or self-closing tags outside code examples.
+Removing prefix ranges from executable slices preserves normalized code,
+including literal `>` characters and JavaScript indentation. Parse failures
+carry `error.prepared` with `source`, `value`, and `segments`, so callers can map
+prepared error coordinates back to the original file. Existing parser exports
+keep their return shapes.
+
 The Rspress MDX audit in `scripts/ci/check-doc-import-boundaries.test.mjs`
 pins the reviewed Rspress and Rsbuild versions and checks that the project's
 package MDX pipeline dependencies, including `unified`, resolve to the same

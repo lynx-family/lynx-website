@@ -3,20 +3,10 @@ import {
   prepareDocumentation,
 } from '@lynx-js/lynx-doc-transform/parser';
 
-function offsetAt(text, line, column) {
-  let offset = 0;
-  for (let current = 1; current < line; current++) {
-    const newline = text.indexOf('\n', offset);
-    if (newline < 0) return text.length;
-    offset = newline + 1;
-  }
-  return Math.min(offset + column - 1, text.length);
-}
-
-function pointAt(text, offset) {
-  const lines = text.slice(0, offset).split('\n');
-  return { line: lines.length, column: lines.at(-1).length + 1 };
-}
+import {
+  mapPreparedPointToOriginal,
+  pointAt,
+} from '../documentation-source-map.mjs';
 
 /** Adapt Rspress input to ESLint without offering edits to prepared text. */
 export function createMdxProcessor() {
@@ -42,23 +32,8 @@ export function createMdxProcessor() {
     postprocess([messages], filename) {
       const { source, value, segments } = inputs.get(filename);
       inputs.delete(filename);
-      function originalPoint(line, column) {
-        const offset = offsetAt(value, line, column);
-        const segment =
-          segments.find(({ start, end }) => start <= offset && offset < end) ??
-          // Inserted heading escapes point to the next original character;
-          // end-of-input diagnostics point to the end of the last slice.
-          segments.find(({ start }) => start >= offset) ??
-          segments.at(-1);
-        const original = segment
-          ? segment.originalStart +
-            Math.max(
-              0,
-              Math.min(offset - segment.start, segment.end - segment.start),
-            )
-          : source.length;
-        return pointAt(source, original);
-      }
+      const originalPoint = (line, column) =>
+        mapPreparedPointToOriginal({ source, value, segments }, line, column);
       const mappedMessages = messages.map((message) => {
         // Fixes and suggestions refer to prepared offsets. This adapter is
         // intentionally diagnostic-only, including when ESLint uses --fix.
