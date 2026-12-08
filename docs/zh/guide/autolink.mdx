@@ -6,7 +6,9 @@ import { APITable, PlatformTabs } from '@lynx';
 
 # 原生库与 Autolink
 
-Lynx 原生库为宿主 Lynx 应用提供可复用的原生能力。在 Lynx Autolink 的接入流程中，原生库以 [npm](https://docs.npmjs.com/about-npm) 包的形式分发。要通过 Autolink 使用原生库，请先在宿主应用中为对应平台配置一次 Autolink，再通过 npm 安装库。Autolink 工具会从 `node_modules` 中找到库并接入其原生能力，无需逐个手动注册元件、原生模块或 Service。
+你可以将元件、原生模块或 Service 封装成 Lynx 原生库，以 [npm](https://docs.npmjs.com/about-npm) 包的形式分发，供不同宿主应用复用。要让 Autolink 接入这个库，请在包根目录提供 `lynx.lib.json` 清单，声明各受支持平台的原生文件位置。
+
+在宿主应用中，为对应平台配置一次 Autolink，再通过 npm 安装所需的库。构建宿主应用时，Autolink 会从 `node_modules` 中找到已安装的库，根据清单接入原生代码，无需逐项手动注册。
 
 在 Android、iOS 和 HarmonyOS 上，Autolink 在宿主应用中全局注册原生库，不会生成仅作用于单个 `LynxView` 的注册代码。
 
@@ -52,9 +54,9 @@ Lynx 原生库可以为宿主应用提供以下一种或多种能力：
 - **原生模块**：可以在 Lynx 应用代码中调用的、带类型声明的 JavaScript-to-native API。
 - **Service**：应用级的原生单例，可以被库内的其他能力依赖。
 
-要让 Autolink 发现原生库，请将库打包为 npm 包，并在包根目录提供 `lynx.lib.json` 清单。清单会声明各受支持平台的原生文件位置。
+[原生模块](/guide/use-native-modules)和[自定义元件](/guide/custom-native-component)指南介绍了如何直接在宿主应用中实现模块或元件。要让其他宿主应用也能安装并复用这份实现，可以将它封装成 Lynx 原生库，以 npm 包的形式分发。在包根目录提供 `lynx.lib.json` 清单，Autolink 就能找到各受支持平台的原生文件。
 
-Lynx 为 Gradle、CocoaPods 和 Hvigor 提供的 Autolink 插件会读取这份清单，把原生代码链接到宿主应用。Lynxtron 会从已安装包中读取同一份清单，把匹配到的包文件收集到宿主输出目录，并在宿主 bundle 前置生成代码，加载每个已收集包的 `./lynxtron` 入口。
+Lynx 为 Gradle、CocoaPods 和 Hvigor 提供的 Autolink 插件会读取已安装包的清单，将包中的原生代码链接到宿主应用。Lynxtron 会从已安装包中读取同一份清单，把匹配到的包文件收集到宿主输出目录，并在宿主 bundle 前置生成代码，加载每个已收集包的 `./lynxtron` 入口。
 
 ## 使用库
 

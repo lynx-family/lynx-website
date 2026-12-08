@@ -6,7 +6,9 @@ import { APITable, PlatformTabs } from '@lynx';
 
 # Native Libraries and Autolink
 
-A Lynx native library provides reusable native capabilities to a host Lynx app. In the Lynx Autolink workflow, native libraries are distributed as [npm](https://docs.npmjs.com/about-npm) packages. To use a library with Autolink, set up Autolink for your platform once in the host app and install the library with npm. The Autolink tooling finds the library under `node_modules` and integrates its native capabilities without requiring you to register each Element, Native Module, or Service by hand.
+You can share Elements, Native Modules, or Services across host apps by bundling them into a Lynx native library and distributing it as an [npm](https://docs.npmjs.com/about-npm) package. To support Autolink, include a `lynx.lib.json` manifest at the package root that tells Autolink where to find each platform's native files.
+
+In your host app, set up Autolink once for your platform, then install the libraries you need with npm. During the host build, Autolink finds the installed libraries in `node_modules` and uses their manifests to integrate the native code, so you don't have to register each capability by hand.
 
 On Android, iOS, and HarmonyOS, Autolink registers native libraries globally in the host app; it does not generate registration code scoped to individual `LynxView` instances.
 
@@ -52,9 +54,9 @@ A Lynx native library can provide one or more of these capabilities to a host ap
 - **Native Modules**: typed JavaScript-to-native APIs callable from Lynx app code.
 - **Services**: app-wide native singletons that other library capabilities can depend on.
 
-To make a library discoverable by Autolink, distribute it as an npm package with a `lynx.lib.json` manifest at the package root. The manifest declares where to find the native files for each supported platform.
+The [Native Modules](/guide/use-native-modules) and [Custom Native Elements](/guide/custom-native-component) guides show how to implement a module or element directly in a host app. To let other host apps install and reuse that implementation, you can bundle it into a Lynx native library and distribute it as an npm package. Include a `lynx.lib.json` manifest at the package root so Autolink can find the native files for each supported platform.
 
-The Lynx Autolink plugins for Gradle, CocoaPods, and Hvigor read this manifest and link the native code into the host app. Lynxtron reads the same manifest from installed packages, stages matched package files into the host output, and prepends generated host-bundle code that requires each staged package's `./lynxtron` entry.
+The Lynx Autolink plugins for Gradle, CocoaPods, and Hvigor read the installed package's manifest and link its native code into the host app. Lynxtron reads the same manifest from installed packages, stages matched package files into the host output, and prepends generated host-bundle code that requires each staged package's `./lynxtron` entry.
 
 ## Consuming a Library
 
