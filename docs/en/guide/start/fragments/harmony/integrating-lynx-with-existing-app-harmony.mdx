@@ -20,9 +20,8 @@ import { Steps } from '@theme';
 
 The core capabilities of [Lynx Engine](/guide/spec.html#engine) include basic capabilities such as parsing [Bundle](/guide/spec.html#lynx-bundle-or-bundle), style parsing, layout, rendering views and the basic code of the javascript runtime that Lynx pages rely on
 
-```json5 title=oh-package.json5 {3-4}
+```json5 title=oh-package.json5 {2-3}
 "dependencies": {
-  "@ohos/imageknife": "3.2.6",
   "@lynx/lynx": "{{version:LYNX}}",
   "@lynx/primjs": "{{version:PRIMJS}}",
 },
@@ -33,9 +32,8 @@ The core capabilities of [Lynx Engine](/guide/spec.html#engine) include basic ca
 Lynx Service includes `LynxDevToolService`, `LynxLogService`, and `LynxHttpService`. Some of these services need to work closely with the host app's own features and infrastructure. You can use the default implementations from Lynx or register custom ones at runtime.
 Lynx provides standard native Log and HTTP services. For example, `LynxHttpService` uses the built-in HTTP module in HarmonyOS by default.
 
-```json5 title=oh-package.json5 {3-8}
+```json5 title=oh-package.json5 {3-6}
 "dependencies": {
-  "@ohos/imageknife": "3.2.6",
   "@lynx/lynx": "{{version:LYNX}}",
   "@lynx/lynx_devtool": "{{version:LYNX}}",
   "@lynx/lynx_devtool_service": "{{version:LYNX}}",
@@ -307,6 +305,18 @@ export class ExampleMediaResourceFetcher extends LynxMediaResourceFetcher {
 3. **LynxGenericResourceFetcher**
 
 `LynxGenericResourceFetcher` provides the capability to load generic resources. You need to implement the `fetchResource` method to handle the loading.
+
+The `fetchResourcePath` example below uses `@ohos/imageknife` to cache images and return a local file path. If you use this implementation, add ImageKnife to the dependencies in `entry/oh-package.json5`:
+
+```json5 title=entry/oh-package.json5
+{
+  dependencies: {
+    '@ohos/imageknife': '3.2.6',
+  },
+}
+```
+
+Before using the fetcher, initialize the file cache once with your ability's context and wait for `ImageKnife.getInstance().initFileCache(context)` to complete.
 
 <CodeFold>
 
