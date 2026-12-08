@@ -1,7 +1,5 @@
-import { CodeFold, Info } from '@lynx';
+import { CodeFold, Info, VersionLink } from '@lynx';
 import { Steps } from '@theme';
-import { Link } from '@theme';
-import versionJson from '@version-data';
 
 ### Integrate Lynx with Existing Apps (Windows)
 
@@ -20,7 +18,7 @@ import versionJson from '@version-data';
 
 ### Download or Build LynxSDK
 
-- Download the LynxSDK from <Link href={'https://github.com/lynx-family/lynx/releases/tag/' + versionJson.LYNX_VERSION}>GitHub Release {versionJson.LYNX_VERSION}</Link>.
+- Download the LynxSDK from <VersionLink resource="lynx.releases.tag" />.
 - Extract the downloaded file to a subdirectory of your project, such as the `thirdparty` directory.
 
 Or, you may build from source by following the [Build Lynx Explorer for Windows](https://github.com/lynx-family/lynx/tree/develop/explorer/windows) guide.
@@ -84,10 +82,10 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 
 ### Lynx Service Initialization
 
-- Lynx Service provides host feature-related capabilities and it is recommended to complete the initialization of Lynx Service before LynxView creation.
-- Lynx Service needs to be actively injected
+Register the service implementation with `LynxServiceCenter`. We recommend doing this before creating a `LynxView`.
 
 <CodeFold height={360} toggle>
+
 ```c++ title=main.cc {17,20-30}
 
 #include "lynx_env.h"
@@ -118,7 +116,8 @@ RegisterService(std::make_shared<LynxHttpServiceImpl>());
 return 0;
 }
 
-````
+```
+
 </CodeFold>
 
 <div style={{ marginBottom: 30 }} />
@@ -128,6 +127,7 @@ return 0;
 LynxEnv provides the global initialization interface for the Lynx Engine. Please ensure that the initialization of LynxEnv occurs before any interface calls to the Lynx Engine. It is recommended to complete the initialization of LynxEnv before LynxView creation.
 
 <CodeFold height={360} toggle>
+
 ```c++ title=main.cc {9,12-19}
 
 #include <windows.h>
@@ -156,7 +156,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
   return 0;
 }
 
-````
+```
 
 </CodeFold>
 
@@ -181,6 +181,7 @@ Bundle Example:
 Impl Resource Fetcher (Optional)
 
 <CodeFold height={360} toggle>
+
 ```c++ title=GenericResourceFetcher.cc {9,12-19}
 
 #include "lynx_env.h"
@@ -197,7 +198,8 @@ std::shared_ptr<lynx::pub::LynxResourceResponse> response) override {
 }
 };
 
-````
+```
+
 </CodeFold>
 
 ### Construct LynxView
@@ -205,6 +207,7 @@ std::shared_ptr<lynx::pub::LynxResourceResponse> response) override {
 `LynxView` is the basic rendering view provided by `Lynx Engine`. You can quickly construct a LynxView and provide a NSView as it's parent.
 
 <CodeFold height={360} toggle>
+
 ```c++ title=main.cc {9,12-19}
 #include <windows.h>
 
@@ -234,7 +237,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
   return 0;
 }
 
-````
+```
 
 </CodeFold>
 
@@ -245,6 +248,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 After completing the above steps, all the work of initializing LynxView have been completed. Call the `lynxView->LoadTemplate` method to render the corresponding Bundle onto the LynxView.
 
 <CodeFold height={360} toggle>
+
 ```c++ title=main.cc {9,12-19}
 #include <windows.h>
 
@@ -280,12 +284,16 @@ return 0;
 }
 
 ```
+
 </CodeFold>
 
 Then you will see the following interface on the screen:
 
 <center>
-  <img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/hello-world-showcase-windows.jpg" width="800" />
+  <img
+    src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/hello-world-showcase-windows.jpg"
+    width="800"
+  />
 </center>
 
 </Steps>
@@ -295,4 +303,3 @@ Congratulations, you have now completed all the work of rendering the LynxView!
 ## 4. Now what?
 
 At this stage, you have successfully integrated Lynx into your App. Refer to our [developing](/guide/start/quick-start) and [debugging](/guide/devtool/panels) docs for in-depth insights on working with Lynx.
-```

@@ -117,7 +117,7 @@ export function Toolbar() {
 
 如果你的 Electron 应用大量依赖 DOM API、浏览器布局、Canvas、WebGL 或 Web 组件库，建议把 UI 迁移拆成独立阶段：先保留主进程服务和通信协议，再逐个窗口用 Lynx 重写。
 
-### 渐进式迁移：先把现有 Web 页面放进 `<webview>`
+### 渐进式迁移：先把现有 Web 页面放进 `<webview>` {#渐进式迁移先把现有-web-ui-放进-webview}
 
 如果一次性重写全部渲染进程页面成本太高，可以先用 Lynx 搭出窗口外壳，再把暂时未迁移的 Web 页面放进 [`<webview>`](/api/elements/built-in/webview)。这样可以先完成主进程、窗口创建、打包、preload scripts 和 IPC 的迁移，同时保留部分现有 Web 页面继续运行。
 
@@ -164,7 +164,7 @@ contextBridge.exposeInMainWorld('desktop', {
 const config = await window.desktop.readConfig();
 ```
 
-在 Lynxtron 中，preload script 仍然可以使用 Node.js 能力，但暴露目标变为 Lynx 中的 [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed)：
+在 Lynxtron 中，preload script 仍然可以使用 Node.js 能力，但暴露目标变为 Lynx [后台线程（BTS）](/zh/guide/spec#background-thread-script-or-bts)中的 [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed)。它与下文的 `NativeModules.bridge`、`GlobalEventEmitter` 一样，仅在 BTS context 中可用，[主线程脚本上下文](/zh/guide/spec#main-thread-script-or-mts)中无法访问：
 
 ```typescript
 // preload.ts
@@ -180,7 +180,7 @@ contextBridge.exposeInLynxBTS({
 });
 ```
 
-Lynx 代码通过 [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed) 调用：
+BTS 代码通过 [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs.mdx#exposed) 调用：
 
 ```tsx
 const { desktop } = NativeModules.nodejs.exposed;
@@ -200,7 +200,7 @@ const result = await ipcRenderer.invoke('get-system-info', {
 });
 ```
 
-Lynx 代码使用 `NativeModules.bridge.call(method, payload, callback)`。该方法返回 `void`，需要通过回调接收结果，不能直接 await 调用：
+BTS 代码使用 `NativeModules.bridge.call(method, payload, callback)`。该方法返回 `void`，需要通过回调接收结果，不能直接 await 调用：
 
 ```tsx
 // App.tsx
@@ -238,7 +238,7 @@ win.webContents.send('system-info-update', data);
 win.sendGlobalEvent('system-info-update', data);
 ```
 
-Lynx 代码通过 [`GlobalEventEmitter`](/lynxtron/learn/Communication-Between-Node-And-Lynx#nodejs-向-lynx-推送消息) 接收。完整示例见 [Node 主进程与 Lynx 双向消息通信](/lynxtron/learn/Communication-Between-Node-And-Lynx#node-主进程与-lynx-双向消息通信)。
+BTS 代码通过 [`GlobalEventEmitter`](/lynxtron/learn/Communication-Between-Node-And-Lynx#nodejs-向-lynx-推送消息) 接收。完整示例见 [Node 主进程与 Lynx 双向消息通信](/lynxtron/learn/Communication-Between-Node-And-Lynx#node-主进程与-lynx-双向消息通信)。
 
 ## 处理原生模块、构建和打包
 

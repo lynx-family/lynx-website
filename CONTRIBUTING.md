@@ -79,7 +79,7 @@ Before opening a pull request, run the relevant checks for your change:
 
 ```bash
 pnpm run typecheck
-pnpm run lint:react
+pnpm run lint
 pnpm run format:check
 pnpm run build
 ```
@@ -90,11 +90,29 @@ generated compatibility data that `pnpm install` produces through `prepare`.
 Plain TypeScript does not check MDX prose; the documentation checks below keep
 their own contracts.
 
-`lint:react` covers Hooks correctness and the React authoring rules in the
-[theme and component guide](./src/README.md) for `src` and `theme`. It does not
-lint documentation, synchronized content, or generated data.
+`lint` runs both ESLint gates. `lint:react` covers duplicate imports, Hooks
+correctness, and the React authoring rules in the
+[theme and component guide](./src/README.md) for `src` and `theme`.
+`lint:mdx` checks duplicate imports and legacy version bindings in tracked,
+site-owned documentation.
+See the [ESLint guide](./scripts/lint/README.md) for scope and parser contracts.
 
 ### Documentation Imports
+
+Merge static imports from the same exact module source into one declaration
+whenever the syntax permits it. Multiline declarations are allowed. Preserve
+bindings, aliases, comments, side effects, and the first-occurrence order of
+module dependencies; alphabetical sorting is a separate concern. Namespace
+and named imports may remain separate, as may TypeScript type/value imports.
+
+Run the MDX consolidation gate for documentation import changes:
+
+```bash
+pnpm run lint:mdx
+```
+
+The gate reports original file, line, column, and source. Parse failures fail
+CI. It does not lint plain `.md` examples or automatically fix imports.
 
 For changes to imports in `docs/` or `sharedDocs/`, also run:
 
@@ -119,14 +137,28 @@ site-owned MDX with:
 pnpm run check:doc-unused-imports
 ```
 
-The check analyzes MDX without executing it. It excludes Lynxtron, synchronized
-lynx-ui docs, and API sections owned by `@lynx-js/lynx-stack-docs`.
+The check analyzes MDX without executing it. Both import gates include the
+website-maintained introductions in `sharedDocs/introDocs/`. They exclude
+Lynxtron, synchronized `sharedDocs/packageDocs/`, and API sections owned by
+`@lynx-js/lynx-stack-docs`.
 
 For changes to this checker, also run:
 
 ```bash
 node --test scripts/ci/check-doc-unused-imports.test.mjs
 ```
+
+Keep runtime implementations in `src` / `theme` and documentation content and
+data in `docs` / `sharedDocs`. Check source placement and runtime dependencies:
+
+```bash
+pnpm check:doc-source-placement
+pnpm check:runtime-boundaries
+```
+
+See the [source boundary guide](./scripts/alias-contracts/README.md#oss-source-boundary-checks)
+for supported syntax, the temporary producer-directory exception and passing
+check limits.
 
 ### Writing Style
 
@@ -423,6 +455,11 @@ anchors. The generated edit links point to the original files in skills.
 
 ## Theme and Component Design
 
+For Sass styles under `src/` and `theme/`, use `.scss`. Do not add or import
+files using the indented `.sass` syntax. `check:runtime-boundaries` rejects
+`.sass` source files in these trees. Do not use website aliases in stylesheet
+directives (`@import`, `@use`, `@forward`).
+
 For site UI changes under `src/` and `theme/`, see the
 [Theme and Component Design guide](./src/README.md). It covers visual
 consistency, component ownership, style overrides, and compatibility checks.
@@ -595,12 +632,18 @@ architecture and scope.
 
 ### Version Bindings in Code Examples
 
-Use `{versionJson.LYNX_VERSION}` and `{versionJson.PRIMJS_VERSION}` inside
+Use `{{version:LYNX}}`, `{{version:LYNX_DEV}}`, and `{{version:PRIMJS}}` inside
 Markdown code examples when the example follows the site's native SDK
-versions. These exact bindings resolve before both HTML and Markdown-export
+versions. `LYNX_DEV` selects the Lynx version with the `-dev` suffix.
+These exact bindings resolve before both HTML and Markdown-export
 compilation; surrounding text and suffixes remain unchanged. Unknown uppercase
 keys and missing version values fail the build. This syntax does not evaluate
 arbitrary JavaScript.
+
+The metadata fields in `docs/public/version.json` remain `LYNX_VERSION` and
+`PRIMJS_VERSION`. Legacy `{versionJson.*}` code bindings remain supported by
+the shared compiler for downstream compatibility; the site's MDX gate rejects
+them in maintained documentation.
 
 See [Documentation version bindings](./packages/lynx-doc-transform/README.md) for supported
 code regions, literal examples, downstream configuration, and compiler
@@ -689,6 +732,7 @@ narrowest shared entry points:
 | Components exported by the OSS shared entry point  | `@lynx`          |
 | Components exported by the `lynx-ui` shared entry  | `@lynx-ui`       |
 | Luna components exported by its exact entry point  | `@luna`          |
+| AI documentation components exported by its entry  | `@ai`            |
 | API Status components exported by the OSS barrel   | `@api-status`    |
 | Shared package-document modules                    | `@docs/<path>`   |
 | Host route metadata and helpers                    | `@route-config`  |
@@ -702,6 +746,16 @@ selecting the active site's theme implementation is intentional.
 
 `@luna` is an exact-match barrel for `src/luna/index.ts`. Use only the bare
 alias; `@luna/*` subpaths are not part of the shared resolver contract.
+
+`@ai` is an exact-match barrel for shared AI documentation components in
+`src/ai/index.ts`. Use only the bare alias; `@ai/*` subpaths are not part of
+the shared resolver contract.
+
+Both entries remain required, including an empty `@ai` barrel. Consumers may
+bind a local wrapper that preserves all OSS exports and adds unique names.
+Mounted OSS source keeps its owner; declare wrappers in separate consumer-owned
+source areas. Neither entry permits fallback roots. Gate 2 still rejects
+same-name implementation replacements, even when their types are compatible.
 
 `@route-config` and `@version-data` are exact host-provided entries. Bind them
 in both runtime and TypeScript configuration before consuming updated OSS

@@ -63,6 +63,30 @@ const ChoiceTabs = ({ active, children, className }: ChoiceTabsProps) => {
       card.offsetLeft - (track.clientWidth - card.offsetWidth) / 2;
   }, [active]);
 
+  if (import.meta.env.SSG_MD) {
+    return (
+      <ul>
+        {tabs.map(
+          ({ props: { value, label, description, platforms, tag, href } }) => {
+            const platformLabels = platforms
+              ?.map((platform) => PLATFORM_INFO[platform]?.label)
+              .filter(Boolean);
+            return (
+              <li key={value}>
+                {value === active ? label : <Link href={href}>{label}</Link>}
+                {tag && <> ({tag})</>}
+                {description && <>: {description}</>}
+                {platformLabels?.length ? (
+                  <> ({platformLabels.join(', ')})</>
+                ) : null}
+              </li>
+            );
+          },
+        )}
+      </ul>
+    );
+  }
+
   return (
     <div className={cn('choice-tabs', className)}>
       <div className="choice-tabs__track" ref={trackRef}>

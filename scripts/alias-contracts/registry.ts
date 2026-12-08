@@ -138,22 +138,44 @@ export const aliases = [
     lifecycle: stablePublicLifecycle,
   },
   {
+    // Consumer wrappers use separate consumer-owned areas; mounted OSS keeps
+    // its original owner. Gate 2 still requires unchanged OSS export identities.
+    id: 'ai-entry',
+    specifier: '@ai',
+    owner: 'lynx-website',
+    visibility: 'public',
+    kind: 'exact',
+    allowedImporters: ['lynx-website', 'consumer'],
+    bareTargetOwners: ['lynx-website', 'consumer'],
+    canonical: publicCanonicalSpelling,
+    allowMultipleResolverRoots: false,
+    implementationSources: {
+      requiredAreas: ['oss-ai'],
+      additionalOwners: ['consumer'],
+    },
+    downstream: {
+      implementation: 'required',
+      mayExtendBare: true,
+    },
+    lifecycle: stablePublicLifecycle,
+  },
+  {
     id: 'luna-entry',
     specifier: '@luna',
     owner: 'lynx-website',
     visibility: 'public',
     kind: 'exact',
     allowedImporters: ['lynx-website', 'lynx-ui', 'consumer'],
-    bareTargetOwners: ['lynx-website'],
+    bareTargetOwners: ['lynx-website', 'consumer'],
     canonical: publicCanonicalSpelling,
     allowMultipleResolverRoots: false,
     implementationSources: {
       requiredAreas: ['oss-luna'],
-      additionalOwners: [],
+      additionalOwners: ['consumer'],
     },
     downstream: {
       implementation: 'required',
-      mayExtendBare: false,
+      mayExtendBare: true,
     },
     lifecycle: stablePublicLifecycle,
   },
@@ -329,6 +351,7 @@ export const aliases = [
     allowMultipleResolverRoots: true,
     implementationSources: {
       requiredAreas: [
+        'oss-ai',
         'oss-components',
         'oss-hooks',
         'oss-lib',
@@ -357,6 +380,13 @@ export const aliases = [
 // required by shared aliases, bind them to their own roots, and may add areas
 // needed to classify consumer source.
 export const ossSourceAreas = [
+  {
+    id: 'oss-ai',
+    root: 'src/ai',
+    owner: 'lynx-website',
+    role: 'authoritative',
+    boundary: 'runtime',
+  },
   {
     // Published version metadata implementing the exact @version-data entry.
     id: 'oss-version-data',

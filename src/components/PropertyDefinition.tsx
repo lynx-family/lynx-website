@@ -7,7 +7,7 @@ interface PropertyDefinitionProps {
   initialValue: React.ReactNode;
   appliesTo: React.ReactNode;
   inherited: 'yes' | 'no';
-  animatable: 'yes' | 'no';
+  animatable: 'yes' | 'no' | 'see-notes';
   percentages?: React.ReactNode;
   className?: string;
 }
@@ -36,12 +36,12 @@ const PropertyDefinition = ({
     {
       key: 'inherited',
       property: text('css-api.property.inherited'),
-      value: inherited,
+      value: text(`css-api.property.value_${inherited}`),
     },
     {
       key: 'animatable',
       property: text('css-api.property.animatable'),
-      value: animatable,
+      value: text(`css-api.property.value_${animatable}`),
     },
   ];
 

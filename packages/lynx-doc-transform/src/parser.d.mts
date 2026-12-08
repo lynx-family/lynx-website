@@ -1,5 +1,6 @@
 import type { Program } from 'estree';
 import type { Root } from 'mdast';
+import type { PluggableList } from 'unified';
 // Register the MDX nodes returned alongside standard Markdown nodes.
 import type {} from 'mdast-util-mdx';
 
@@ -16,6 +17,9 @@ export interface CodeRange {
   end: number;
   type: 'code' | 'inlineCode';
 }
+
+/** Audited Rspress syntax plugins; no authoring rules or transformations. */
+export const documentationRemarkPlugins: Readonly<PluggableList>;
 
 export function prepareDocumentation(content: string): {
   value: string;

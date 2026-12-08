@@ -1,5 +1,4 @@
-import { Badge } from '@rspress/core/theme';
-import { Link } from '@rspress/core/theme';
+import { Badge, Link } from '@rspress/core/theme';
 
 /**
  * Renders a badge indicating that a API only use for main thread.

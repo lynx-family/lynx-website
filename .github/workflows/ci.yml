@@ -105,6 +105,11 @@ jobs:
             exit 1
           fi
 
+      - name: Prepared Source Boundary Checks
+        run: |
+          pnpm check:doc-source-placement
+          pnpm check:runtime-boundaries
+
       # Installation runs prepare, so generated compatibility data and docs are
       # present. Typecheck the complete root TypeScript program; do not narrow
       # the config or ignore diagnostics.
@@ -114,8 +119,8 @@ jobs:
       - name: Version Resolver Contract Check
         run: node --import tsx --test src/components/version-resolver/core.test.ts
 
-      # Hooks correctness and the documented React authoring rules only. Type
-      # correctness is covered by the typecheck step above.
+      # Source import consolidation, Hooks correctness and React authoring.
+      # Type correctness is covered by the typecheck step above.
       - name: Website React Lint
         run: pnpm run lint:react
 
@@ -153,6 +158,9 @@ jobs:
 
       - name: Documentation Version Binding Integration Test
         run: node --test packages/lynx-doc-transform/tests/version-bindings.integration.test.mjs
+
+      - name: Navigation Markdown Contract Test
+        run: node --test scripts/build/navigation-markdown.test.mjs
 
       - name: Lynx Doc Transform Pack Check
         run: pnpm --filter @lynx-js/lynx-doc-transform run pack:check
@@ -261,6 +269,9 @@ jobs:
           node --test scripts/ci/check-doc-import-boundaries.test.mjs
           node scripts/ci/check-doc-import-boundaries.mjs
 
+      - name: Documentation Source Placement Check
+        run: node --import tsx scripts/alias-contracts/check-source-placement.ts
+
       - name: Documentation Version Binding Unit Tests
         run: |
           node --test packages/lynx-doc-transform/tests/parser.test.mjs packages/lynx-doc-transform/tests/version-bindings.test.mjs packages/lynx-doc-transform/tests/rsbuild.test.mjs
@@ -269,6 +280,11 @@ jobs:
         run: |
           node --test scripts/ci/check-doc-unused-imports.test.mjs
           node scripts/ci/check-doc-unused-imports.mjs
+
+      - name: Documentation MDX Lint
+        run: |
+          node --test scripts/lint/mdx.test.mjs
+          pnpm run lint:mdx
 
   alias-contracts:
     name: Alias Contracts

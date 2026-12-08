@@ -131,10 +131,32 @@ including `src`, `theme`, `docs`, and `rspress.config.ts`. It reads the
 generated compatibility data produced by `pnpm install`; run `pnpm run prepare`
 when that data is stale.
 
-`lint:react` enforces Hooks correctness and the React authoring rules in this
-guide for `src` and `theme`. Type correctness belongs to `typecheck`, and this
-command does not replace the documentation import, asset URL, or formatting
+`lint:react` enforces duplicate-import consolidation, Hooks correctness, and
+the React authoring rules in this guide for `src` and `theme`. Merge imports
+from the same exact source while retaining local bindings and dependency
+order. Separate TypeScript type/value imports and namespace/named imports
+remain valid. Type correctness belongs to `typecheck`; see the
+[ESLint guide](../scripts/lint/README.md) for the separate MDX gate.
+This command does not replace documentation import, asset URL, or formatting
 checks.
+
+For navigation Markdown changes, run the production-build contract test:
+
+```bash
+node --test scripts/build/navigation-markdown.test.mjs
+```
+
+It checks NextSteps, ChoiceTabs, and tutorial navigation in page Markdown and
+`llms-full.txt`, including title-only links, associated descriptions and
+platform labels, current items without links, and English/Chinese URLs under a
+non-root base. Test-owned navigation data keeps these assertions independent
+of the default tutorial catalog, production translations, and HTML wrappers.
+
+ChoiceTabs and TutorialTabs render the current item's title as plain text and
+other titles as links, matching their HTML navigation behavior. This distinction
+does not require a translated current-page label. The fixture changes the active
+item between locales to check that selection follows the component's `active`
+prop.
 
 ## Change Discipline
 

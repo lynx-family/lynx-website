@@ -70,10 +70,21 @@ direct import -> OSS component file
 remains in the source map, while an additional consumer area hosts the
 wrapper. Re-exports do not change the wrapper's owner.
 
+`@ai` and `@luna` permit the same bare wrapper pattern, but remain required
+exact entries without subpaths or fallback roots. Mounted `oss-ai` and
+`oss-luna` retain their OSS IDs and owner; local wrappers use separately
+declared consumer-owned areas. An empty OSS barrel still needs a binding
+even without imports.
+
 Direct component paths remain OSS-owned migration inventory. Extending a
 bare barrel does not authorize consumer files to shadow direct imports.
 Preserving exports and rejecting collisions requires Gate 2's barrel
 traversal; Gate 1 only checks that the policy can represent the wrapper.
+Gate 2 currently preserves each OSS export's identity and runtime value
+capability. Wrappers may forward the complete OSS barrel and add unique names;
+same-name implementation replacements remain rejected even with compatible
+types. Allowing compatible component adaptations is a separate follow-up,
+including existing Luna and `@lynx`/`@lynx-ui` Go adaptations.
 
 ## Framework Fallback
 

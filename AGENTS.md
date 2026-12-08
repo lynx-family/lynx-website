@@ -16,6 +16,10 @@
   `release/*`. Follow the documented backport direction and eligibility rules.
 - Preserve downstream interfaces and coordinate compatibility changes with
   consumers. Keep internal-only content and behavior in the in-house repository.
+- Choose imports by what moves together downstream. Within one relocation
+  unit, prefer relative paths; across units, use an entry the
+  [import contract](./scripts/alias-contracts/README.md) permits for that
+  importer and target. Do not use website aliases in stylesheet directives.
 - Edit authoritative sources and regenerate maintained outputs. Do not patch
   generated files or weaken checks to accommodate a change.
 - Keep scratch notes, investigation scripts, debug output, and other process
@@ -33,6 +37,7 @@
 | Commit messages and PRs                       | [Commits](./CONTRIBUTING.md#commits), [Pull Requests](./CONTRIBUTING.md#pull-requests)                                                                                                                     |
 | Release backports                             | [Release Cherry-picks and Backports](./CONTRIBUTING.md#release-cherry-picks-and-backports)                                                                                                                 |
 | Validation                                    | [Checks](./CONTRIBUTING.md#checks) and the owning module's guide                                                                                                                                           |
+| ESLint source and MDX gates                   | [ESLint Guide](./scripts/lint/README.md)                                                                                                                                                                   |
 | Implementation and final review               | [Implementation Principles](./CONTRIBUTING.md#implementation-principles)                                                                                                                                   |
 | Rspress configuration and theme customization | [Agent Skills](./CONTRIBUTING.md#agent-skills)                                                                                                                                                             |
 | Documentation routes                          | [Documentation Routes](./CONTRIBUTING.md#documentation-routes)                                                                                                                                             |

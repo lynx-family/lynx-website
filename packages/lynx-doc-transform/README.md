@@ -40,7 +40,10 @@ Resolve paths from the consuming site's root or configuration location.
 The package never locates a website checkout or reads OSS metadata implicitly.
 
 The `/parser` entry exports `prepareDocumentation`, `parseDocumentation`,
-`compileDocumentation`, and `parseDocumentationCode`. For example:
+`compileDocumentation`, `parseDocumentationCode`, and
+`documentationRemarkPlugins`. The last export is the immutable syntax-plugin
+list used by the shared parser and the website's ESLint MDX adapter; it includes
+GFM and CJK support without authoring rules. For example:
 
 ```js
 import { parseDocumentationCode } from '@lynx-js/lynx-doc-transform/parser';
@@ -60,12 +63,23 @@ the HTML and Markdown-export compilers. The site supplies an absolute
 `versionFile` path; downstream sites must register the plugin in their own
 `builderConfig.plugins` with their own metadata path.
 
-Only the exact `{versionJson.LYNX_VERSION}` and
-`{versionJson.PRIMJS_VERSION}` spellings inside Markdown code contents resolve.
-This includes fenced and inline code, and indented code in `.md` files.
-Suffixes such as `-debug` remain authored text. Other uppercase keys fail with
-the original file, line, and column. Missing values and values containing
+Use these exact spellings inside Markdown code contents:
+
+| Binding                | Value from the consuming site's metadata |
+| ---------------------- | ---------------------------------------- |
+| `{{version:LYNX}}`     | `LYNX_VERSION`                           |
+| `{{version:LYNX_DEV}}` | `LYNX_VERSION` followed by `-dev`        |
+| `{{version:PRIMJS}}`   | `PRIMJS_VERSION`                         |
+
+Supported regions include fenced and inline code, and indented code in `.md`
+files. Suffixes such as `-debug` remain authored text. Other uppercase keys fail
+with the original file, line, and column. Missing values and values containing
 whitespace or Markdown delimiters also fail.
+
+Metadata fields and their values are unchanged. The compiler also accepts
+`{versionJson.LYNX_VERSION}` and `{versionJson.PRIMJS_VERSION}` for downstream
+compatibility. New documentation should use the bindings above; the website's
+MDX gate rejects legacy code bindings in maintained documents.
 
 The transform does not evaluate JavaScript or change frontmatter, prose,
 JSX/ESM, fence metadata, or imports. It processes imported Markdown modules
@@ -105,7 +119,10 @@ are excluded from editable ranges. Tests compare the collected tree with the
 ordinary parser tree; dependency upgrades must preserve this contract.
 The Rspress MDX audit in `scripts/ci/check-doc-import-boundaries.test.mjs`
 pins the reviewed Rspress and Rsbuild versions and checks that the project's
-package MDX pipeline dependencies resolve to the same installations as Rspress.
+package MDX pipeline dependencies, including `unified`, resolve to the same
+installations as Rspress. The website's MDX lint regressions also require
+`eslint-mdx` to use that same `unified` installation. Its direct declaration
+supports the public `PluggableList` type without importing MDX's JSX types.
 Updating either audited version requires reviewing the transform and watch
 contracts and running the listed parser, binding, and integration tests.
 

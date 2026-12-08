@@ -1,7 +1,5 @@
-import { CodeFold, Info } from '@lynx';
+import { CodeFold, Info, VersionLink } from '@lynx';
 import { Steps } from '@theme';
-import { Link } from '@theme';
-import versionJson from '@version-data';
 
 ### 将 Lynx 集成到 Windows 平台
 
@@ -19,7 +17,7 @@ import versionJson from '@version-data';
 
 ### 下载或构建 LynxSDK
 
-- 可以从 <Link href={'https://github.com/lynx-family/lynx/releases/tag/' + versionJson.LYNX_VERSION}>GitHub Release {versionJson.LYNX_VERSION}</Link> 下载预编译的LynxSDK。
+- 可以从 <VersionLink resource="lynx.releases.tag" /> 下载预编译的 LynxSDK。
 - 解压下载的LynxSDK到你项目的目录下，比如 `thirdparty` 目录。
 
 或者，你可以按照 [为Windows构建 Lynx Explorer](https://github.com/lynx-family/lynx/tree/develop/explorer/windows) 指南从源代码构建。
@@ -83,10 +81,11 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 
 ### Lynx Service 初始化
 
-- Lynx Service 旨在提供一些宿主应用特性强相关的能力，允许宿主应用在运行时注入自定义实现，推荐在LynxView创建之前完成 Lynx Service 的初始化。
-- Lynx Service 需主动注入。
+- Lynx Service 旨在提供与宿主应用特性紧密相关的能力，允许宿主应用在运行时注册自定义服务。
+- 推荐在创建 `LynxView` 之前，通过 `LynxServiceCenter` 注册应用要使用的服务，完成 Lynx Service 的初始化。
 
 <CodeFold height={360} toggle>
+
 ```c++ title=main.cc {17,20-30}
 
 #include "lynx_env.h"
@@ -117,7 +116,8 @@ RegisterService(std::make_shared<LynxHttpServiceImpl>());
 return 0;
 }
 
-````
+```
+
 </CodeFold>
 
 <div style={{ marginBottom: 30 }} />
@@ -127,6 +127,7 @@ return 0;
 LynxEnv 提供了 Lynx Engine 的全局初始化接口, 请保证 LynxEnv 的初始化发生在 Lynx Engine 的任何接口调用之前。
 
 <CodeFold height={360} toggle>
+
 ```c++ title=main.cc {9,12-19}
 
 #include <windows.h>
@@ -156,7 +157,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
   return 0;
 }
 
-````
+```
 
 </CodeFold>
 
@@ -180,6 +181,7 @@ Bundle Example:
 实现 Resource Fetcher （可选）
 
 <CodeFold height={360} toggle>
+
 ```c++ title=GenericResourceFetcher.cc {9,12-19}
 
 #include "lynx_env.h"
@@ -196,7 +198,8 @@ std::shared_ptr<lynx::pub::LynxResourceResponse> response) override {
 }
 };
 
-````
+```
+
 </CodeFold>
 
 ### 构造 LynxView
@@ -204,6 +207,7 @@ std::shared_ptr<lynx::pub::LynxResourceResponse> response) override {
 LynxView 是 Lynx Engine 提供的渲染基本单元，你可以快速的构造一个 LynxView，并通过设置一个窗口句柄作为父窗口容器。
 
 <CodeFold height={360} toggle>
+
 ```c++ title=main.cc {9,12-19}
 #include <windows.h>
 
@@ -233,7 +237,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
   return 0;
 }
 
-````
+```
 
 </CodeFold>
 
@@ -244,6 +248,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 当你完成以上步骤之后，已经完成了 LynxView 创建与资源读取的全部工作，调用 `lynxView->LoadTemplate` 方法，即可将对应的 Bundle 内容渲染到 LynxView 视图上。
 
 <CodeFold height={360} toggle>
+
 ```c++ title=main.cc {9,12-19}
 #include <windows.h>
 
@@ -279,12 +284,16 @@ return 0;
 }
 
 ```
+
 </CodeFold>
 
 然后你将在屏幕上看到如下内容：
 
 <center>
-  <img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/hello-world-showcase-windows.jpg" width="800" />
+  <img
+    src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/hello-world-showcase-windows.jpg"
+    width="800"
+  />
 </center>
 
 </Steps>
@@ -294,4 +303,3 @@ return 0;
 ## 4. 进入 Lynx 世界
 
 现在你已经将 Lynx 集成到你的应用中了。请参考[开发](/guide/start/quick-start)和[调试](/guide/devtool/panels)文档进一步在 Lynx 的世界里遨游吧！
-```

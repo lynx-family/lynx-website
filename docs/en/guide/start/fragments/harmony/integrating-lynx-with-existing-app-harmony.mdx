@@ -6,7 +6,7 @@ import { Steps } from '@theme';
 <Info title="Lynx for Harmony">
 
 - This article assumes that you are familiar with the basic concepts of native Harmony application development.
-- You can refer to the project: [integrating-lynx-demo-projects](https://github.com/lynx-family/integrating-lynx-demo-projects/tree/release/4.0/harmony/HarmonyEmptyProject) for all the code mentioned below.
+- For an integration example, see [integrating-lynx-demo-projects](https://github.com/lynx-family/integrating-lynx-demo-projects/tree/release/4.0/harmony/HarmonyEmptyProject), which uses Lynx SDK 4.0. If you use this project as a starting point, update its dependencies and the corresponding `overrides` in the root `oh-package.json5` to align with the dependency versions specified in this guide.
 
 </Info>
 
@@ -23,24 +23,25 @@ The core capabilities of [Lynx Engine](/guide/spec.html#engine) include basic ca
 ```json5 title=oh-package.json5 {3-4}
 "dependencies": {
   "@ohos/imageknife": "3.2.6",
-  "@lynx/lynx": "4.0.0",
-  "@lynx/primjs": "4.0.0",
+  "@lynx/lynx": "{{version:LYNX}}",
+  "@lynx/primjs": "{{version:PRIMJS}}",
 },
 ```
 
 2. **Lynx Service**
 
-Lynx Service includes `LynxDevtoolService`, `LynxLogService`, etc. It aims to provide the ability to strongly correlate some host App features, allowing the App to inject custom Services at runtime, or use the default implementation provided by the official. For example, `LynxHttpService` is implemented using the built-in HTTP module of HarmonyOS by default. Lynx provides standard native Log and HTTP service capabilities, which can be quickly accessed and used by the access party;
+Lynx Service includes `LynxDevToolService`, `LynxLogService`, and `LynxHttpService`. Some of these services need to work closely with the host app's own features and infrastructure. You can use the default implementations from Lynx or register custom ones at runtime.
+Lynx provides standard native Log and HTTP services. For example, `LynxHttpService` uses the built-in HTTP module in HarmonyOS by default.
 
 ```json5 title=oh-package.json5 {3-8}
 "dependencies": {
   "@ohos/imageknife": "3.2.6",
-  "@lynx/lynx": "4.0.0",
-  "@lynx/lynx_devtool": "4.0.0",
-  "@lynx/lynx_devtool_service": "4.0.0",
-  "@lynx/lynx_http_service": "4.0.0",
-  "@lynx/lynx_log_service": "4.0.0",
-  "@lynx/primjs": "4.0.0",
+  "@lynx/lynx": "{{version:LYNX}}",
+  "@lynx/lynx_devtool": "{{version:LYNX}}",
+  "@lynx/lynx_devtool_service": "{{version:LYNX}}",
+  "@lynx/lynx_http_service": "{{version:LYNX}}",
+  "@lynx/lynx_log_service": "{{version:LYNX}}",
+  "@lynx/primjs": "{{version:PRIMJS}}",
 },
 ```
 
@@ -108,7 +109,7 @@ And configure the `network` key field in `entry/src/main/resources/base/element/
 
 ```json5 title=oh-package.json5
 "dependencies": {
-  "@lynx/xelement_svg": "3.6.0",
+  "@lynx/xelement_svg": "{{version:LYNX}}",
 },
 ```
 
@@ -120,8 +121,7 @@ And configure the `network` key field in `entry/src/main/resources/base/element/
 
 ### Lynx Service Initialization
 
-- Lynx Service provides host feature-related capabilities and it is recommended to complete the initialization of Lynx Service during the `UIAbility#onCreate` lifecycle of the application.
-- Lynx Service needs to be actively injected.
+Register the service implementations with `LynxServiceCenter`. We recommend registering them in `UIAbility#onCreate`, as shown below.
 
 ```ts title=EntryAbility.ets
 import { LLog, LynxServiceCenter, LynxEnv, LynxServiceType } from '@lynx/lynx';

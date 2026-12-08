@@ -12,24 +12,24 @@ import { APISummary, APITable, CodeFold } from '@lynx';
 
 ## Introduction
 
-Lynx Service provides Lynx Engine with host-specific capabilities, including image, log, and [FetchAPI](/guide/interaction/networking.html#using-fetch) capabilities.
-Different hosts have specific requirements for their own image, log, and network libraries, so Lynx Engine opens up autonomous access capabilities for such scenarios through the LynxService API.
+Lynx Service provides Lynx Engine with host-specific capabilities such as image handling, logging, and support for the [Fetch API](/guide/interaction/networking.html#using-fetch).
+Host apps have different requirements for the libraries they use. To accommodate these differences, Lynx Engine exposes the LynxService API so that host apps can provide their own service implementations.
 
 ## Overall Design
 
-Lynx Engine and Lynx Service adopt a dependency-separation design. In terms of the dependency relationship, Lynx Service depends on the LynxService API provided by Lynx Engine to implement itself, while Lynx Engine does not depend on LynxService. At runtime, Lynx Engine will search for the registered Lynx Service through the service lookup mechanism and call it via the LynxService API.
+Lynx Engine and Lynx Service are decoupled. Lynx Service implements the LynxService API exposed by Lynx Engine. Lynx Engine does not depend on a particular service implementation. At runtime, Lynx Engine uses its service lookup mechanism to find registered services and calls them through the LynxService API.
 
 ## LynxService API
 
-The LynxService API is provided by Lynx Engine and is designed to specify the capabilities of LynxService. Lynx Service needs to correctly implement itself in accordance with the requirements of the LynxService API to ensure that Lynx Engine can properly use this basic capability.
+Lynx Engine provides the LynxService API, which defines the capabilities of Lynx Service. Service implementations must meet the API's requirements so that Lynx Engine can use these capabilities correctly.
 
 ## 1. Quick Access
 
-Lynx provides a default implementation of Lynx Service, which can be directly [accessed](/guide/start/integrate-with-existing-apps)
+Lynx provides a default implementation of Lynx Service that you can [integrate directly](/guide/start/integrate-with-existing-apps).
 
 ## 2. Lynx Service Customization
 
-If there are custom requirements, you can also quickly implement and register relevant content according to your own needs. The following will take log service as an example to introduce how to implement and register a custom Lynx Service:
+If your app has custom requirements, you can also implement and register your own service. Using the Log Service as an example, the following steps show how to implement and register a custom Lynx Service:
 
 <Steps>
 
@@ -216,7 +216,7 @@ Lynx Service has an automatic registration mechanism in iOS. In the implementati
 If you use your own implementation of Lynx Service, please delete the [default implementation](/guide/start/integrate-with-existing-apps.html?platform=ios) provided by Lynx.
 
 ```diff title="Podfile" {1-5}
-pod 'LynxService', '{versionJson.LYNX_VERSION}', :subspecs => [
+pod 'LynxService', '{{version:LYNX}}', :subspecs => [
       'Image',
 -     'Log',
       'Http',
@@ -239,7 +239,7 @@ And delete related dependencies
 ```diff title="build.gradle"
 dependencies {
 -   // integrating log-service
--   implementation "engineer.lynx.test2:lynx-service-log:0.0.1"
+-   implementation "org.lynxsdk.lynx:lynx-service-log:{{version:LYNX}}"
 }
 ```
 
@@ -258,7 +258,7 @@ And delete related dependencies
 
 ```diff title="oh-package.json5"
 "dependencies": {
-- "@lynx/lynx_log_service": "0.0.1",
+- "@lynx/lynx_log_service": "{{version:LYNX}}",
 }
 ```
 

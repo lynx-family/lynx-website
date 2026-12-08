@@ -26,6 +26,8 @@ const rspressRequire = createRequire(rspressPackagePath);
 // Audited 2.1.5: format selection, syntax plugins, frontmatter, and heading-ID
 // escaping are unchanged.
 // The site explicitly retains pre-2.1 anchor checking; Shiki adds defaults.
+// Local script lookup is also audited against the real web/node/node_md
+// resolvers in scripts/alias-contracts/documentation-boundary.test.ts.
 const auditedRspressVersion = '2.1.5';
 // Audited 2.3.3: api.transform pre-order, dependency tracking, map composition,
 // and whole-build/watch hooks used by the version-binding pre-transform.
@@ -37,11 +39,13 @@ const mdxPipelineDependencies = [
   'remark-cjk-friendly',
   'remark-cjk-friendly-gfm-strikethrough',
   'remark-gfm',
+  'unified',
 ];
 const parserAuditTestCommand =
   'node --test scripts/ci/check-doc-import-boundaries.test.mjs';
 const transformAuditTestCommand =
   'pnpm --filter @lynx-js/lynx-doc-transform run test && pnpm --filter @lynx-js/lynx-doc-transform run test:integration && pnpm --filter @lynx-js/lynx-doc-transform run pack:check';
+const resolverAuditTestCommand = 'pnpm check:aliases';
 
 function rspressVersionAuditMessage(installedVersion, installedRsbuildVersion) {
   return [
@@ -59,6 +63,8 @@ function rspressVersionAuditMessage(installedVersion, installedRsbuildVersion) {
     '5. Align the MDX pipeline dependencies in packages/lynx-doc-transform/package.json, the site package.json, and pnpm-lock.yaml.',
     `6. Run: ${parserAuditTestCommand}`,
     `7. Run: ${transformAuditTestCommand}`,
+    '8. Review Rspress initRsbuild/config loader interfaces, effective extensions/index lookup, and Rsbuild JS/JSX TypeScript extension aliases.',
+    `9. Run: ${resolverAuditTestCommand}`,
   ].join('\n');
 }
 
@@ -98,6 +104,8 @@ test('reports actionable instructions for unaudited Rspress and Rsbuild versions
     'MDX pipeline dependencies in packages/lynx-doc-transform/package.json',
     parserAuditTestCommand,
     transformAuditTestCommand,
+    'extensions/index lookup',
+    resolverAuditTestCommand,
   ]) {
     assert.ok(
       message.includes(expected),
