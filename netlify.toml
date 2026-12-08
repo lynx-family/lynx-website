@@ -4,6 +4,11 @@
   command = "node scripts/ci/check-build-prereqs.mjs && pnpm build"
   publish = "doc_build"
 
+# Build the canonical site first, then put a separately routed copy under
+# next/ inside the same publish directory.
+[context.deploy-preview]
+  command = "node scripts/ci/check-build-prereqs.mjs && pnpm build && LYNX_PREVIEW_BASE=/next/ pnpm build"
+
 # The version home is a directory-style URL, so redirect `/next` to `/next/`
 # instead of serving the same page at two URLs. Netlify normalizes trailing
 # slashes before evaluating redirect rules, so a static redirect would also
@@ -44,10 +49,8 @@
   status = 301
   force = true
 
-# Tutorials moved from /guide/start/tutorial-* to top-level /learn/*. The
-# /next/* rewrite at the bottom doesn't chain into these — direct hits to
-# the /next/ form need their own rules. The trailing splat catches the bare
-# URL plus the .html and .md variants in one rule.
+# Tutorials moved from /guide/start/tutorial-* to top-level /learn/*.
+# Match both mount points. The trailing splat also covers .html and .md.
 [[redirects]]
   from = "/guide/start/tutorial-gallery*"
   to = "/learn/gallery:splat"
@@ -227,9 +230,7 @@
 
 # The lynx-ui subsite moved from /lynx-ui to /ui (client-side counterparts
 # live in rspress.config.ts). These must stay below the /lynx-ui/start/*
-# rules above so historical quick-start URLs keep landing on /guide/start/*,
-# and need explicit /next/ variants because the /next/* rewrite at the
-# bottom doesn't chain into other rules.
+# rules above so historical quick-start URLs keep landing on /guide/start/*.
 [[redirects]]
   from = "/lynx-ui/*"
   to = "/ui/:splat"
@@ -304,9 +305,3 @@
   to = "/3.9/zh/ui/:splat"
   status = 301
   force = true
-
-# Serve everything under /next/ from the site root.
-[[redirects]]
-  from = "/next/*"
-  to = "/:splat"
-  status = 200

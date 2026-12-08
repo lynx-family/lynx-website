@@ -23,13 +23,15 @@ import { SITE_BASE } from './shared-route-config';
 import { pluginGoogleAnalytics } from 'rsbuild-plugin-google-analytics';
 
 const PUBLISH_URL = 'https://lynxjs.org/';
+// Only the compatibility build changes its mount point. Both builds publish
+// the same version metadata and use the same canonical URLs.
+const nextPreview = process.env.LYNX_PREVIEW_BASE === '/next/';
 
 export default defineConfig({
   root: path.join(__dirname, 'docs'),
-  outDir: 'doc_build',
+  outDir: nextPreview ? 'doc_build/next' : 'doc_build',
   route: {
-    // Netlify serves extensionless requests from the generated .html files,
-    // including requests forwarded through the /next/* rewrite.
+    // Netlify serves extensionless requests from the generated .html files.
     cleanUrls: true,
     exclude: [
       '_ai/**',
@@ -124,8 +126,8 @@ export default defineConfig({
       'https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-dark-logo.svg',
     dark: 'https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-light-logo.svg',
   },
-  base: SITE_BASE,
-  sitemap: {
+  base: nextPreview ? '/next/' : SITE_BASE,
+  sitemap: !nextPreview && {
     siteUrl: PUBLISH_URL,
   },
   themeConfig: {
