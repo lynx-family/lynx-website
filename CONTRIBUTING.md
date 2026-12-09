@@ -505,12 +505,14 @@ pinned git submodule and local `file:` dependency.
 
 ### Consumed Paths and Tools
 
-The downstream prepare flow consumes these OSS paths:
+The downstream site consumes these OSS paths during preparation and build:
 
 - Copied or merged content: `docs/`, `i18n.json`, and `sharedDocs/`
 - Symlinked runtime: `src/` and `theme/`
 - Imported configuration: `tailwind.config.js`
 - Package contract: `package.json`
+- Shared guide build: [`packages/lynx-doc-transform/`](./packages/lynx-doc-transform/)
+  and the root [`dependency-versions.json`](./dependency-versions.json) manifest
 - Generated-data inputs: `packages/lynx-living-spec/`,
   `packages/lynx-compat-data/`, `packages/lynx-example-packages/`,
   `packages/lynx-ui-example-packages/`, and
@@ -518,6 +520,14 @@ The downstream prepare flow consumes these OSS paths:
 
 The downstream repository replaces `docs/public/lynx-examples` and applies
 internal content overlays after copying OSS content.
+
+Treat the manifest path, entry format, and binding keys as a downstream
+contract: shared guides reference the keys, and consumers can override
+independent defaults by name. Load the manifest and transform package from
+the same OSS revision as the guides. Each site supplies its own SDK metadata.
+Coordinate key renames, removals, or changes between SDK-derived and
+independent bindings with consumers. See the
+[plugin configuration](./packages/lynx-doc-transform/README.md#documentation-version-bindings).
 
 It directly executes `scripts/luna-demo.js`, `scripts/lynx-example.js`, and
 `scripts/lynxtron-examples.js`. It also imports `mountSkillsDocs` from
@@ -630,24 +640,12 @@ candidate revision. See the
 [understanding guide](./scripts/alias-contracts/UNDERSTANDING.md) for gate
 architecture and scope.
 
-### Version Bindings in Code Examples
+### Version References in Documentation
 
-Use `{{version:LYNX}}`, `{{version:LYNX_DEV}}`, and `{{version:PRIMJS}}` inside
-Markdown code examples when the example follows the site's native SDK
-versions. `LYNX_DEV` selects the Lynx version with the `-dev` suffix.
-These exact bindings resolve before both HTML and Markdown-export
-compilation; surrounding text and suffixes remain unchanged. Unknown uppercase
-keys and missing version values fail the build. This syntax does not evaluate
-arbitrary JavaScript.
-
-The metadata fields in `docs/public/version.json` remain `LYNX_VERSION` and
-`PRIMJS_VERSION`. Legacy `{versionJson.*}` code bindings remain supported by
-the shared compiler for downstream compatibility; the site's MDX gate rejects
-them in maintained documentation.
-
-See [Documentation version bindings](./packages/lynx-doc-transform/README.md) for supported
-code regions, literal examples, downstream configuration, and compiler
-boundaries.
+Use `{{version:KEY}}` for managed dependency versions in code snippets and
+version-aware components for release links or QR codes in MDX. Use the same
+reference in both languages. See the [version reference guide](./packages/lynx-doc-transform/VERSION_REFERENCES.md)
+for supported uses and where to update the underlying versions.
 
 ### Portable Documentation Imports
 

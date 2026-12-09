@@ -47,7 +47,10 @@ downstream compatibility notes, and the release cherry-pick process.
 This repository is the OSS source for shared Lynx documentation, site runtime,
 themes, and preparation tooling. A downstream in-house documentation site
 consumes a pinned revision through a git submodule and layers internal-only
-content and configuration on top.
+content and configuration on top. At build time, the shared
+[documentation transform](./packages/lynx-doc-transform/) resolves version
+references using the [manifest](./dependency-versions.json) from that revision
+and the consuming site's SDK metadata.
 
 See [Downstream Compatibility](./CONTRIBUTING.md#downstream-compatibility)
 for consumed paths, shared contracts, landing order, and verification.
@@ -62,6 +65,7 @@ for consumed paths, shared contracts, landing order, and verification.
 │   ├── en/                         # English documentation
 │   ├── zh/                         # Chinese documentation
 │   └── public/                     # Static and generated assets
+│       └── version.json            # OSS site metadata, including the SDK baseline
 ├── sharedDocs/                     # Generated lynx-ui documentation
 │   ├── introDocs/                  # lynx-ui package introductions
 │   └── packageDocs/                # lynx-ui package API documentation
@@ -77,6 +81,7 @@ for consumed paths, shared contracts, landing order, and verification.
 ├── packages/
 │   ├── lynx-cdp/                   # CDP documentation generator
 │   ├── lynx-compat-data/           # Lynx compatibility data
+│   ├── lynx-doc-transform/         # Shared Markdown/MDX parser and version bindings
 │   ├── lynx-example-packages/      # Core example dependencies
 │   ├── lynx-living-spec/           # Lynx living specification
 │   ├── lynx-ui-example-packages/   # lynx-ui example dependencies
@@ -85,6 +90,7 @@ for consumed paths, shared contracts, landing order, and verification.
 │   └── llms-postprocess/           # Local Rspress LLMs plugin
 ├── scripts/                        # Prepare and documentation tooling
 ├── functions/                      # Deployment middleware
+├── dependency-versions.json        # Shared guide version bindings and defaults
 ├── rspress.config.ts               # Site build configuration
 ├── shared-route-config.ts          # Shared route contracts
 ├── shared-og-config.ts             # Shared Open Graph contracts
