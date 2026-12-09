@@ -145,6 +145,8 @@ export type { BlogListProps } from './blog-list';
 // Utilities & Alerts
 // ----------------------------------------------------------------------------
 
+export { CopyButton } from './copy-button';
+export type { CopyButtonProps } from './copy-button';
 export { EditThis } from './EditThis';
 export type { EditThisProps } from './EditThis';
 
