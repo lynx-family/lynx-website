@@ -1,0 +1,244 @@
+---
+title: LynXML
+description: Load LynXML directly to render native interfaces without a build step.
+---
+
+import { Go } from '@lynx';
+
+# LynXML
+
+**LynXML** is a single-file document format for native interfaces. It keeps styles and JavaScript in one `.lynxml` file that a compatible Lynx host can load directly, without building a page bundle in advance.
+
+To write a page, start with the [counter example](#try-a-counter). To integrate a host, see [Native integration](#native-integration). The complete format constraints are collected in the [Language specification](#language-specification).
+
+## Native rendering format
+
+LynXML uses markup to organize source code: CSS describes appearance and layout, while JavaScript creates the Lynx element tree and handles interactions. When the host loads a document, the engine parses the source, prepares a runtime template, computes styles and layout, and presents a native interface using the target platform's UI capabilities. See [Behind the Elements: Native Rendering](/guide/ui/elements-components#behind-the-elements-native-rendering) for the relationship between elements and native views.
+
+During development, edit the document, save it, and reload it in the host. “Without a build step” removes the need to compile and package the page in advance; parsing and template preparation still happen at load time.
+
+### Try a counter
+
+`counter.lynxml` keeps styles, counter state, and button events in the same file. Click **Tap to Count** to increment the value or **Reset** to return it to zero, and compare the behavior with the source.
+
+The Web tab passes the original document directly to Lynx for Web. The QR code points to the same document for a LynXML-capable Lynx Explorer.
+
+<Go
+  example="vanilla"
+  defaultFile="lynxml/counter.lynxml"
+  defaultEntryName="counter.lynxml"
+  entry="lynxml"
+  defaultTab="web"
+  qrcodeNote='This document targets engine-version="4.2" and requires Lynx Explorer with LynXML loading support.'
+/>
+
+### Document structure
+
+The counter's source consists of a document declaration, a root element, styles, and a main-thread script. This outline shows how the blocks fit together; the complete code is in the example above:
+
+```xml
+<!doctype lynx>
+<lynx engine-version="4.2">
+  <style>
+    /* CSS rules for .page, .counter, .button, and other classes */
+  </style>
+  <script thread="main">
+    // Create elements, maintain counter state, and handle taps and lifecycle events.
+  </script>
+</lynx>
+```
+
+| Part                          | Role in the counter                                                                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `<!doctype lynx>`             | Identifies the LynXML document format.                                                                                                  |
+| `<lynx engine-version="4.2">` | Contains the source blocks and declares the target engine version.                                                                      |
+| `<style>`                     | `.page` defines a centered column layout, `.counter` sets the count's font size and color, and `.button` defines the button appearance. |
+| `<script thread="main">`      | Creates the title, count, and buttons, maintains `count`, registers events, and cleans up resources.                                    |
+
+These tags organize source blocks. The main-thread script creates the visible text and buttons through [Element PAPI](/api/engine/element-api), then connects them to the style rules.
+
+## Writing page scripts
+
+The counter's script creates elements, responds to taps, and releases resources. The snippets in this section come from the example above, where you can find the complete variable and helper function definitions.
+
+### Create and style elements
+
+The script first creates the page root and assigns the `page` class so that the `.page` rules in `<style>` determine its layout:
+
+```js
+const page = __CreatePage('0', 0);
+const pageId = __GetElementUniqueID(page);
+__SetClasses(page, 'page');
+```
+
+`createText()` wraps content in a text element. The class belongs to the text element, and the content is stored in its `raw-text` child:
+
+```js
+function createText(className, value) {
+  const text = __CreateText(pageId);
+  __SetClasses(text, className);
+  const raw = __CreateRawText(value);
+  __AppendElement(text, raw);
+  return { text, raw };
+}
+```
+
+For example, `createText('counter', String(count))` creates the count and applies the font size and color from `.counter`. `renderPage()` uses these helpers to create the title, description, count, and two buttons, then attaches them to the page root with `__AppendElement()`.
+
+Styles and layout follow Lynx's capabilities. See [Styling](/guide/ui/styling) and [Layout](/guide/ui/layout).
+
+### Interactions and lifecycle
+
+**Initial rendering.** The example listens for `__RenderPage` through `lynx.getEngine()` and also exposes a synchronous `renderPage` entry point to the host. Both use the same `renderPage()` function, with a `rendered` flag to ensure that the elements are created only once.
+
+**User interaction.** `createButton()` creates a button with `__CreateView()` and registers a `tap` listener through `__AddEventListener()`. **Tap to Count** calls `increment()`, and **Reset** calls `reset()`. Both update the count through `updateCounter()`:
+
+```js
+function updateCounter(value) {
+  if (destroyed || !counterText) return;
+  count = value;
+  __SetAttribute(counterText, 'text', String(count));
+  __FlushElementTree();
+}
+```
+
+`counterText` holds a reference to the count's `raw-text` node. When the value changes, the script updates its `text` attribute and submits the element-tree update with `__FlushElementTree()`. See [Event handling](/guide/interaction/event-handling) for the event model.
+
+**Cleanup.** The example listens for `__DestroyLifetime` through `lynx.getNative()`. `cleanup()` removes the button and lifecycle listeners, clears the count's text reference, and sets `destroyed` to prevent further updates. Pages should also release any timers or other resources they create.
+
+### Threads and source code
+
+This counter keeps its state and interactions on the main thread. Add `<script thread="background">` to the document when a page needs background-thread logic.
+
+The two threads execute their respective scripts using the APIs available on each thread. They do not share JavaScript local variables. Use communication mechanisms supported by the target runtime to exchange data; do not rely on block order for synchronization. See [Scripting Runtime](/guide/scripting-runtime) for the execution environments.
+
+A directly loaded script should contain JavaScript that the target runtime can execute, together with any runtime helpers the page needs. The LynXML block structure does not transform JSX or TypeScript into JavaScript.
+
+## Native integration
+
+The client retrieves the complete LynXML text, creates a host view, and calls a source-loading API. The calls below assume that the Lynx view has been created and initialized by the host.
+
+### Prerequisites
+
+Follow [Integrate with Existing Apps](/guide/start/integrate-with-existing-apps) to initialize the Lynx SDK, create the view, and configure resource fetchers. Then check that the SDK includes the APIs listed in this section.
+
+:::info Experimental APIs
+The LynXML format and native source-loading APIs are marked experimental. Their presence on a development branch does not establish support in every released SDK. The document's `engine-version` attribute also cannot replace a check for API availability in your SDK.
+:::
+
+This guide uses **LynXML** as the format name. Native method names retain the spelling **LynxML**; use the actual names provided by the SDK.
+
+### Prepare the source and loading parameters
+
+Read the complete `.lynxml` text from application resources or the network before invoking a loading API. The parameters have the same roles across platforms:
+
+| Parameter    | Purpose                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| `source`     | The complete document contents, not a file path or download URL. The C API takes a UTF-8 string. |
+| `url`        | The document's base URL for resolving resources referenced by the page.                          |
+| Initial data | Data passed to the page for its first render; may be null.                                       |
+
+Supply a `url` that works with the resource fetcher so relative image paths and other resources have the correct base. The loading API passes initial data to the page, but the page script or its runtime determines how that data maps to the interface. Data bindings are not created automatically.
+
+None of these three entry points has a separate `globalProps` parameter. Use the host's existing view lifecycle management, and handle page resources as described in [Interactions and lifecycle](#interactions-and-lifecycle). After editing a document during development, read the updated source and load it through the same entry point.
+
+### iOS
+
+Use `LynxView`'s `loadLynxML:withURL:initData:` method, with `source` and `url` as `NSString` values:
+
+```objective-c
+[lynxView loadLynxML:source
+            withURL:url
+           initData:nil];
+```
+
+To pass initial data, replace `nil` with a prepared `LynxTemplateData` object. The API is declared in `LynxView.h`.
+
+### Android
+
+Use `LynxView.loadLynxML(String source, String url, TemplateData data)`, with `source` and `url` as `String` values:
+
+```java
+lynxView.loadLynxML(source, url, null);
+```
+
+To pass initial data, replace `null` with a prepared `TemplateData` object. The API is declared in `LynxView.java`.
+
+### Embedder C API
+
+Use `lynx_view_load_lynx_ml`. In this C++ fragment, `view` is a valid `lynx_view_t*`, and `source` and `url` are null-terminated UTF-8 strings:
+
+```cpp
+lynx_view_load_lynx_ml(view, source, url, nullptr);
+```
+
+The fourth argument accepts a `lynx_template_data_t*` for initial data. This entry point requires built-in UI support in the runtime and has no effect without it. The API is declared in `lynx_view_capi.h`.
+
+## Language specification
+
+This section and the native loading APIs in [Native integration](#native-integration) follow commit `97c3a8f` of `lynx-family/lynx`. The constraints below describe the document format accepted by the native loading path.
+
+### Document declaration
+
+Save the document as UTF-8 text. Use the lowercase `<!doctype lynx>` declaration exactly once at the start. A UTF-8 BOM and ASCII whitespace may precede it; comments, XML declarations, and other content may not.
+
+The declaration does not accept identifiers such as `PUBLIC` or `SYSTEM`. `<!DOCTYPE lynx>`, `<!doctype html>`, and `<?xml version="1.0"?>` are unsupported declaration forms.
+
+### Root element
+
+The document must have one `<lynx>` root element ending with `</lynx>`. Its `engine-version` attribute sets the target engine version. Omitting the attribute or leaving it empty uses the current engine version.
+
+The current loading implementation only uses `engine-version` on the root element. Other root attributes are not yet connected to page configuration; do not rely on them to configure the runtime.
+
+Outside the root element, comments and whitespace are allowed only after the document declaration.
+
+### Script and style blocks
+
+The native loading path supports the following blocks:
+
+| Block                          | Count       | Attributes and content                                          |
+| ------------------------------ | ----------- | --------------------------------------------------------------- |
+| `<script thread="main">`       | Exactly one | Main-thread JavaScript; the source must not be an empty string. |
+| `<script thread="background">` | At most one | Optional background-thread JavaScript.                          |
+| `<style>`                      | At most one | Optional CSS; attributes are not accepted.                      |
+
+Each `<script>` accepts only a `thread` attribute whose value is `main` or `background`. Attributes such as `src`, `type`, and `defer` are unsupported.
+
+Blocks may appear in any order, but each kind may occur only once. Elements such as `<view>`, `<text>`, and `<template>` cannot be direct children of the root; scripts create the interface elements.
+
+Structural parsing and runtime loading perform different checks. For example, an empty `<lynx></lynx>` root can pass structural parsing, but native loading fails without a non-empty main-thread script.
+
+### Names and attributes
+
+Tag names, attribute names, and `thread` values are case-sensitive. Use the lowercase forms `lynx`, `style`, `script`, `engine-version`, and `thread`.
+
+Attribute values may be double-quoted, single-quoted, or unquoted. For example, `thread="main"`, `thread='main'`, and `thread=main` are accepted. Quotes are recommended to make attribute boundaries clear.
+
+An unquoted value ends at whitespace or `>` and cannot contain quotes, backticks, `=`, or `<`. A tag cannot declare the same attribute more than once. Tags require explicit closing tags; `<style />`, `<script />`, and `<lynx />` are unsupported.
+
+### Text, comments, and escaping
+
+After the document declaration and outside source blocks, comments in the form `<!-- ... -->` and whitespace are allowed. Whitespace includes spaces, tabs, line feeds, carriage returns, and form feeds.
+
+The contents of `<script>` and `<style>` are preserved as raw text until the matching end tag:
+
+- Character references such as `&amp;` and `&lt;` are not expanded. Character references in attribute values also remain unchanged.
+- `<!-- ... -->` and `<![CDATA[...]]>` receive no special treatment inside source blocks. Use JavaScript or CSS comment and string syntax.
+- JavaScript strings and comments do not protect an end tag. To represent `</script>` in a JavaScript string, write `"<\/script>"` to avoid ending the block early.
+
+This fragment shows how to write these strings inside a script block:
+
+```xml
+<script thread="main">
+  const lessThan = "<";
+  const closingTag = "<\/script>";
+  const literalEntity = "&amp;";
+</script>
+```
+
+## Related references
+
+- [Element PAPI](/api/engine/element-api): Create, update, and query the element tree.
+- [Lynx elements](/guide/ui/elements-components): Learn about containers, text, images, and their native rendering capabilities.
+- [Styling](/guide/ui/styling) and [Layout](/guide/ui/layout): Explore page styling and layout capabilities.
+- [Scripting Runtime](/guide/scripting-runtime): Learn about the page's execution environments.

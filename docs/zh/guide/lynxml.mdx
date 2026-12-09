@@ -1,0 +1,237 @@
+---
+title: LynXML
+description: 无需预编译，通过单文件 LynXML 直接渲染原生界面。
+---
+
+import { Go } from '@lynx';
+
+# LynXML
+
+**LynXML** 是一种面向原生界面的单文件文档格式。它将样式（CSS）与脚本（JavaScript）放在同一个 `.lynxml` 文件中，支持 LynXML 的 Lynx 宿主可以直接加载该文件，无需预先编译或打包页面产物。
+
+- 编写第一个页面：从[体验计数器](#体验计数器)开始
+- 在已有应用中加载 `.lynxml`：阅读[客户端接入](#客户端接入)
+- 查阅完整语法与格式约束：参考[语言规范](#语言规范)
+
+## 原生渲染格式
+
+LynXML 使用标签来组织源码区块：CSS 描述外观与布局，JavaScript 创建 Lynx 元素树并处理交互。宿主加载文档时，引擎会解析源码、准备运行时模板、计算样式与布局，并借助目标平台的原生 UI 能力渲染界面（参见[元件的背后：原生渲染](/guide/ui/elements-components#元件的背后原生渲染)）。
+
+开发过程中只需编辑文档、保存，再由宿主重新加载即可。“无需预先构建”省去了提前编译和打包页面的步骤，源码解析与运行时模板准备仍会在加载时完成。
+
+### 体验计数器
+
+`counter.lynxml` 将样式、计数状态和按钮事件写在同一个文件中。在 **Web** 页签点击 **Tap to Count** 可使数字加一，点击 **Reset** 可归零，可以边交互边对照源码。
+
+**Web** 页签会将原始 `.lynxml` 文档直接交给 Lynx for Web 加载；二维码指向同一份文档，可使用支持 LynXML 的 Lynx Explorer 扫码打开。
+
+<Go
+  example="vanilla"
+  defaultFile="lynxml/counter.lynxml"
+  defaultEntryName="counter.lynxml"
+  entry="lynxml"
+  defaultTab="web"
+  qrcodeNote='此文档设置了 engine-version="4.2"，需要使用支持 LynXML 加载的 Lynx Explorer。'
+/>
+
+### 文档结构
+
+计数器源码由文档声明、根节点、样式区块和主线程脚本区块四部分组成。下面展示各区块的组织方式，完整代码见上方示例：
+
+```xml
+<!doctype lynx>
+<lynx engine-version="4.2">
+  <style>
+    /* 定义 .page、.counter、.button 等样式规则 */
+  </style>
+  <script thread="main">
+    // 创建元素树、维护计数状态，并处理点击与生命周期事件
+  </script>
+</lynx>
+```
+
+| 组成部分                      | 在计数器中的作用                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------- |
+| `<!doctype lynx>`             | 声明当前文档采用 LynXML 格式。                                                    |
+| `<lynx engine-version="4.2">` | 包裹所有源码区块，并声明目标引擎版本。                                            |
+| `<style>`                     | `.page` 定义居中纵向布局，`.counter` 控制数字字号与颜色，`.button` 定义按钮外观。 |
+| `<script thread="main">`      | 创建标题、说明、计数与按钮元素，维护 `count` 状态，注册点击事件并处理销毁清理。   |
+
+这些标签用于组织源码区块，而不是直接声明界面节点。可见的文本和按钮均由主线程脚本通过 [Element PAPI](/api/engine/element-api) 创建，再关联 `<style>` 中的样式规则。
+
+## 编写页面脚本
+
+计数器脚本完成三件事：创建并样式化元素、响应点击更新界面、在页面销毁时清理资源。本节代码片段摘自上方 `counter.lynxml`，完整变量与辅助函数定义见示例源码。
+
+### 创建元素与应用样式
+
+主线程脚本先创建页面根节点，获取其唯一 ID，再挂载 `page` 类名，使 `<style>` 中的 `.page` 规则控制页面布局：
+
+```js
+const page = __CreatePage('0', 0);
+const pageId = __GetElementUniqueID(page);
+__SetClasses(page, 'page');
+```
+
+文本内容由外层 `text` 元素和内层 `raw-text` 子节点组成：`class` 样式挂在 `text` 元素上，实际显示的文本保存在 `raw-text` 中。`createText()` 封装了这两个节点的创建，并返回它们的引用：
+
+```js
+function createText(className, value) {
+  const text = __CreateText(pageId);
+  __SetClasses(text, className);
+  const raw = __CreateRawText(value);
+  __AppendElement(text, raw);
+  return { text, raw };
+}
+```
+
+首次渲染时，`renderPage()` 通过 `createText('counter', String(count))` 创建计数显示节点并应用 `.counter` 样式，保存内层 `raw-text` 引用 `counterText` 供后续更新，再调用 `__AppendElement()` 将标题、说明、计数与两个按钮依次挂载到页面根节点上。
+
+样式与布局能力遵循 Lynx 规范，详见[应用样式](/guide/ui/styling)与[理解布局](/guide/ui/layout)。
+
+### 交互与生命周期
+
+- **首次渲染**：示例通过 `lynx.getEngine()` 监听 `__RenderPage`，同时在 `globalThis` 上暴露同步的 `renderPage`（及 `processData`）入口以兼容宿主调用。两个入口复用同一个 `renderPage()` 函数，并借助 `rendered` 标记防止重复创建节点；首次渲染完成后，引擎会自动提交初始元素树。
+- **响应点击**：`createButton()` 通过 `__CreateView()` 创建按钮，并用 `__AddEventListener()` 注册 `tap` 监听。**Tap to Count** 调用 `increment()`，**Reset** 调用 `reset()`，二者最终都通过 `updateCounter()` 更新计数：
+
+  ```js
+  function updateCounter(value) {
+    if (destroyed || !counterText) return;
+    count = value;
+    __SetAttribute(counterText, 'text', String(count));
+    __FlushElementTree();
+  }
+  ```
+
+  数值变化时，脚本直接修改 `counterText` 的 `text` 属性并调用 `__FlushElementTree()` 提交增量更新，无需重建页面。更多事件机制见[响应事件](/guide/interaction/event-handling)。
+
+- **页面销毁**：示例通过 `lynx.getNative()` 监听 `__DestroyLifetime`。页面销毁时，`cleanup()` 会移除所有按钮的 `tap` 监听与生命周期监听，清空 `counterText` 引用并将 `destroyed` 设为 `true`，防止再向已销毁的页面提交更新。若脚本创建了定时器或其他资源，也应在此处一并释放。
+
+### 线程与源码
+
+计数器的状态、事件处理和元素更新都在主线程完成，不需要后台脚本。当页面需要后台线程逻辑时，可在文档中添加 `<script thread="background">`。
+
+主线程与后台线程分别运行在各自的脚本环境中，只能调用所在线程支持的 API，不共享 JavaScript 局部变量。跨线程交换数据时，应使用目标运行时提供的通信机制，不要依赖区块书写顺序来做同步（详见[脚本运行时](/guide/scripting-runtime)）。
+
+直接加载的脚本区块必须包含目标运行时可直接执行的 JavaScript，以及页面依赖的运行时辅助代码。LynXML 仅按区块组织源码，不会自动将 JSX 或 TypeScript 转译为 JavaScript。
+
+## 客户端接入
+
+客户端读取完整的 `.lynxml` 文本后，在已初始化的宿主视图上调用对应的原生加载接口即可渲染页面。下文示例均假设 `LynxView` 或对应宿主视图已完成创建和初始化。
+
+### 接入前提
+
+先按照[集成到现有应用](/guide/start/integrate-with-existing-apps)初始化 Lynx SDK、创建视图并配置资源加载器，再确认当前所用 SDK 已提供本节列出的加载接口。
+
+:::info 实验性接口
+LynXML 格式与原生源码加载接口仍处于实验阶段，接入前请确认当前所用 SDK 版本已包含对应接口；文档中的 `engine-version` 属性用于声明目标引擎版本，不能替代对 SDK 接口可用性的检查。
+:::
+
+本文档将格式名统一写作 **LynXML**，而原生接口名保留 **LynxML**（C API 为 `lynx_ml`）的拼写，调用时请以对应 SDK 中的实际声明为准。
+
+### 准备源码与加载参数
+
+调用加载接口前，先从应用资源或网络读取完整的 `.lynxml` 文档文本。**只传文件路径或下载地址不能代替传入源码。**
+
+| 参数     | 说明                                                                    |
+| -------- | ----------------------------------------------------------------------- |
+| `source` | `.lynxml` 文档的完整文本，而非文件路径或 URL。C API 要求 UTF-8 字符串。 |
+| `url`    | 文档的基准 URL，用于解析页面引用的相对路径资源。                        |
+| 初始数据 | 首次渲染时传递给页面的数据，可为空。                                    |
+
+调用各平台入口时需注意：
+
+- **基准 URL**：传入的 `url` 应与已配置的资源加载器匹配，以确保图片等相对路径资源正确解析。
+- **初始数据**：加载接口只负责把初始数据交给页面，不会自动建立数据绑定；数据如何映射到界面由页面脚本或所用运行时决定。
+- **无 `globalProps` 参数**：以下三个平台入口均不提供单独的 `globalProps` 参数。
+- **生命周期与重载**：视图生命周期继续由宿主管理，页面内部资源的释放参见[交互与生命周期](#交互与生命周期)。开发阶段编辑文档后，重新读取最新内容并再次调用同一入口即可重新加载。
+
+### iOS
+
+在已创建的 `LynxView` 上调用 `LynxView.h` 中声明的 `loadLynxML:withURL:initData:` 方法。`source` 和 `url` 为 `NSString`，无初始数据时传 `nil`，需要传递初始数据时替换为已构造的 `LynxTemplateData` 对象：
+
+```objective-c
+[lynxView loadLynxML:source
+            withURL:url
+           initData:nil];
+```
+
+### Android
+
+在已创建的 `LynxView` 上调用 `LynxView.java` 中声明的 `loadLynxML(String source, String url, TemplateData data)` 方法。`source` 和 `url` 为 `String`，无初始数据时传 `null`，需要传递初始数据时替换为已构造的 `TemplateData` 对象：
+
+```java
+lynxView.loadLynxML(source, url, null);
+```
+
+### Embedder C API
+
+调用 `lynx_view_capi.h` 中声明的 `lynx_view_load_lynx_ml`。传入有效的 `lynx_view_t*` 句柄，以及以空字符结尾的 UTF-8 字符串 `source` 和 `url`；第四个参数接受 `lynx_template_data_t*`（无初始数据时传 `nullptr`）。该入口仅在运行时包含内置 UI 支持时生效，否则不会产生效果：
+
+```cpp
+lynx_view_load_lynx_ml(view, source, url, nullptr);
+```
+
+## 语言规范
+
+本节定义 LynXML 文档的语法与格式规范，适用于原生加载流程所接受的 `.lynxml` 文档。
+
+### 文档声明
+
+- 以 UTF-8 编码保存文档，并在开头使用小写的 `<!doctype lynx>` 声明，且只能声明一次。
+- 文档声明之前仅允许出现 UTF-8 BOM 和 ASCII 空白，不允许出现注释、XML 声明或其他内容。
+- 不支持 `PUBLIC` 或 `SYSTEM` 标识符，也不支持 `<!DOCTYPE lynx>`、`<!doctype html>` 和 `<?xml version="1.0"?>` 等声明形式。
+
+### 根节点
+
+- 文档必须有且仅有一个 `<lynx>` 根节点，并以 `</lynx>` 显式闭合。
+- 根节点的 `engine-version` 属性用于指定目标引擎版本；省略或留空时使用当前引擎版本。
+- 根节点仅支持通过 `engine-version` 声明目标引擎版本，请勿依赖其他未定义属性配置页面或运行时行为。
+- 根节点之外，仅允许在文档声明之后出现注释和空白字符。
+
+### 脚本与样式区块
+
+文档支持以下区块：
+
+| 区块                           | 数量要求  | 属性与内容要求                          |
+| ------------------------------ | --------- | --------------------------------------- |
+| `<script thread="main">`       | 恰好 1 个 | 主线程 JavaScript，源码不能为空字符串。 |
+| `<script thread="background">` | 最多 1 个 | 可选的后台线程 JavaScript。             |
+| `<style>`                      | 最多 1 个 | 可选的 Lynx CSS，不接受任何属性。       |
+
+- `<script>` 仅接受 `thread` 属性（值为 `main` 或 `background`），不支持 `src`、`type`、`defer` 等属性。
+- 区块可按任意顺序排列，但每种区块最多出现一次。不要将 `<view>`、`<text>`、`<template>` 等界面标签直接写在 `<lynx>` 下，界面元素由脚本创建。
+- 文档必须包含非空的主线程脚本区块；仅包含空的 `<lynx></lynx>` 不符合规范，无法完成加载。
+
+### 名称与属性
+
+- **区分大小写**：标签名、属性名及 `thread` 属性值均区分大小写，须使用小写形式（`lynx`、`style`、`script`、`engine-version`、`thread`、`main`、`background`）。
+- **属性值引号**：支持双引号、单引号和无引号（如 `thread="main"`、`thread='main'`、`thread=main`），推荐始终使用引号以明确边界。无引号值在空白或 `>` 处结束，不能包含引号、反引号、`=` 或 `<`。
+- **禁止重复属性与自闭合**：同一标签内不可重复声明同名属性；所有标签都必须使用显式结束标签，不支持 `<style />`、`<script />` 或 `<lynx />`。
+
+### 文本、注释与转义
+
+文档声明之后、源码区块之外，允许使用 `<!-- ... -->` 注释和 ASCII 空白（空格、制表符、换行、回车、换页符）。
+
+进入 `<script>` 或 `<style>` 后，解析器会将内容按原始文本读取，直到遇到匹配的结束标签：
+
+- **字符引用不展开**：例如 `&amp;` 和 `&lt;` 会原样保留；属性值中的字符引用同样不会展开。
+- **注释按所在语言书写**：`<!-- ... -->` 和 `<![CDATA[...]]>` 在源码区块内没有特殊含义，应直接使用 JavaScript 或 CSS 的注释与字符串语法。
+- **结束标签不受字符串或注释保护**：如果脚本字符串中需要表示 `</script>`，请写成 `"<\/script>"`，避免文档解析器提前结束当前区块。
+
+以下片段展示了这些字面量在脚本区块中的写法：
+
+```xml
+<script thread="main">
+  const lessThan = "<";
+  const closingTag = "<\/script>";
+  const literalEntity = "&amp;";
+</script>
+```
+
+## 相关参考
+
+- [Element PAPI](/api/engine/element-api)：创建、更新和查询元素树。
+- [组合元件](/guide/ui/elements-components)：了解容器、文本、图片等内置元件及其原生渲染能力。
+- [应用样式](/guide/ui/styling)与[理解布局](/guide/ui/layout)：查看可在 `<style>` 中使用的 Lynx 样式与布局规则。
+- [脚本运行时](/guide/scripting-runtime)：了解主线程与后台线程的执行环境与通信机制。

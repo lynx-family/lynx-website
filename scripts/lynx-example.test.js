@@ -61,6 +61,120 @@ test('rejects template entry names that cannot be made unique', () => {
   );
 });
 
+test('uses LynXML source for Web previews without changing bundle entries', () => {
+  assert.deepEqual(
+    getTemplateFiles(
+      [
+        'dist/counter.lynx.bundle',
+        'dist/counter.web.bundle',
+        'dist/counter.lynxml',
+        'dist/web/index.html',
+      ],
+      'dist/web/index.html',
+    ),
+    [
+      {
+        name: 'counter',
+        file: 'dist/counter.lynx.bundle',
+        webFile: 'dist/counter.web.bundle',
+        webHostFile: 'dist/web/index.html',
+      },
+      {
+        name: 'counter.lynxml',
+        file: 'dist/counter.lynxml',
+        webFile: 'dist/counter.lynxml',
+      },
+    ],
+  );
+});
+
+test('disambiguates duplicate LynXML names with the shortest path suffix', () => {
+  assert.deepEqual(
+    getTemplateFiles([
+      'examples/basic/counter.lynxml',
+      'examples/advanced/counter.lynxml',
+    ]),
+    [
+      {
+        name: 'basic/counter.lynxml',
+        file: 'examples/basic/counter.lynxml',
+        webFile: 'examples/basic/counter.lynxml',
+      },
+      {
+        name: 'advanced/counter.lynxml',
+        file: 'examples/advanced/counter.lynxml',
+        webFile: 'examples/advanced/counter.lynxml',
+      },
+    ],
+  );
+});
+
+test('applies entry filters to LynXML documents', () => {
+  assert.deepEqual(
+    getTemplateFiles(
+      ['lynxml/counter.lynxml', 'fixtures/invalid.lynxml'],
+      undefined,
+      (file) => file.startsWith('lynxml/'),
+    ),
+    [
+      {
+        name: 'counter.lynxml',
+        file: 'lynxml/counter.lynxml',
+        webFile: 'lynxml/counter.lynxml',
+      },
+    ],
+  );
+});
+
+test('copies LynXML unchanged for both previews and removes stale Web bundles', (t) => {
+  const root = makeTempDir(t, 'lynxml-example-');
+  const exampleDir = path.join(root, 'packages', 'vanilla');
+  const source = [
+    '<!doctype lynx>',
+    '<lynx engine-version="4.2">',
+    '<style>.page { display: flex; flex-direction: column; }</style>',
+    '<script thread="main">',
+    'const native = lynx.getNative();',
+    'const page = __CreatePage("0", 0);',
+    'const pageId = __GetElementUniqueID(page);',
+    '__SetClasses(page, "page");',
+    '</script>',
+    '</lynx>',
+    '',
+  ].join('\n');
+  writePackage(exampleDir, '@lynx-example/vanilla', { version: '0.2.2' });
+  fs.mkdirSync(path.join(exampleDir, 'lynxml'));
+  fs.writeFileSync(path.join(exampleDir, 'lynxml', 'counter.lynxml'), source);
+
+  const generatedDir = path.join(root, 'public', 'vanilla');
+  const staleWebFile = 'dist/lynxml/counter.lynxml.web.bundle';
+  fs.mkdirSync(path.join(generatedDir, 'dist', 'lynxml'), { recursive: true });
+  fs.writeFileSync(path.join(generatedDir, staleWebFile), 'stale bundle');
+
+  execFileSync(process.execPath, [path.join(__dirname, 'lynx-example.js')], {
+    cwd: root,
+    env: { ...process.env, EXAMPLES_DIR: 'packages', LINK_PATH: 'public' },
+  });
+
+  const metadata = JSON.parse(
+    fs.readFileSync(path.join(generatedDir, 'example-metadata.json'), 'utf8'),
+  );
+  const webFile = 'lynxml/counter.lynxml';
+  assert.deepEqual(metadata.templateFiles, [
+    { name: 'counter.lynxml', file: 'lynxml/counter.lynxml', webFile },
+  ]);
+  assert.ok(metadata.files.includes('lynxml/counter.lynxml'));
+  assert.equal(metadata.files.includes(staleWebFile), false);
+  assert.equal(fs.existsSync(path.join(generatedDir, staleWebFile)), false);
+  assert.equal(
+    fs.readFileSync(
+      path.join(generatedDir, 'lynxml', 'counter.lynxml'),
+      'utf8',
+    ),
+    source,
+  );
+});
+
 test('rejects different package owners for the same output ID', (t) => {
   const root = makeTempDir(t, 'example-owner-');
   const sourceDir = path.join(root, 'source');

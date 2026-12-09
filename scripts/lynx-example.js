@@ -115,10 +115,10 @@ function copyExampleFiles(sourceDir, targetDir) {
 }
 
 /**
- * Get all .lynx.bundle|.web.bundle files
+ * Get Lynx entry files and their Web preview resources.
  * @param {Array} allFiles - An array of all file paths
  * @param {string | undefined} webHostFile - Optional full Web app entry
- * @param {(file: string) => boolean} templateFileFilter - Select entry bundles
+ * @param {(file: string) => boolean} templateFileFilter - Select entry files
  * @returns {Array} - An array of template files
  */
 function getTemplateFiles(
@@ -128,10 +128,18 @@ function getTemplateFiles(
 ) {
   const entries = [];
   allFiles.forEach((file) => {
-    if (file.endsWith(lynxEntryFileName) && templateFileFilter(file)) {
+    const isLynxml = file.endsWith('.lynxml');
+    if (
+      (file.endsWith(lynxEntryFileName) || isLynxml) &&
+      templateFileFilter(file)
+    ) {
       const parts = file.split('/');
       const fileName = parts[parts.length - 1];
-      const baseName = fileName.replace(lynxEntryFileName, '');
+      // Keep the LynXML extension so adding a document does not rename an
+      // existing bundle entry with the same basename.
+      const baseName = isLynxml
+        ? fileName
+        : fileName.slice(0, -lynxEntryFileName.length);
       const parentDir = parts.length > 1 ? parts[parts.length - 2] : '';
       // Default name is the bundle basename (e.g. "main" from "main.lynx.bundle").
       // Fall back to parent directory name if the bundle file has no base name
@@ -141,12 +149,16 @@ function getTemplateFiles(
         name,
         file,
       };
-      const webFile = file.replace(lynxEntryFileName, webEntryFileName);
-      if (allFiles.includes(webFile)) {
-        entry.webFile = webFile;
-      }
-      if (webHostFile && allFiles.includes(webHostFile)) {
-        entry.webHostFile = webHostFile;
+      if (isLynxml) {
+        entry.webFile = file;
+      } else {
+        const webFile = file.replace(lynxEntryFileName, webEntryFileName);
+        if (allFiles.includes(webFile)) {
+          entry.webFile = webFile;
+        }
+        if (webHostFile && allFiles.includes(webHostFile)) {
+          entry.webHostFile = webHostFile;
+        }
       }
       entries.push(entry);
     }
@@ -166,10 +178,10 @@ function getTemplateFiles(
       continue;
     }
     const states = group.map((entry) => {
-      const segments = entry.file
-        .slice(0, -lynxEntryFileName.length)
-        .split('/')
-        .filter(Boolean);
+      const entryPath = entry.file.endsWith('.lynxml')
+        ? entry.file
+        : entry.file.slice(0, -lynxEntryFileName.length);
+      const segments = entryPath.split('/').filter(Boolean);
       return {
         entry,
         segments,

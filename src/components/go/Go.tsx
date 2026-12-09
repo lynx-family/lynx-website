@@ -97,6 +97,7 @@ function Go({ explorerText, explorerUrl, ...props }: GoProps) {
           hh: 'cpp',
           hpp: 'cpp',
           hxx: 'cpp',
+          lynxml: 'html',
           m: 'objective-c',
           mm: 'objective-cpp',
           ...props.langAlias,
