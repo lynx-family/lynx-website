@@ -1,3 +1,5 @@
+// TODO: Match the parser's CR/LF/CRLF line counting in offsetAt and pointAt;
+// standalone CR currently maps diagnostics to the wrong line.
 function offsetAt(text, line, column) {
   let offset = 0;
   for (let current = 1; current < line; current++) {
