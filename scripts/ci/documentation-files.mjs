@@ -4,8 +4,8 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 
-// Share ownership between the MDX lint and unused-import gates. Generated API
-// routes come from the same manifest as the synchronization script.
+// Share ownership between the MDX lint, unused-import and component-prop gates.
+// Generated API routes come from the synchronization script's manifest.
 const lynxStackManifest = JSON.parse(
   readFileSync(
     require.resolve('@lynx-js/lynx-stack-docs/manifest.json'),

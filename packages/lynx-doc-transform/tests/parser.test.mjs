@@ -5,6 +5,7 @@ import {
   compileDocumentation,
   parseDocumentation,
   parseDocumentationCode,
+  parseDocumentationWithSourceMap,
   prepareDocumentation,
 } from '@lynx-js/lynx-doc-transform/parser';
 
@@ -192,4 +193,76 @@ test('preserves parser line numbers, heading escapes, and inert frontmatter', ()
     [],
   );
   assert.deepEqual(parseDocumentationCode('next.md', 'prose').ranges, []);
+});
+
+test('exposes exact JSX boundaries without treating examples as executable tags', () => {
+  const source = [
+    '`<Fake />`',
+    '',
+    '```mdx',
+    '<Fake />',
+    '```',
+    '',
+    '> - <Card',
+    '>     title={<span>box\'s &gt; "title"</span>}',
+    '>   >body</Card>',
+  ].join('\n');
+  const parsed = parseDocumentationWithSourceMap('fixture.mdx', source);
+  assert.deepEqual(parsed.tree, parseDocumentation('fixture.mdx', source));
+  assert.deepEqual(
+    parsed.jsxTags.map(({ start, end }) => parsed.value.slice(start, end)),
+    ['<Card\n>     title={<span>box\'s &gt; "title"</span>}\n>   >', '</Card>'],
+  );
+  assert.deepEqual(
+    parsed.containerPrefixes.map(({ start, end }) =>
+      parsed.value.slice(start, end),
+    ),
+    ['> - ', '>   ', '>   '],
+  );
+  assert.deepEqual(
+    parseDocumentationWithSourceMap('next.mdx', 'plain').jsxTags,
+    [],
+  );
+});
+
+test('container ranges reproduce normalized expressions without removing literal greater-than characters', () => {
+  for (const newline of ['\n', '\r\n']) {
+    for (const lines of [
+      ['> {', '> [1].map(x => <Card value={x} />)', '> }'],
+      ['- {', '    `first', '    > literal`', '  }'],
+      ['> - {', '>     `first', '>     > literal`', '>   }'],
+    ]) {
+      const source = [
+        '\uFEFF---',
+        'title: 示例 😀',
+        '---',
+        '# 中文 {#id}',
+        '',
+        ...lines,
+      ].join(newline);
+      const parsed = parseDocumentationWithSourceMap('fixture.mdx', source);
+      assert.deepEqual(parsed.tree, parseDocumentation('fixture.mdx', source));
+      let expression;
+      function visit(node) {
+        if (node.type === 'mdxFlowExpression') expression = node;
+        node.children?.forEach(visit);
+      }
+      visit(parsed.tree);
+      const { start, end } = expression.position;
+      let code = '';
+      for (let offset = start.offset + 1; offset < end.offset - 1; offset++) {
+        if (
+          !parsed.containerPrefixes.some(
+            (range) => range.start <= offset && offset < range.end,
+          )
+        ) {
+          code += parsed.value[offset];
+        }
+      }
+      assert.equal(code, expression.value);
+      if (lines.some((line) => line.includes('literal'))) {
+        assert.ok(code.includes('> literal'));
+      }
+    }
+  }
 });

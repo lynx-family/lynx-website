@@ -148,6 +148,38 @@ For changes to this checker, also run:
 node --test scripts/ci/check-doc-unused-imports.test.mjs
 ```
 
+### MDX Component Props
+
+Validate component usage in site-owned MDX against the component's TypeScript
+props before opening a pull request:
+
+```bash
+pnpm run check:mdx-component-props
+```
+
+This gate shares the documentation ownership selector with the MDX lint and
+unused-import checks, including `sharedDocs/introDocs/`. It reports original
+file, line, column, and TypeScript error code, and runs in Documentation
+Imports CI without `prepare`. Lint-staged checks changed documents; CI checks
+the entire maintained corpus, including after changes to component types.
+See the [MDX checker guide](./scripts/lint/README.md#mdx-component-prop-type-check)
+for supported expressions and limits.
+
+Keep interaction logic in TSX components. Executable JSX in maintained MDX
+must not bind event callback props (`onClick`, `onCopy`, and other `on` names
+followed by an uppercase letter), including through prop spreads. Spread
+props must have statically known keys so the gate can exclude event bindings.
+Content-generating expressions such as `items.map(...)` remain supported.
+Fenced and inline code examples may demonstrate event handlers.
+
+For checker or diagnostic-mapping changes, also run:
+
+```bash
+node --test scripts/ci/check-mdx-component-props.test.mjs scripts/lint/mdx.test.mjs
+```
+
+### Source Boundaries
+
 Keep runtime implementations in `src` / `theme` and documentation content and
 data in `docs` / `sharedDocs`. Check source placement and runtime dependencies:
 

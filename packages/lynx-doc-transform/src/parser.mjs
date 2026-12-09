@@ -97,6 +97,65 @@ export function parseDocumentation(file, content) {
   return processors.get(format).parse(input);
 }
 
+/**
+ * Parse with prepared-source coordinates for executable-code projection.
+ * Observe syntax tokens so callers never have to guess Markdown indentation
+ * or scan JavaScript strings to find JSX tag boundaries.
+ */
+export function parseDocumentationWithSourceMap(file, content) {
+  const prepared = prepareDocumentation(content);
+  const { format, input } = documentInput(file, prepared.value);
+  const containerPrefixes = [];
+  const jsxTags = [];
+  function collectSyntax() {
+    const extensions = this.data('fromMarkdownExtensions') ?? [];
+    extensions.push({
+      beforeEnter(token) {
+        const range = { start: token.start.offset, end: token.end.offset };
+        switch (token.type) {
+          case 'blockQuotePrefix':
+          case 'listItemPrefix':
+          case 'listItemIndent':
+          case 'linePrefix':
+            containerPrefixes.push(range);
+            break;
+          case 'mdxJsxFlowTag':
+          case 'mdxJsxTextTag':
+            jsxTags.push(range);
+            break;
+        }
+      },
+    });
+    this.data('fromMarkdownExtensions', extensions);
+  }
+  // Token collectors are parse-local; cached processors must not retain them.
+  let tree;
+  try {
+    tree = processor(format, [collectSyntax]).parse(input);
+  } catch (error) {
+    // Parser errors use prepared coordinates, including heading-ID escapes.
+    error.prepared = { source: content, ...prepared };
+    throw error;
+  }
+  const prefixes = [];
+  for (const range of containerPrefixes.sort((a, b) => a.start - b.start)) {
+    const previous = prefixes.at(-1);
+    if (previous && previous.end >= range.start) {
+      previous.end = Math.max(previous.end, range.end);
+    } else {
+      prefixes.push(range);
+    }
+  }
+  jsxTags.sort((a, b) => a.start - b.start);
+  return {
+    source: content,
+    ...prepared,
+    tree,
+    containerPrefixes: prefixes,
+    jsxTags,
+  };
+}
+
 /** Compile an ESTree for CI scope analysis without evaluating JavaScript. */
 export function compileDocumentation(file, content) {
   const { format, input } = documentInput(

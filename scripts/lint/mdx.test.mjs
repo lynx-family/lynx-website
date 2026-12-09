@@ -281,6 +281,7 @@ test('CLI audits tracked MDX and explicit paths with the shared ownership policy
   for (const file of [
     'eslint.config.mjs',
     'scripts/ci/documentation-files.mjs',
+    'scripts/documentation-source-map.mjs',
     'scripts/lint/docs.mjs',
     'scripts/lint/mdx-processor.mjs',
     'scripts/lint/remark.mjs',
