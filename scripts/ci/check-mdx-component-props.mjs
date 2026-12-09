@@ -50,6 +50,23 @@ function containsCheckedJsx(node) {
 
 /** Every emitted character maps to a copied slice or a synthetic-syntax anchor. */
 function mappedWriter(prepared) {
+  const quoted = new Map();
+  function collectQuoted(node) {
+    if (!node || typeof node !== 'object') return;
+    if (
+      node.type === 'JSXAttribute' &&
+      node.value?.type === 'Literal' &&
+      typeof node.value.value === 'string'
+    ) {
+      quoted.set(node.value.start, node.value);
+    }
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) value.forEach(collectQuoted);
+      else collectQuoted(value);
+    }
+  }
+  collectQuoted(prepared.tree);
+  const replacements = [...quoted.values()].sort((a, b) => a.start - b.start);
   let content = '';
   const segments = [];
   function append(text, preparedStart, copied = false) {
@@ -62,7 +79,7 @@ function mappedWriter(prepared) {
     });
     content += text;
   }
-  function copy(start, end) {
+  function copyRaw(start, end) {
     let cursor = start;
     for (const prefix of prepared.containerPrefixes) {
       if (prefix.end <= cursor) continue;
@@ -71,6 +88,19 @@ function mappedWriter(prepared) {
       cursor = Math.min(end, prefix.end);
     }
     append(prepared.value.slice(cursor, end), cursor, true);
+  }
+  function copy(start, end) {
+    let cursor = start;
+    for (const value of replacements) {
+      if (value.start >= end) break;
+      if (value.start < cursor || value.end > end) continue;
+      copyRaw(cursor, value.start);
+      // Embedded JSX also needs the parser's decoded quoted value. Keep the
+      // surrounding JavaScript scope and map replacement syntax to its quote.
+      append(`{${JSON.stringify(value.value)}}`, value.start);
+      cursor = value.end;
+    }
+    copyRaw(cursor, end);
   }
   return {
     append,
@@ -268,7 +298,9 @@ function findSpreadEventDiagnostics(sourceFile, checker, intrinsicSpreads) {
         type.types.forEach(inspect);
       } else if (
         type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown) ||
-        checker.getIndexTypeOfType(type, ts.IndexKind.String)
+        checker
+          .getIndexInfosOfType(type)
+          .some(({ keyType }) => keyType.flags & ts.TypeFlags.StringLike)
       ) {
         unknownKeys = true;
       } else {

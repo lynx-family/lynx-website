@@ -559,6 +559,70 @@ test('preserves quotes and greater-than characters inside nested JSX attribute c
   assert.match(result.stderr, /quotes\.mdx:5:.*\[2322\]/);
 });
 
+test('decodes quoted JSX in expressions, attributes and ESM while preserving callback inference', (t) => {
+  const { write, run } = fixture(t);
+  write(
+    'docs/en/_quoted.tsx',
+    'export function Exact(_props: { title: "first\\n& second" }) { return null; }',
+  );
+  write(
+    'docs/en/decoded.mdx',
+    [
+      "import { Caption, PropertyDefinition, values } from './_comp';",
+      "import { Exact } from './_quoted';",
+      '',
+      'export function Example() { return <PropertyDefinition inherited="y&#101;s" />; }',
+      '',
+      '{<PropertyDefinition inherited="y&#101;s" animatable=\'n&#x6f;\' />}',
+      '{values.map(value => <PropertyDefinition inherited={value} animatable="n&#x6f;" />)}',
+      '<Caption title={<PropertyDefinition inherited="y&#101;s" />} />',
+      '<div title={<PropertyDefinition inherited="y&#101;s" />} />',
+      '<Caption title={<span title="&quot;&amp;">text</span>} />',
+      '> {<Exact title="first',
+      '>   &amp; second" />}',
+    ].join('\n'),
+  );
+  const result = run('docs/en/decoded.mdx');
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('maps errors after quoted JSX replacements and leaves JavaScript string expressions literal', (t) => {
+  const { write, run } = fixture(t);
+  const lines = [
+    '\uFEFF---',
+    'title: 中文 😀',
+    '---',
+    "import { Caption, PropertyDefinition } from './_comp';",
+    '',
+    '# 中文 😀 {#id} {<PropertyDefinition inherited="y&#101;s" animatable="b&#97;d" />}',
+    '',
+    '> {[123].map(value =>',
+    '>   <PropertyDefinition animatable="n&#x6f;" inherited={value} />',
+    '> )}',
+    '',
+    'export const Bad = <PropertyDefinition inherited="b&#97;d" />;',
+    '',
+    '<Caption title={<PropertyDefinition inherited="b&#97;d" />} />',
+    '{<PropertyDefinition inherited={"y&#101;s"} />}',
+  ];
+  write('docs/en/decoded-errors.mdx', lines.join('\r\n'));
+  const result = run('docs/en/decoded-errors.mdx');
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stderr.trim().split('\n').length, 5, result.stderr);
+  for (const line of [6, 9, 12, 14, 15]) {
+    const prop = line === 6 ? 'animatable' : 'inherited';
+    assert.match(
+      result.stderr,
+      new RegExp(
+        `decoded-errors\\.mdx:${line}:${lines[line - 1].indexOf(prop) + 1} \\[2322\\]`,
+      ),
+    );
+  }
+  assert.match(result.stderr, /Type '"bad"' is not assignable/);
+  assert.match(result.stderr, /Type 'number' is not assignable/);
+  assert.match(result.stderr, /Type '"y&#101;s"' is not assignable/);
+});
+
 test('checks custom JSX in intrinsic attributes and spreads without checking intrinsic props', (t) => {
   const { write, run } = fixture(t);
   write(
@@ -659,6 +723,65 @@ test('rejects event props hidden in spreads and requires statically known spread
   assert.match(result.stderr, /spread-events\.mdx:9:.*statically known keys/);
   assert.doesNotMatch(result.stderr, /spread-events\.mdx:(10|11):/);
   assert.doesNotMatch(result.stderr, /implicit.*any/);
+});
+
+test('rejects unbounded string, template and mapped string indexes while allowing finite, numeric and symbol keys', (t) => {
+  const { write, run } = fixture(t);
+  write(
+    'docs/en/_indexes.tsx',
+    [
+      'export const templateEvents: Record<`on${string}`, () => void> = { onClick: () => {} };',
+      'export const broadProps: Record<string, string> = { title: "text" };',
+      'export const dataProps: Record<`data-${string}`, string> = { "data-id": "id" };',
+      'export const mappedStringEvents: Record<Uncapitalize<string>, () => void> = { onClick: () => {} };',
+      'export const unionProps: { title: string } | Record<`on${string}`, () => void> = { title: "text" };',
+      'export const finiteProps: Record<"title" | "id", string> = { title: "text", id: "id" };',
+      'export const finiteTemplateProps: Record<`data-${"id" | "label"}`, string> = { "data-id": "id", "data-label": "text" };',
+      'export const numericProps: Record<number, string> = { 0: "text" };',
+      'export const symbolProps: Record<symbol, string> = {};',
+    ].join('\n'),
+  );
+  const imports = [
+    "import { PropertyDefinition, Required } from './_comp';",
+    "import { templateEvents, broadProps, dataProps, mappedStringEvents, unionProps, finiteProps, finiteTemplateProps, numericProps, symbolProps } from './_indexes';",
+    '',
+  ];
+  const lines = [
+    ...imports,
+    '<button {...templateEvents} />',
+    '<PropertyDefinition inherited="yes" {...templateEvents} />',
+    '{<button {...templateEvents} />}',
+    '{<PropertyDefinition inherited="yes" {...templateEvents} />}',
+    '<Required label="text"><button {...templateEvents} /></Required>',
+    '<div {...broadProps} />',
+    '<div {...dataProps} />',
+    '<div {...unionProps} />',
+    '<button {...mappedStringEvents} />',
+    '',
+    'export function Example() { return <button {...templateEvents} />; }',
+  ];
+  write('docs/en/indexes.mdx', lines.join('\n'));
+  write(
+    'docs/en/finite-keys.mdx',
+    [
+      ...imports,
+      '<button {...finiteProps} />',
+      '{<div {...finiteTemplateProps} />}',
+      '<PropertyDefinition inherited="yes" {...numericProps} {...symbolProps} />',
+    ].join('\n'),
+  );
+  const result = run('docs/en/indexes.mdx', 'docs/en/finite-keys.mdx');
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stderr.trim().split('\n').length, 10, result.stderr);
+  for (const line of [4, 5, 6, 7, 8, 9, 10, 11, 12, 14]) {
+    assert.match(
+      result.stderr,
+      new RegExp(
+        `indexes\\.mdx:${line}:${lines[line - 1].indexOf('{...') + 1} MDX spread props must have statically known keys`,
+      ),
+    );
+  }
+  assert.doesNotMatch(result.stderr, /finite-keys\.mdx:/);
 });
 
 test('allows render callbacks in MDX and event handlers owned by imported TSX components', (t) => {

@@ -164,6 +164,8 @@ ordinary parser tree; dependency upgrades must preserve this contract.
 `jsxTags`. The last two arrays use prepared UTF-16 offsets: prefixes identify
 only structural Markdown indentation and quote/list markers; JSX ranges cover
 complete MDX opening, closing, or self-closing tags outside code examples.
+`jsxTags` covers Markdown-level MDX tags; JSX inside expressions, attributes,
+or ESM uses the embedded ESTree positions instead.
 Removing prefix ranges from executable slices preserves normalized code,
 including literal `>` characters and JavaScript indentation. Parse failures
 carry `error.prepared` with `source`, `value`, and `segments`, so callers can map
