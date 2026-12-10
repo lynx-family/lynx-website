@@ -46,6 +46,11 @@ export { PropertyDefinition } from './PropertyDefinition';
 export type { PropertyDefinitionProps } from './PropertyDefinition';
 export { VersionTable } from './VersionTable';
 export type { VersionTableProps } from './VersionTable';
+export type { SdkReleaseSectionProps } from './sdk-release/use-release';
+export { SdkReleaseArtifacts } from './sdk-release/PublishedArtifacts';
+export { SdkReleaseOverview } from './sdk-release/SdkReleaseOverview';
+export { SdkReleaseVariants } from './sdk-release/SdkReleaseVariants';
+export { SdkReleaseConstraints } from './sdk-release/SdkReleaseConstraints';
 
 // API Badges
 export { Badge } from '@rspress/core/theme';

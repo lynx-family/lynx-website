@@ -54,7 +54,11 @@ export function VersionIndicator() {
     // Hide on the versions index and blog listing — those pages already
     // surface version/context. Show on docs *and* homepage/subsite homes so
     // visitors can switch versions without first diving into a guide page.
-    return pathname !== '/versions' && !pathname.startsWith('/blog');
+    return (
+      pathname !== '/versions' &&
+      pathname !== '/releases' &&
+      !pathname.startsWith('/blog')
+    );
   };
 
   useEffect(() => {
