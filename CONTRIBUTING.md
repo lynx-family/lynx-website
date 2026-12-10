@@ -97,6 +97,15 @@ correctness, and the React authoring rules in the
 site-owned documentation.
 See the [ESLint guide](./scripts/lint/README.md) for scope and parser contracts.
 
+### Asset References
+
+Public content must not reference domains in
+[`scripts/ci/blocked-domains.txt`](./scripts/ci/blocked-domains.txt) or their
+subdomains. CI checks the supported file types across the repository;
+pre-commit checks the staged files of those same types. See the
+[checker guide](./scripts/ci/README.md#asset-references) for local commands
+and matching rules.
+
 ### Documentation Imports
 
 Merge static imports from the same exact module source into one declaration
