@@ -19,10 +19,11 @@ import {
   removeBrokenLanguageAlternates,
 } from './scripts/build/generated-html.mts';
 import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
-import { SITE_BASE, SITE_BASE_PREFIX } from './shared-route-config';
+import { OG_SITE_ORIGIN } from './shared-og-config';
+import { SITE_BASE } from './shared-route-config';
 import { pluginGoogleAnalytics } from 'rsbuild-plugin-google-analytics';
 
-const PUBLISH_URL = 'https://lynxjs.org/';
+const PUBLISH_URL = `${OG_SITE_ORIGIN}/`;
 
 export default defineConfig({
   root: path.join(__dirname, 'docs'),
@@ -129,12 +130,7 @@ export default defineConfig({
     dark: 'https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-light-logo.svg',
   },
   base: SITE_BASE,
-  sitemap: {
-    siteUrl: PUBLISH_URL,
-    discovery: {
-      linkTag: { href: `${SITE_BASE_PREFIX}/sitemap.xml` },
-    },
-  },
+  siteOrigin: OG_SITE_ORIGIN,
   themeConfig: {
     editLink: {
       docRepoBaseUrl:
