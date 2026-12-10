@@ -494,6 +494,21 @@ the target page exists in this checkout. The website build checks the resulting
 internal links; the package's standalone preview checks its own pages and
 anchors. The generated edit links point to the original files in skills.
 
+## Basic MDX Components
+
+Prefer Markdown for simple content. When a page needs layout or media styling,
+use the shared components from `@lynx` instead of repeating long HTML blocks
+and inline styles:
+
+- Use `Figure` for a screenshot with an optional caption, `Image` for a
+  standalone block image, `Caption` for a media label, and `InlineIcon` for an
+  icon within a sentence.
+- Use `Columns` for content that should sit side by side and wrap on narrow
+  screens. Use `Table` when cells need block content or span rows or columns.
+
+See the MDX component reference in [English](./docs/en/help/components.mdx)
+or [Chinese](./docs/zh/help/components.mdx) for examples.
+
 ## Theme and Component Design
 
 For Sass styles under `src/` and `theme/`, use `.scss`. Do not add or import
