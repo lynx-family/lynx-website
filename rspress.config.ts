@@ -19,7 +19,7 @@ import {
   removeBrokenLanguageAlternates,
 } from './scripts/build/generated-html.mts';
 import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
-import { SITE_BASE } from './shared-route-config';
+import { SITE_BASE, SITE_BASE_PREFIX } from './shared-route-config';
 import { pluginGoogleAnalytics } from 'rsbuild-plugin-google-analytics';
 
 const PUBLISH_URL = 'https://lynxjs.org/';
@@ -131,6 +131,9 @@ export default defineConfig({
   base: SITE_BASE,
   sitemap: {
     siteUrl: PUBLISH_URL,
+    discovery: {
+      linkTag: { href: `${SITE_BASE_PREFIX}/sitemap.xml` },
+    },
   },
   themeConfig: {
     editLink: {
