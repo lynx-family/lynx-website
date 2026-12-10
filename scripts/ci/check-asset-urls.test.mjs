@@ -78,6 +78,29 @@ test('rejects protocol-relative, escaped, and non-HTTP URL references', () => {
   }
 });
 
+test('checks URLs next to line-comment markers without treating paths as hosts', () => {
+  for (const prefix of ['//', '// ', '']) {
+    assert.deepEqual(
+      findBlockedAssetReferences(`${prefix}https://${domain}/asset`),
+      [{ line: 1, hostname: domain }],
+    );
+    assert.deepEqual(
+      findBlockedAssetReferences(`${prefix}https://example.com/${domain}`),
+      [],
+    );
+  }
+});
+
+test('continues scanning after a long inline asset on the same line', () => {
+  const image = Buffer.from(
+    `<svg><!--${'inline artwork '.repeat(4000)}--></svg>`,
+  ).toString('base64');
+  const line = `<img src="data:image/svg+xml;base64,${image}"/><img src="//${domain}/asset"/>`;
+  assert.deepEqual(findBlockedAssetReferences(line), [
+    { line: 1, hostname: domain },
+  ]);
+});
+
 test('rejects bare hostnames in prose and configuration', () => {
   for (const reference of [
     domain,
@@ -102,6 +125,9 @@ test('rejects resource URLs nested in launch and redirect query values', () => {
   for (const reference of [
     `file://example?url=${resource}`,
     `lynx://example?url=${encodeURIComponent(resource)}`,
+    `https://example.com:invalid/?url=${resource}`,
+    `https://example.com:invalid/?url=${encodeURIComponent(resource)}`,
+    `https://[::1]:invalid/?url=${resource}`,
     `https://example.com/?redirect=${encodeURIComponent(`https://example.org/?url=${encodeURIComponent(resource)}`)}`,
   ]) {
     assert.deepEqual(findBlockedAssetReferences(reference), [
@@ -162,6 +188,8 @@ test('allows public links and domain-like URL paths on allowed hosts', () => {
     'const tos = 1; const tosv = 2;',
     `https://example.com/${domain}`,
     `https://example.com?filename=${domain}`,
+    `https://example.com:invalid/${domain}?filename=${domain}`,
+    `https://example.com:invalid/#fragment?url=https://${domain}`,
     `https://${domain}@example.com/asset`,
   ]) {
     assert.deepEqual(findBlockedAssetReferences(reference), [], reference);

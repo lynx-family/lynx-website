@@ -48,10 +48,11 @@ const textNames = new Set([
   'pre-commit',
 ]);
 
-// Consume complete URLs before looking for bare hostnames, so a domain-like
-// path on an allowed host is not treated as that URL's hostname.
+// Start scheme searches only at a token boundary, not at every character
+// of an inline asset. Consume the whole URL so paths are not read as hosts.
+// A comment marker immediately before an explicit URL is not an authority.
 const referencePattern =
-  /(?:[a-z][a-z0-9+.-]*:)?\/\/[^\s"'<>`\\)\]{}]+|(?<![\w.-])\.?[\w-]+(?:\.[\w-]+)+\.?(?![\w.-])/gi;
+  /(?:(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/|\/\/(?![a-z][a-z0-9+.-]*:\/\/))[^\s"'<>`\\)\]{}]+|(?<![\w.-])\.?[\w-]+(?:\.[\w-]+)+\.?(?![\w.-])/gi;
 const urlStartPattern = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 
 function* referenceHostnames(reference) {
@@ -62,29 +63,28 @@ function* referenceHostnames(reference) {
       yield value.toLowerCase().replace(/^\./, '');
       continue;
     }
-    try {
-      const url = new URL(value.startsWith('//') ? `https:${value}` : value);
-      yield url.hostname.toLowerCase().replace(/\.$/, '');
-      // Launch and redirect URLs can carry another URL as a query value.
-      // URLSearchParams also decodes percent-encoded resource URLs.
-      for (const parameter of url.searchParams.values()) {
-        if (urlStartPattern.test(parameter)) {
-          candidates.push(parameter);
-        }
-      }
-    } catch {
-      // A templated or invalid port must not hide a static hostname.
-      const authority = value.replace(urlStartPattern, '').split(/[/?#]/, 1)[0];
+    const href = value.startsWith('//') ? `https:${value}` : value;
+    const url = URL.parse(href);
+    let hostname = url?.hostname;
+    let params = url?.searchParams;
+    if (!url) {
+      // Recover a static host independently of the query. Even when the
+      // authority is unusable, query values can contain valid resource URLs.
+      const authority = href.replace(urlStartPattern, '').split(/[/?#]/, 1)[0];
       const host = authority
         .slice(authority.lastIndexOf('@') + 1)
         .split(':', 1)[0];
-      try {
-        yield new URL(`https://${host}`).hostname
-          .toLowerCase()
-          .replace(/\.$/, '');
-      } catch {
-        // No complete hostname can be recovered from this candidate.
-      }
+      hostname = URL.parse(`https://${host}`)?.hostname;
+      const beforeFragment = href.split('#', 1)[0];
+      const query = beforeFragment.indexOf('?');
+      params = new URLSearchParams(
+        query < 0 ? '' : beforeFragment.slice(query + 1),
+      );
+    }
+    if (hostname) yield hostname.toLowerCase().replace(/\.$/, '');
+    // Launch and redirect URLs can carry another URL as a query value.
+    for (const parameter of params.values()) {
+      if (urlStartPattern.test(parameter)) candidates.push(parameter);
     }
   }
 }
