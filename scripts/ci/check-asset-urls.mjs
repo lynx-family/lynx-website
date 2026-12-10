@@ -51,8 +51,16 @@ const textNames = new Set([
 // Start scheme searches only at a token boundary, not at every character
 // of an inline asset. Consume the whole URL so paths are not read as hosts.
 // A comment marker immediately before an explicit URL is not an authority.
-const referencePattern =
-  /(?:(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/|\/\/(?![a-z][a-z0-9+.-]*:\/\/))[^\s"'<>`\\)\]{}]+|(?<![\w.-])\.?[\w-]+(?:\.[\w-]+)+\.?(?![\w.-])/gi;
+const urlPrefix =
+  /(?:(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/|\/\/(?![a-z][a-z0-9+.-]*:\/\/))/;
+// Consume an IPv6 literal with its closing bracket. Other closing brackets
+// still delimit URLs in Markdown; URL.parse validates the actual address.
+const urlBody = /(?:\[[a-f0-9.]*:[a-f0-9:.]*\]|[^\s"'<>`\\)\]{}])+/;
+const bareHostname = /(?<![\w.-])\.?[\w-]+(?:\.[\w-]+)+\.?(?![\w.-])/;
+const referencePattern = new RegExp(
+  `${urlPrefix.source}${urlBody.source}|${bareHostname.source}`,
+  'gi',
+);
 const urlStartPattern = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 
 function* referenceHostnames(reference) {

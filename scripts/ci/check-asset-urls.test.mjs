@@ -120,6 +120,31 @@ test('normalizes percent-encoded URL hostnames', () => {
   ]);
 });
 
+test('keeps bracketed IPv6 hosts intact without consuming Markdown delimiters', () => {
+  for (const origin of [
+    'https://[::1]',
+    'https://reader@[2001:db8::1]:8443',
+    '//[::ffff:192.0.2.1]:8080',
+  ]) {
+    const resource = `https://${domain}/asset`;
+    const hit = [{ line: 1, hostname: domain }];
+    assert.deepEqual(
+      findBlockedAssetReferences(`${origin}/${domain}?filename=${domain}`),
+      [],
+    );
+    assert.deepEqual(
+      findBlockedAssetReferences(
+        `${origin}/?url=${encodeURIComponent(resource)}`,
+      ),
+      hit,
+    );
+    assert.deepEqual(
+      findBlockedAssetReferences(`[${origin}](${resource})`),
+      hit,
+    );
+  }
+});
+
 test('rejects resource URLs nested in launch and redirect query values', () => {
   const resource = `https://${domain}/asset?key=value`;
   for (const reference of [
