@@ -8,19 +8,26 @@ const { parseExampleData } = require('./lynx-example.js');
 const source = path.resolve('.lynx-ui-source');
 const example = path.join(source, 'apps/examples/Sheet');
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-preview-'));
-const packedExample = path.join(temporary, 'lynx-ui-sheet');
+const bin = path.join(temporary, 'bin');
+const packages = path.join(temporary, 'packages');
+const packedExample = path.join(packages, 'lynx-ui-sheet');
+const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH };
 
 function run(command, args, cwd) {
-  execFileSync(command, args, { cwd, stdio: 'inherit' });
+  execFileSync(command, args, { cwd, env, stdio: 'inherit' });
 }
 
 try {
+  fs.mkdirSync(bin);
+  fs.mkdirSync(packages);
   run(
     'npx',
+    ['--yes', 'corepack', 'enable', '--install-directory', bin],
+    source,
+  );
+  run(
+    'pnpm',
     [
-      '--yes',
-      'corepack',
-      'pnpm',
       'install',
       '--frozen-lockfile',
       '--ignore-scripts',
@@ -30,11 +37,8 @@ try {
     source,
   );
   run(
-    'npx',
+    'pnpm',
     [
-      '--yes',
-      'corepack',
-      'pnpm',
       'turbo',
       'build',
       '--filter',
@@ -43,11 +47,7 @@ try {
     ],
     source,
   );
-  run(
-    'npx',
-    ['--yes', 'corepack', 'pnpm', 'pack', '--pack-destination', temporary],
-    example,
-  );
+  run('pnpm', ['pack', '--pack-destination', temporary], example);
   const archive = fs
     .readdirSync(temporary)
     .find((file) => file.endsWith('.tgz'));
@@ -65,7 +65,7 @@ try {
   );
   const revision = fs.readFileSync('lynx-ui.version', 'utf8').trim();
   parseExampleData({
-    examplesDir: temporary,
+    examplesDir: packages,
     removeLinkPath: false,
     exampleGitBaseUrl:
       'https://github.com/lynx-family/lynx-ui/tree/' + revision,
