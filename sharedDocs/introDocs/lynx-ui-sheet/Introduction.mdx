@@ -5,100 +5,129 @@ import {
   sheetControlledDemoMeta,
   sheetDirectionalDemoMeta,
   sheetImperativeDemoMeta,
+  sheetNestedScrollDemoMeta,
 } from './demoMeta.ts';
-
-Sheet is a sliding surface for contextual actions, detail panels, and transient
-workflows. It supports bottom sheets, top sheets, side drawers, snap points,
-dragging, backdrop dismissal, and both controlled and imperative usage.
 
 ## Basic Usage
 
-Start with `SheetRoot`, `SheetView`, `SheetBackdrop`, and `SheetContent`. Put
-the visual surface on `SheetContent`, then use the backdrop and drag gestures for
-natural dismissal.
+Want to open an article over a feed? Run the example below. Tap **Open Sheet** to bring up the half-height panel, then tap the backdrop to close it.
 
 <Go
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/lynx-ui-cover-sheet.webm"
   example="lynx-ui-sheet"
   defaultEntryName="SheetBasic"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet.webm"
   entry="Basic"
   defaultFile="Basic/index.tsx"
+  defaultTab="web"
   highlight={sheetBasicDemoMeta.highlight}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  webPreviewMode="auto"
+  webPreviewMode="fit"
+  fit="contain"
 />
+
+On your page, pass a ref to `SheetRoot` and call `sheetRef.current?.open()` from your button. The example uses `snapPoints={['50%']}` to open halfway up the viewport. Import the parts from `@lynx-js/lynx-ui`.
+
+If the panel needs to hold a long list, try the <a href="#expand-and-scroll-a-long-list">nested scrolling example</a> below.
 
 ## Examples
 
 ### Auto Height
 
-Use the `fit` snap point when the panel height should follow its content. This
-works well for menus, short forms, and content whose height is not known ahead of
-time.
+Tap **Open Fit + 80% Sheet**, then **Snap to 80%** and **Snap to fit**. The `fit` snap follows the measured content height, while the `80%` snap follows the viewport height. For a panel that only needs to size to its content, use `snapPoints={['fit']}`.
 
 <Go
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/v0/lynx-ui-cover-sheet_autoheight.webm"
   example="lynx-ui-sheet"
   defaultEntryName="SheetAutoHeight"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_auto-height.webm"
   entry="AutoHeight"
   defaultFile="AutoHeight/index.tsx"
+  defaultTab="web"
   highlight={sheetAutoHeightDemoMeta.highlight}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  webPreviewMode="auto"
+  webPreviewMode="responsive"
 />
+
+### Expand and scroll a long list
+
+In **Web**, tap **Open Sheet**, then **90%** and scroll the list. Watch **Preview** to see the handoff on an iPhone. To try it, open the demo from the **QR Code** tab in LynxExplorer and swipe up from a row. The Sheet grows from 45% to 90%, then the list keeps scrolling without lifting your finger. Swipe down to return to the top and keep pulling to collapse the Sheet.
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetGestureScrollView"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_gesture-scroll-view.webm"
+  entry="GestureScrollView"
+  defaultFile="GestureScrollView/index.tsx"
+  highlight={sheetNestedScrollDemoMeta.highlight}
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  defaultTab="web"
+  webPreviewMode="fit"
+  fit="contain"
+/>
+
+For the two-step motion in this demo, set `snapPoints={['45%', '90%']}` on `SheetRoot`. Replace `SheetContent` with `SheetNestedScrollContent`, then pass its `scrollGesture` to `main-thread:gesture` on the outermost native scroller along the Sheet’s axis. Use a vertical `scroll-view` for a bottom Sheet.
+
+Nested scrolling requires Lynx SDK 3.2 or newer and `enableNewGesture: true` in [`pluginReactLynx`](/ui/introduction.html).
+
+For a list where a swipe back to the top should stop there, see <a href="?page=1#choose-when-a-swipe-can-collapse-the-panel">gesture handoff options</a>. If an action needs to stay in view while the list scrolls, try the <a href="?page=1#keep-one-action-visible">payment picker with a pinned footer</a>.
 
 ### Controlled
 
-Use `show` with `onShowChange` when the open state belongs to the page. This is
-the right model when other UI, analytics, or navigation logic must stay in sync
-with the sheet.
+Tap **Open (setShow(true))**, then tap the backdrop to close. Watch the page’s `show` value return to `false`. Pass the page state to `show` and update it in `onShowChange` when the Sheet asks to close.
 
 <Go
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/v0/lynx-ui-cover-sheet_controlled.webm"
   example="lynx-ui-sheet"
   defaultEntryName="SheetControlled"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_controlled.webm"
   entry="Controlled"
   defaultFile="Controlled/index.tsx"
+  defaultTab="web"
   highlight={sheetControlledDemoMeta.highlight}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  webPreviewMode="auto"
+  webPreviewMode="fit"
+  fit="contain"
 />
 
-### Side
+### Open a side drawer
 
-Use `side` to choose whether Sheet behaves like a bottom panel, top panel, or
-drawer. Prefer `start` and `end` for layouts that should follow RTL, and `left`
-or `right` when the physical edge must stay fixed.
+Tap **Open Right Drawer** to see a Sheet slide in from the right. Set `side="right"` for a fixed right edge, or use `start` or `end` so the drawer follows `enableRTL`. For a panel that drops down from above, try **Open Top Sheet**.
 
 <Go
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/v0/lynx-ui-cover-sheet_directional.webm"
   example="lynx-ui-sheet"
   defaultEntryName="SheetDirectional"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_directional.webm"
   entry="Directional"
   defaultFile="Directional/index.tsx"
   highlight={sheetDirectionalDemoMeta.highlight}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  webPreviewMode="auto"
+  defaultTab="web"
+  webPreviewMode="fit"
+  fit="contain"
 />
 
-### Imperative
+On a foldable device, you can <a href="?page=1#fit-the-panel-to-the-host-pane">keep the drawer inside one pane</a> with `SheetPositioner`.
 
-Use `SheetRootRef` when a parent needs to command the sheet directly. Methods
-such as `open`, `close`, `snapTo`, `expand`, and `collapse` are useful for
-toolbar actions and coordinated multi-step flows.
+### Move the Sheet from a button
+
+Open the Sheet and tap **60%** to jump to the middle snap point. Call `snapTo(1)` on `SheetRootRef` to select that stop. Use `expand()` or `collapse()` to move to the largest or smallest snap.
 
 <Go
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/v0/lynx-ui-cover-sheet_imperative.webm"
   example="lynx-ui-sheet"
   defaultEntryName="SheetImperative"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_imperative.webm"
   entry="Imperative"
   defaultFile="Imperative/index.tsx"
   highlight={sheetImperativeDemoMeta.highlight}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  webPreviewMode="auto"
+  defaultTab="web"
+  webPreviewMode="fit"
+  fit="contain"
 />
 
+If reaching full height should also make the panel wider, see how to <a href="?page=1#widen-a-floating-panel-when-it-reaches-fullscreen">change the panel frame at the fullscreen snap</a>.
+
 ## Structure
+
+Use `SheetContent` for a panel with regular content.
 
 ```tsx
 <SheetRoot>
@@ -107,6 +136,27 @@ toolbar actions and coordinated multi-step flows.
     <SheetContent>
       <SheetHandle />
     </SheetContent>
+  </SheetView>
+</SheetRoot>
+```
+
+Use `SheetNestedScrollContent` in the same place when a native scroller should share the Sheet’s drag gesture. See the <a href="#expand-and-scroll-a-long-list">nested scrolling example</a> for setup.
+
+```tsx
+<SheetRoot>
+  <SheetView>
+    <SheetBackdrop />
+    <SheetNestedScrollContent>
+      {({ scrollGesture }) => (
+        <>
+          <SheetHandle />
+          <scroll-view
+            scroll-orientation="vertical"
+            main-thread:gesture={scrollGesture}
+          />
+        </>
+      )}
+    </SheetNestedScrollContent>
   </SheetView>
 </SheetRoot>
 ```

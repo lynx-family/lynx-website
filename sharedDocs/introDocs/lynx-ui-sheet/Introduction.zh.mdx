@@ -5,88 +5,129 @@ import {
   sheetControlledDemoMeta,
   sheetDirectionalDemoMeta,
   sheetImperativeDemoMeta,
+  sheetNestedScrollDemoMeta,
 } from './demoMeta.ts';
-
-Sheet 是用于上下文操作、详情面板和临时流程的滑动面板。它支持底部面板、顶部面板、侧边抽屉、吸附点、拖拽、点击遮罩关闭，以及受控和命令式两种使用方式。
 
 ## 基本用法
 
-从 `SheetRoot`、`SheetView`、`SheetBackdrop` 和 `SheetContent` 开始。将视觉面板放在 `SheetContent` 上，再用遮罩和拖拽手势完成自然关闭。
+想在信息流上方打开一篇文章？先运行下面的示例。点 **Open Sheet** 打开半屏面板，再点遮罩关闭。
 
 <Go
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/lynx-ui-cover-sheet.webm"
   example="lynx-ui-sheet"
   defaultEntryName="SheetBasic"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet.webm"
   entry="Basic"
   defaultFile="Basic/index.tsx"
+  defaultTab="web"
   highlight={sheetBasicDemoMeta.highlight}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  webPreviewMode="auto"
+  webPreviewMode="fit"
+  fit="contain"
 />
+
+在自己的页面中，给 `SheetRoot` 传入 ref，并在按钮点击时调用 `sheetRef.current?.open()`。示例中的 `snapPoints={['50%']}` 让面板打开到视口高度的一半。可以从 `@lynx-js/lynx-ui` 导入这些部件。
+
+如果面板里要放一个长列表，可以试试下面的<a href="#展开面板并滚动长列表">嵌套滚动示例</a>。
 
 ## 示例
 
 ### 自动高度
 
-当面板高度应跟随内容变化时，使用 `fit` 吸附点。它适合菜单、短表单，以及高度无法提前确定的内容。
+点击 **Open Fit + 80% Sheet**，再试试 **Snap to 80%** 和 **Snap to fit**。`fit` 吸附点跟随内容的实测高度，`80%` 吸附点则按视口高度计算。如果面板只需跟随内容高度，设置 `snapPoints={['fit']}` 即可。
 
 <Go
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/v0/lynx-ui-cover-sheet_autoheight.webm"
   example="lynx-ui-sheet"
   defaultEntryName="SheetAutoHeight"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_auto-height.webm"
   entry="AutoHeight"
   defaultFile="AutoHeight/index.tsx"
+  defaultTab="web"
   highlight={sheetAutoHeightDemoMeta.highlight}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  webPreviewMode="auto"
+  webPreviewMode="responsive"
 />
+
+### 展开面板并滚动长列表
+
+在 **Web** 中点击 **Open Sheet**，再点 **90%** 并滚动列表。可以在 **预览** 中观看 iPhone 上的手势交接。要亲自体验，请用 LynxExplorer 扫描 **QR Code** 标签中的二维码，打开面板后从列表项上滑。此时，Sheet 会先从 45% 展开到 90%，手指不用抬起就能接着滚动列表。下滑回到顶部后，继续下拉即可收起面板。
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetGestureScrollView"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_gesture-scroll-view.webm"
+  entry="GestureScrollView"
+  defaultFile="GestureScrollView/index.tsx"
+  highlight={sheetNestedScrollDemoMeta.highlight}
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  defaultTab="web"
+  webPreviewMode="fit"
+  fit="contain"
+/>
+
+要复现示例中的两档展开效果，给 `SheetRoot` 设置 `snapPoints={['45%', '90%']}`。将 `SheetContent` 换成 `SheetNestedScrollContent`，再把渲染函数提供的 `scrollGesture` 通过 `main-thread:gesture` 绑定到沿 Sheet 主轴滚动的最外层原生节点。底部面板可以使用纵向 `scroll-view`。
+
+嵌套滚动需要 Lynx SDK 3.2 或以上版本，并在 [`pluginReactLynx`](/zh/ui/introduction.html) 中启用 `enableNewGesture: true`。
+
+如果希望用户滑回顶部时先停住，可以查看<a href="?page=1#调整从内容区收起面板的时机">手势交接选项</a>。如果滚动时还要保留一个操作按钮，试试<a href="?page=1#保持一个操作始终可见">底部固定操作按钮的支付方式选择器</a>。
 
 ### 受控状态
 
-当打开状态属于页面时，使用 `show` 和 `onShowChange`。如果其他 UI、埋点或导航逻辑需要与面板状态同步，这就是合适的模型。
+点击 **Open (setShow(true))**，再点击遮罩关闭，观察页面上的 `show` 如何回到 `false`。将页面状态传给 `show`，并在 Sheet 请求关闭时通过 `onShowChange` 更新状态。
 
 <Go
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/v0/lynx-ui-cover-sheet_controlled.webm"
   example="lynx-ui-sheet"
   defaultEntryName="SheetControlled"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_controlled.webm"
   entry="Controlled"
   defaultFile="Controlled/index.tsx"
+  defaultTab="web"
   highlight={sheetControlledDemoMeta.highlight}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  webPreviewMode="auto"
+  webPreviewMode="fit"
+  fit="contain"
 />
 
-### 不同方向
+### 打开侧边抽屉
 
-使用 `side` 选择 Sheet 是底部面板、顶部面板还是抽屉。需要跟随 RTL 布局时优先使用 `start` 和 `end`，必须固定物理边缘时使用 `left` 或 `right`。
+点击 **Open Right Drawer**，面板会从右侧滑入。通过 `side="right"` 固定从右侧打开，或用 `start`、`end` 让方向随 `enableRTL` 切换。也可以点击 **Open Top Sheet**，试试从顶部滑入的面板。
 
 <Go
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/v0/lynx-ui-cover-sheet_directional.webm"
   example="lynx-ui-sheet"
   defaultEntryName="SheetDirectional"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_directional.webm"
   entry="Directional"
   defaultFile="Directional/index.tsx"
   highlight={sheetDirectionalDemoMeta.highlight}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  webPreviewMode="auto"
+  defaultTab="web"
+  webPreviewMode="fit"
+  fit="contain"
 />
 
-### 命令式控制
+在折叠屏设备上，可以用 `SheetPositioner` <a href="?page=1#让面板跟随宿主区域">将抽屉限制在一块区域内</a>。
 
-当父级需要直接控制面板时，使用 `SheetRootRef`。`open`、`close`、`snapTo`、`expand` 和 `collapse` 适合工具栏操作或多步骤流程联动。
+### 通过按钮切换吸附点
+
+打开面板，再点 **60%** 跳到中间档位。通过 `SheetRootRef` 调用 `snapTo(1)` 即可切到这个吸附点。调用 `expand()` 或 `collapse()` 可切到最大或最小档位。
 
 <Go
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/v0/lynx-ui-cover-sheet_imperative.webm"
   example="lynx-ui-sheet"
   defaultEntryName="SheetImperative"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_imperative.webm"
   entry="Imperative"
   defaultFile="Imperative/index.tsx"
   highlight={sheetImperativeDemoMeta.highlight}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  webPreviewMode="auto"
+  defaultTab="web"
+  webPreviewMode="fit"
+  fit="contain"
 />
 
+如果面板到达全高时还需要加宽，可以<a href="?page=1#需要时再让浮动面板展开到全宽">在全屏吸附点调整面板宽度</a>。
+
 ## 结构
+
+普通内容面板使用 `SheetContent`。
 
 ```tsx
 <SheetRoot>
@@ -95,6 +136,27 @@ Sheet 是用于上下文操作、详情面板和临时流程的滑动面板。�
     <SheetContent>
       <SheetHandle />
     </SheetContent>
+  </SheetView>
+</SheetRoot>
+```
+
+当原生滚动节点需要与面板交接拖拽手势时，将同一位置的 `SheetContent` 换成 `SheetNestedScrollContent`。接入方式见<a href="#展开面板并滚动长列表">嵌套滚动示例</a>。
+
+```tsx
+<SheetRoot>
+  <SheetView>
+    <SheetBackdrop />
+    <SheetNestedScrollContent>
+      {({ scrollGesture }) => (
+        <>
+          <SheetHandle />
+          <scroll-view
+            scroll-orientation="vertical"
+            main-thread:gesture={scrollGesture}
+          />
+        </>
+      )}
+    </SheetNestedScrollContent>
   </SheetView>
 </SheetRoot>
 ```

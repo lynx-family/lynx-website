@@ -1,0 +1,150 @@
+import { DuoLayoutIllustration, Go } from '@lynx-ui';
+
+## 让 Sheet 适配折叠屏
+
+折叠时，可以在贴底的 Sheet 中打开文章。窗口展开后，文章可以留在同一个 Sheet 中，面板则变成浮动卡片。进入全屏时，面板的哪些部分可以延伸到安全区之外，取决于应用的布局。图中的斜线表示右侧需要避让的区域，实际位置和尺寸由宿主提供。
+
+在这个示例中，折叠时三种避让方式都使用同一个窄区域。窗口展开后才出现右侧避让区域。
+
+<DuoLayoutIllustration lang="zh" />
+
+### 整个面板避让右侧边缘
+
+当面板背景、拖拽手柄和操作按钮都需要避让右侧边缘时，用 `SheetPositioner` 缩小展开后的可用区域。浮动卡片在缩小后的区域内居中，全屏面板铺到安全区边界。
+
+<DuoLayoutIllustration mode="sheet" lang="zh" />
+
+[试试整个面板避让](#demo-inset-the-sheet)。
+
+### 面板铺到边缘，内容避让
+
+如果希望背景铺到边缘，同时保证正文可读、按钮可点，把完整区域传给 `SheetPositioner`，再用 `SheetBody` 包住正文和按钮。正文会根据面板和右侧避让区域的实际重叠量留出空间。浮动卡片未压到边缘时不需要额外留白，逐渐加宽至全屏时，正文会随重叠量向内收。
+
+<DuoLayoutIllustration mode="content" lang="zh" />
+
+[试试仅内容避让](#demo-inset-the-content)。
+
+### 只让关闭按钮避让
+
+当 Sheet 负责关闭按钮、正文或其他子组件自行处理安全区时，可以让面板使用完整区域。面板与右侧避让区域重叠时，只给关闭按钮额外留出空间。
+
+<DuoLayoutIllustration mode="close" lang="zh" />
+
+[试试仅关闭按钮避让](#demo-inset-the-close-button)。
+
+### 试试这三种避让方式
+
+打开文章后，先点 **Unfold** 模拟更宽的窗口，再点 **Fullscreen**。观察面板背景、正文和 **Close** 按钮与右侧阴影区域的相对位置。点 **60%** 回到浮动卡片，或点 **Fold** 回到折叠布局。
+
+#### 整个面板避让 {#demo-inset-the-sheet}
+
+面板背景在阴影区域前结束，浮动卡片在更窄的区域内居中。
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetSheet"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_foldable-inset-sheet.webm"
+  entry={[
+    'FoldableInsetSheet/index.tsx',
+    'shared/foldable.ts',
+    'shared/foldable.css',
+  ]}
+  defaultFile="FoldableInsetSheet/index.tsx"
+  defaultTab="web"
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="responsive"
+/>
+
+#### 仅内容避让 {#demo-inset-the-content}
+
+面板背景延伸到阴影区域，正文在阴影前换行，**Close** 随正文一起向内移。
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetContent"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_foldable-inset-content.webm"
+  entry={[
+    'FoldableInsetContent/index.tsx',
+    'shared/foldable.ts',
+    'shared/foldable.css',
+  ]}
+  defaultFile="FoldableInsetContent/index.tsx"
+  defaultTab="web"
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="responsive"
+/>
+
+#### 仅关闭按钮避让 {#demo-inset-the-close-button}
+
+面板背景和正文都延伸到阴影区域，只有 **Close** 往里移。
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetCloseButton"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_foldable-inset-close-button.webm"
+  entry={[
+    'FoldableInsetCloseButton/index.tsx',
+    'shared/foldable.ts',
+    'shared/foldable.css',
+  ]}
+  defaultFile="FoldableInsetCloseButton/index.tsx"
+  defaultTab="web"
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="responsive"
+/>
+
+Fold 和 Unfold 按钮用于模拟布局变化。接入时，从应用的原生宿主读取实际区域和安全区边距。在 LynxExplorer 中，可以在 60% 档位从正文上滑，先展开面板，再滚动正文。嵌套手势交接需要 Lynx SDK 3.2 或以上版本，并在 [`pluginReactLynx`](/zh/ui/introduction.html) 中启用 `enableNewGesture: true`。
+
+### 将宿主布局传给同一个 Sheet
+
+将区域的 `width`、`height`、`left`、`top` 传给 Sheet，单位为逻辑像素。示例只应用一次右侧安全区边距。整个面板避让时，从定位区域的宽度中扣除边距。仅内容避让时，把边距传给 `SheetBody`。
+
+```tsx
+const sheetRightInset = insetTarget === 'sheet' ? (safeArea.right ?? 0) : 0;
+
+<SheetPositioner
+  width={pane.width - sheetRightInset}
+  height={pane.height}
+  insets={{ left: pane.left, top: pane.top }}
+>
+  <SheetNestedScrollContent surface={surface}>
+    {({ scrollGesture }) => (
+      <>
+        <SheetHandle />
+        <SheetBody
+          viewportInsets={{
+            top: safeArea.top,
+            bottom: safeArea.bottom,
+            right: insetTarget === 'content' ? safeArea.right : undefined,
+          }}
+        >
+          <ArticleScroll gesture={scrollGesture} />
+        </SheetBody>
+      </>
+    )}
+  </SheetNestedScrollContent>
+</SheetPositioner>;
+```
+
+这里的 `safeArea` 相对于示例扣除边距前的区域。如果宿主已经缩小区域来避让某个边缘，只传仍需避让的边距。更新布局时保留同一个 `SheetRoot` 和滚动视图，以保持当前吸附点和滚动位置。把拖拽手柄放在 `SheetBody` 外面，让它跟随面板移动。
+
+### 到达全屏时加宽浮动卡片
+
+在展开的区域中，用 `useSheetSurface` 为浮动卡片设置侧边距、最大宽度和底部留白。到达 **100%** 档位时，示例用 `setFrame({})` 清除面板约束，并将圆角收为零。面板会铺满定位区域的当前宽度。整面板避让时，这个宽度已经扣除了右侧安全区边距。
+
+示例在 `main-thread:onSnapStart` 中通过吸附点索引选择全屏外观，用主线程弹簧更新面板宽度和圆角。动画结束时提交最终布局，开始拖拽时停止外观动画，宿主切换布局时重新应用当前档位对应的外观。禁用动画时直接应用目标布局。
+
+### 单独定位关闭按钮
+
+第三种策略下，工具栏横跨整个面板，因此其布局事件可以报告面板宽度。在回调中，从宿主的右侧安全区边距扣除居中面板已留出的右侧空间。将剩余部分应用到关闭按钮的容器上。
+
+```tsx
+const rightGap = Math.max(0, (paneWidth - surfaceWidth) / 2);
+const extraRight = Math.max(0, rightInset - rightGap);
+
+closeSlot.setStyleProperties({ 'margin-right': `${extraRight}px` });
+```
+
+全屏时，面板到右边缘的距离为零，关闭按钮的容器获得完整的右侧避让边距。面板靠一侧对齐时，使用它到右边缘的实际距离。子组件仍然可以接收宿主的右侧安全区边距，并按自己的需求处理。
+
+想先看手势绑定，可以返回<a href="?page=0#展开面板并滚动长列表">基础用法中的嵌套滚动示例</a>。
