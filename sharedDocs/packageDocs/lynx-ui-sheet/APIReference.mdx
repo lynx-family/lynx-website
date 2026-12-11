@@ -117,16 +117,16 @@ The root component of the Sheet, containing all of its child components.
     "summary": [
       {
         "kind": "text",
-        "text": "The threshold to dismiss the Sheet."
+        "text": "Distance from the smallest snap toward the closed edge required to dismiss on release, as a fraction of the viewport's main-axis length."
       }
     ],
     "summary_zh": [
       {
         "kind": "text",
-        "text": "Sheet 关闭的阈值。"
+        "text": "沿关闭方向从最小吸附点越过此距离后，松手可关闭 Sheet。距离以视口主轴长度的比例表示。"
       }
     ],
-    "defaultValue": "",
+    "defaultValue": "0.15",
     "isOption": true,
     "isSupportIOS": false,
     "isSupportAndroid": false,
@@ -355,13 +355,29 @@ The root component of the Sheet, containing all of its child components.
     "summary": [
       {
         "kind": "text",
-        "text": "Whether to restrict dragging to the handle only."
+        "text": "Restricts Sheet dragging to "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetHandle`"
+      },
+      {
+        "kind": "text",
+        "text": ", leaving native scrolling available in the content."
       }
     ],
     "summary_zh": [
       {
         "kind": "text",
-        "text": "是否仅允许通过手柄拖拽。"
+        "text": "仅允许通过 "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetHandle`"
+      },
+      {
+        "kind": "text",
+        "text": " 拖拽 Sheet，内容区仍可原生滚动。"
       }
     ],
     "defaultValue": "",
@@ -377,13 +393,345 @@ The root component of the Sheet, containing all of its child components.
     "summary": [
       {
         "kind": "text",
-        "text": "The initial snap point index."
+        "text": "The initial zero-based index in "
+      },
+      {
+        "kind": "code",
+        "text": "`snapPoints`"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "code",
+        "text": "`snapPoints`"
+      },
+      {
+        "kind": "text",
+        "text": " 中的初始索引，从 0 开始。"
+      }
+    ],
+    "defaultValue": "0",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "main-thread:onDragStart",
+    "type": "() => void",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Called on the main thread when the user begins dragging the Sheet,\nincluding interrupting an active snap or close animation.\nUse this to freeze or cancel coordinated consumer animations in place.\nUse the "
+      },
+      {
+        "kind": "code",
+        "text": "`main thread`"
+      },
+      {
+        "kind": "text",
+        "text": " directive in the callback."
       }
     ],
     "summary_zh": [
       {
         "kind": "text",
-        "text": "初始吸附点索引。"
+        "text": "当用户开始拖拽 Sheet（包括打断正在进行的吸附或关闭动画）时在主线程触发，可用于原地冻结或取消协同动画。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "main-thread:onPositionChange",
+    "type": "(position: number) => void",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Called on the main thread whenever the Sheet's main-axis position (visible\nsize in logical pixels) changes during drags or animations.\nUse the "
+      },
+      {
+        "kind": "code",
+        "text": "`main thread`"
+      },
+      {
+        "kind": "text",
+        "text": " directive in the callback."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "Sheet 主轴位置（逻辑像素可见尺寸）在拖拽或动画过程中变化时在主线程触发。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "main-thread:onPresenceChange",
+    "type": "(state: SheetPresenceState) => void",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Called on the main thread when the Sheet transitions between presence states\n("
+      },
+      {
+        "kind": "code",
+        "text": "`'entering'`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`'entered'`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`'exiting'`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`'exited'`"
+      },
+      {
+        "kind": "text",
+        "text": "), including drag resurrection\nfrom "
+      },
+      {
+        "kind": "code",
+        "text": "`'exiting'`"
+      },
+      {
+        "kind": "text",
+        "text": " to "
+      },
+      {
+        "kind": "code",
+        "text": "`'entering'`"
+      },
+      {
+        "kind": "text",
+        "text": " (emitted before "
+      },
+      {
+        "kind": "code",
+        "text": "`main-thread:onDragStart`"
+      },
+      {
+        "kind": "text",
+        "text": ").\nUse the "
+      },
+      {
+        "kind": "code",
+        "text": "`main thread`"
+      },
+      {
+        "kind": "text",
+        "text": " directive in the callback."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "Sheet 在主线程切换生命周期状态（"
+      },
+      {
+        "kind": "code",
+        "text": "`'entering'`"
+      },
+      {
+        "kind": "text",
+        "text": "、"
+      },
+      {
+        "kind": "code",
+        "text": "`'entered'`"
+      },
+      {
+        "kind": "text",
+        "text": "、"
+      },
+      {
+        "kind": "code",
+        "text": "`'exiting'`"
+      },
+      {
+        "kind": "text",
+        "text": "、"
+      },
+      {
+        "kind": "code",
+        "text": "`'exited'`"
+      },
+      {
+        "kind": "text",
+        "text": "）时触发，\n包含从 "
+      },
+      {
+        "kind": "code",
+        "text": "`'exiting'`"
+      },
+      {
+        "kind": "text",
+        "text": " 拖拽恢复至 "
+      },
+      {
+        "kind": "code",
+        "text": "`'entering'`"
+      },
+      {
+        "kind": "text",
+        "text": "（在 "
+      },
+      {
+        "kind": "code",
+        "text": "`main-thread:onDragStart`"
+      },
+      {
+        "kind": "text",
+        "text": " 之前触发）。请在回调中使用 "
+      },
+      {
+        "kind": "code",
+        "text": "`main thread`"
+      },
+      {
+        "kind": "text",
+        "text": " 指令。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "main-thread:onSnapStart",
+    "type": "(index: number, value: number, animated: boolean) => void",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Called on the main thread after a snap target is selected and before the\nSheet starts moving to it. "
+      },
+      {
+        "kind": "code",
+        "text": "`value`"
+      },
+      {
+        "kind": "text",
+        "text": " is the resolved size in pixels, and\n"
+      },
+      {
+        "kind": "code",
+        "text": "`animated`"
+      },
+      {
+        "kind": "text",
+        "text": " is false when the snap was requested without animation.\n\nThis fires for drag releases and programmatic snaps, including snaps back\nto the same point and release after handing off to a nested scroll at the\nmaximum point. A normal open or close does not emit this callback. An\nimperative "
+      },
+      {
+        "kind": "code",
+        "text": "`snapTo`"
+      },
+      {
+        "kind": "text",
+        "text": " from closed to a non-initial index does emit it.\nResizing an idle 'fit' panel to changed intrinsic content also requests an\nimmediate snap, with "
+      },
+      {
+        "kind": "code",
+        "text": "`animated`"
+      },
+      {
+        "kind": "text",
+        "text": " set to false.\nUse the "
+      },
+      {
+        "kind": "code",
+        "text": "`main thread`"
+      },
+      {
+        "kind": "text",
+        "text": " directive in the callback."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "选定吸附目标后、Sheet 移动前在主线程触发。"
+      },
+      {
+        "kind": "code",
+        "text": "`value`"
+      },
+      {
+        "kind": "text",
+        "text": " 为解析后的逻辑像素尺寸，立即吸附时 "
+      },
+      {
+        "kind": "code",
+        "text": "`animated`"
+      },
+      {
+        "kind": "text",
+        "text": " 为 "
+      },
+      {
+        "kind": "code",
+        "text": "`false`"
+      },
+      {
+        "kind": "text",
+        "text": "。松手和命令式吸附均可触发，包括返回同一档位以及在最大吸附点交接滚动后松手。常规打开或关闭时不触发。从关闭状态调用 "
+      },
+      {
+        "kind": "code",
+        "text": "`snapTo`"
+      },
+      {
+        "kind": "text",
+        "text": " 直接打开至非初始档位时会触发。静止的 "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " 面板随内容变化而调整尺寸时也会立即吸附。请在回调中使用 "
+      },
+      {
+        "kind": "code",
+        "text": "`main thread`"
+      },
+      {
+        "kind": "text",
+        "text": " 指令。"
       }
     ],
     "defaultValue": "",
@@ -465,7 +813,7 @@ The root component of the Sheet, containing all of its child components.
     "summary": [
       {
         "kind": "text",
-        "text": "Callback when the snap point changes.\n"
+        "text": "Called when the Sheet settles at a different snap index. During a drag,\nthe Sheet waits for the touch to end, including after a nested scroll handoff.\n"
       },
       {
         "kind": "code",
@@ -479,7 +827,7 @@ The root component of the Sheet, containing all of its child components.
     "summary_zh": [
       {
         "kind": "text",
-        "text": "吸附点变化时的回调。\n"
+        "text": "Sheet 到达不同的吸附档位时触发。拖拽时会等待触摸结束，即使手势已交给嵌套滚动容器。\n"
       },
       {
         "kind": "code",
@@ -551,7 +899,7 @@ The root component of the Sheet, containing all of its child components.
       },
       {
         "kind": "text",
-        "text": ").\nIf true, enables default rubber band effect (coefficient 0.5).\nIf false, disables rubber band effect.\nIf number, enables rubber band effect with the specified coefficient.\nIf object, allows specifying coefficient and max distance."
+        "text": ").\nIf true, enables default rubber band effect (coefficient 0.5).\nIf false, disables rubber band effect.\nIf number, enables rubber band effect with the specified coefficient.\nIf object, allows specifying coefficient and max distance.\nSheet-owned over-drag follows total finger displacement and holds until\ntouch-up or cancellation. Its resistance geometry is sampled when the\nSheet acquires the drag. Nested content uses its own native bounce settings\nafter handoff at the maximum snap; this option does not enable content bounce."
       }
     ],
     "summary_zh": [
@@ -605,7 +953,7 @@ The root component of the Sheet, containing all of its child components.
       },
       {
         "kind": "text",
-        "text": "）禁用。\n如果为 true，启用默认橡皮筋效果（系数 0.5）。\n如果为 false，禁用橡皮筋效果。\n如果为数字，启用指定系数的橡皮筋效果。\n如果为对象，允许指定系数和最大距离。"
+        "text": "）禁用。\n如果为 true，启用默认橡皮筋效果（系数 0.5）。\n如果为 false，禁用橡皮筋效果。\n如果为数字，启用指定系数的橡皮筋效果。\n如果为对象，允许指定系数和最大距离。\nSheet 的越界阻尼跟随手指累计位移，在抬手或取消前保持拖拽位置。\n阻尼几何参数在 Sheet 接管拖拽时采样。嵌套内容在最大吸附点交接后\n使用自身的原生回弹配置；此选项不会启用内容回弹。"
       }
     ],
     "defaultValue": "",
@@ -621,45 +969,13 @@ The root component of the Sheet, containing all of its child components.
     "summary": [
       {
         "kind": "text",
-        "text": "The height of the Sheet container (screen height).\nUsed in vertical sheet mode ("
-      },
-      {
-        "kind": "code",
-        "text": "`top`"
-      },
-      {
-        "kind": "text",
-        "text": " / "
-      },
-      {
-        "kind": "code",
-        "text": "`bottom`"
-      },
-      {
-        "kind": "text",
-        "text": ") for percentage snap points\nand dismissal calculations."
+        "text": "Fallback viewport height in logical pixels. Vertical sheets use it for percentage snaps and dismissal calculations until a local viewport is available."
       }
     ],
     "summary_zh": [
       {
         "kind": "text",
-        "text": "Sheet 容器的高度（屏幕高度）。\n在垂直模式（"
-      },
-      {
-        "kind": "code",
-        "text": "`top`"
-      },
-      {
-        "kind": "text",
-        "text": " / "
-      },
-      {
-        "kind": "code",
-        "text": "`bottom`"
-      },
-      {
-        "kind": "text",
-        "text": "）下，用于计算百分比吸附点和关闭阈值。"
+        "text": "回退视口高度，单位为逻辑像素。局部视口尺寸可用前，垂直 Sheet 用它计算百分比吸附点和关闭阈值。"
       }
     ],
     "defaultValue": "",
@@ -675,77 +991,13 @@ The root component of the Sheet, containing all of its child components.
     "summary": [
       {
         "kind": "text",
-        "text": "The width of the Sheet container (screen width).\nUsed in horizontal drawer mode ("
-      },
-      {
-        "kind": "code",
-        "text": "`left`"
-      },
-      {
-        "kind": "text",
-        "text": " / "
-      },
-      {
-        "kind": "code",
-        "text": "`right`"
-      },
-      {
-        "kind": "text",
-        "text": " / "
-      },
-      {
-        "kind": "code",
-        "text": "`start`"
-      },
-      {
-        "kind": "text",
-        "text": " / "
-      },
-      {
-        "kind": "code",
-        "text": "`end`"
-      },
-      {
-        "kind": "text",
-        "text": ") for percentage snap points\nand dismissal calculations."
+        "text": "Fallback viewport width in logical pixels. Horizontal drawers use it for percentage snaps and dismissal calculations until a local viewport is available."
       }
     ],
     "summary_zh": [
       {
         "kind": "text",
-        "text": "Sheet 容器的宽度（屏幕宽度）。在水平抽屉模式（"
-      },
-      {
-        "kind": "code",
-        "text": "`left`"
-      },
-      {
-        "kind": "text",
-        "text": " / "
-      },
-      {
-        "kind": "code",
-        "text": "`right`"
-      },
-      {
-        "kind": "text",
-        "text": " / "
-      },
-      {
-        "kind": "code",
-        "text": "`start`"
-      },
-      {
-        "kind": "text",
-        "text": " / "
-      },
-      {
-        "kind": "code",
-        "text": "`end`"
-      },
-      {
-        "kind": "text",
-        "text": "）中用于百分比吸附点和关闭计算。"
+        "text": "回退视口宽度，单位为逻辑像素。局部视口尺寸可用前，水平抽屉用它计算百分比吸附点和关闭阈值。"
       }
     ],
     "defaultValue": "",
@@ -913,11 +1165,27 @@ The root component of the Sheet, containing all of its child components.
   },
   {
     "name": "snapPoints",
-    "type": "(string | number)[]",
+    "type": "SheetSnapPoint[]",
     "summary": [
       {
         "kind": "text",
-        "text": "The snap points of the Sheet. Can be pixel numbers, percentages, or 'fit'.\n- Numbers are treated as pixel values\n- Percentages (e.g., '50%') are relative to screen height for "
+        "text": "The snap points of the Sheet. Can be pixel numbers, percentages, "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": ",\nor a bounded fit entry "
+      },
+      {
+        "kind": "code",
+        "text": "`{ fit: { min?, max? } }`"
+      },
+      {
+        "kind": "text",
+        "text": ".\n- Numbers are treated as pixel values\n- Percentages (e.g., '50%') are relative to the local viewport height for "
       },
       {
         "kind": "code",
@@ -933,7 +1201,7 @@ The root component of the Sheet, containing all of its child components.
       },
       {
         "kind": "text",
-        "text": ",\n  and relative to screen width for "
+        "text": ",\n  and relative to the local viewport width for "
       },
       {
         "kind": "code",
@@ -965,7 +1233,15 @@ The root component of the Sheet, containing all of its child components.
       },
       {
         "kind": "text",
-        "text": "\n- 'fit' dynamically resolves to the measured content height for "
+        "text": "\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " dynamically resolves to the measured content height for "
       },
       {
         "kind": "code",
@@ -1010,12 +1286,64 @@ The root component of the Sheet, containing all of its child components.
       {
         "kind": "code",
         "text": "`end`"
+      },
+      {
+        "kind": "text",
+        "text": "\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`{ fit: { min?, max? } }`"
+      },
+      {
+        "kind": "text",
+        "text": " resolves "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " with main-axis bounds on the total\n  panel size (including bottom safe-area reserve and "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetFooter`"
+      },
+      {
+        "kind": "text",
+        "text": " height)\n- Bottom "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " is capped at the local viewport height above the bottom gap.\n  Use scrollable content when the content exceeds that space."
       }
     ],
     "summary_zh": [
       {
         "kind": "text",
-        "text": "Sheet 的吸附点。可以是像素数值、百分比或 'fit'。\n- 数字被视为像素值\n- 百分比（例如 '50%'）在 "
+        "text": "Sheet 的吸附点。可以是像素数值、百分比、"
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " 或 "
+      },
+      {
+        "kind": "code",
+        "text": "`{ fit: { min?, max? } }`"
+      },
+      {
+        "kind": "text",
+        "text": "。\n- 数字被视为像素值\n- 百分比（例如 '50%'）在 "
       },
       {
         "kind": "code",
@@ -1031,7 +1359,7 @@ The root component of the Sheet, containing all of its child components.
       },
       {
         "kind": "text",
-        "text": " 模式下相对于屏幕高度，在 "
+        "text": " 模式下相对于局部视口高度，在 "
       },
       {
         "kind": "code",
@@ -1063,7 +1391,15 @@ The root component of the Sheet, containing all of its child components.
       },
       {
         "kind": "text",
-        "text": " 模式下相对于屏幕宽度\n- 'fit' 在 "
+        "text": " 模式下相对于局部视口宽度\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " 在 "
       },
       {
         "kind": "code",
@@ -1111,7 +1447,39 @@ The root component of the Sheet, containing all of its child components.
       },
       {
         "kind": "text",
-        "text": " 模式下动态解析为测量的内容宽度\n索引顺序与该数组顺序一致。"
+        "text": " 模式下动态解析为测量的内容宽度\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`{ fit: { min?, max? } }`"
+      },
+      {
+        "kind": "text",
+        "text": " 为 "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " 指定包含安全区预留与 "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetFooter`"
+      },
+      {
+        "kind": "text",
+        "text": " 的整体面板主轴上下限\n- 底部 Sheet 的 "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " 最大为扣除底部外部间距后的局部视口高度。内容超出时请使用滚动容器。\n索引顺序与该数组顺序一致。"
       }
     ],
     "defaultValue": "['fit']",
@@ -1406,7 +1774,7 @@ Controls the Sheet's overlay layer and stacking order.
   },
   {
     "name": "nativeProps",
-    "type": "OverlayViewProps | ViewProps",
+    "type": "ViewProps | OverlayViewProps",
     "summary": [
       {
         "kind": "text",
@@ -1476,6 +1844,407 @@ Controls the Sheet's overlay layer and stacking order.
     "isSupportIOS": true,
     "isSupportAndroid": true,
     "isSupportHarmony": true,
+    "docTypeFallback": null
+  }
+]}/>
+
+### SheetPositioner {#api-sheet-positioner}
+
+Optional local viewport inside SheetView. Wrap the backdrop and content
+together for a localized backdrop, or place SheetBackdrop as a sibling inside
+SheetView for a full-screen backdrop with a constrained sheet viewport (such as
+asymmetric safe areas).
+Pass `insets` (`top`, `right`, `bottom`, `left`, plus `enableRTL`-aware `start`
+and `end`) to inset the viewport from SheetView edges while subtracting from
+fallback viewport bounds on Frame 0, or pass explicit positive `width` and
+`height` in logical pixels for fixed-size sub-panes. Omitted axes auto-measure
+the positioner's own bounds on layout. `style` and `className` style the
+positioner element without entering snap or surface math.
+Updating `insets` or dimensions preserves the selected snap and active gestures.
+
+<UIApiTable source={[
+  {
+    "name": "children",
+    "type": "ReactNode",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "The Sheet content and any backdrop scoped to this viewport."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "此视口中的 Sheet 内容及局部遮罩。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "className",
+    "type": "string",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "className"
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "类名"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "height",
+    "type": "number",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Local viewport height in positive logical pixels (for fixed-size sub-panes). Overrides screenHeight and "
+      },
+      {
+        "kind": "code",
+        "text": "`insets`"
+      },
+      {
+        "kind": "text",
+        "text": " height subtraction; auto-measured when omitted."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "局部视口高度，正逻辑像素（适用于固定尺寸子区域）；优先于 screenHeight 与 "
+      },
+      {
+        "kind": "code",
+        "text": "`insets`"
+      },
+      {
+        "kind": "text",
+        "text": " 垂直扣减，省略时自动测量。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "insets",
+    "type": "SheetViewportInsets",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Edge offsets inside SheetView in logical pixels ("
+      },
+      {
+        "kind": "code",
+        "text": "`top`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`right`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`bottom`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`left`"
+      },
+      {
+        "kind": "text",
+        "text": ",\nplus logical "
+      },
+      {
+        "kind": "code",
+        "text": "`start`"
+      },
+      {
+        "kind": "text",
+        "text": " / "
+      },
+      {
+        "kind": "code",
+        "text": "`end`"
+      },
+      {
+        "kind": "text",
+        "text": " resolved against "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetRoot`"
+      },
+      {
+        "kind": "text",
+        "text": "'s "
+      },
+      {
+        "kind": "code",
+        "text": "`enableRTL`"
+      },
+      {
+        "kind": "text",
+        "text": ").\nPositions the viewport edges and subtracts from fallback screen bounds on Frame 0."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "SheetView 内的局部视口边缘内缩偏移（逻辑像素），支持物理四边及跟随 "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetRoot`"
+      },
+      {
+        "kind": "text",
+        "text": " "
+      },
+      {
+        "kind": "code",
+        "text": "`enableRTL`"
+      },
+      {
+        "kind": "text",
+        "text": " 解析的 "
+      },
+      {
+        "kind": "code",
+        "text": "`start`"
+      },
+      {
+        "kind": "text",
+        "text": " / "
+      },
+      {
+        "kind": "code",
+        "text": "`end`"
+      },
+      {
+        "kind": "text",
+        "text": "。用于定位视口边缘并在首帧从回退屏幕尺寸中扣除。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "onSizeChange",
+    "type": "(size: SheetViewportSize) => void",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Called with "
+      },
+      {
+        "kind": "code",
+        "text": "`{ width, height }`"
+      },
+      {
+        "kind": "text",
+        "text": " in logical pixels when the local viewport\ndimensions become available or change.\nFires for both explicit "
+      },
+      {
+        "kind": "code",
+        "text": "`width`"
+      },
+      {
+        "kind": "text",
+        "text": "/"
+      },
+      {
+        "kind": "code",
+        "text": "`height`"
+      },
+      {
+        "kind": "text",
+        "text": " props and auto-measured bounds."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "当局部视口尺寸首次可用或发生变化时，传入逻辑像素尺寸 "
+      },
+      {
+        "kind": "code",
+        "text": "`{ width, height }`"
+      },
+      {
+        "kind": "text",
+        "text": "。显式传入和自动测量的宽高均会触发此回调。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "positionerProps",
+    "type": "ViewProps",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Native properties for the positioner view. Dimensions, clipping, and\n"
+      },
+      {
+        "kind": "code",
+        "text": "`insets`"
+      },
+      {
+        "kind": "text",
+        "text": " edge offsets are owned by SheetPositioner; use "
+      },
+      {
+        "kind": "code",
+        "text": "`insets`"
+      },
+      {
+        "kind": "text",
+        "text": " or "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " for placement."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "定位容器的原生属性。宽高、裁剪与 "
+      },
+      {
+        "kind": "code",
+        "text": "`insets`"
+      },
+      {
+        "kind": "text",
+        "text": " 边距由 SheetPositioner 管理，请使用 "
+      },
+      {
+        "kind": "code",
+        "text": "`insets`"
+      },
+      {
+        "kind": "text",
+        "text": " 或 "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " 设置位置。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "style",
+    "type": "CSSProperties",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "style"
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "样式"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "width",
+    "type": "number",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Local viewport width in positive logical pixels (for fixed-size sub-panes). Overrides screenWidth and "
+      },
+      {
+        "kind": "code",
+        "text": "`insets`"
+      },
+      {
+        "kind": "text",
+        "text": " width subtraction; auto-measured when omitted."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "局部视口宽度，正逻辑像素（适用于固定尺寸子区域）；优先于 screenWidth 与 "
+      },
+      {
+        "kind": "code",
+        "text": "`insets`"
+      },
+      {
+        "kind": "text",
+        "text": " 水平扣减，省略时自动测量。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
     "docTypeFallback": null
   }
 ]}/>
@@ -1617,7 +2386,7 @@ The main content of the Sheet.
     "summary": [
       {
         "kind": "text",
-        "text": "Inline styles for the inner layer.\nUse this for content layout and sizing styles.\nNote: Visual styles (background, borderRadius, etc.) should be set via\nthe main "
+        "text": "Inline styles for the inner layer.\nUse this for content layout and sizing styles. Visual styles can also be\napplied here for a separately styled inner panel. The outer "
       },
       {
         "kind": "code",
@@ -1625,7 +2394,31 @@ The main content of the Sheet.
       },
       {
         "kind": "text",
-        "text": " prop which applies to the moving surface layer.\nIn horizontal drawer mode, set drawer width here so "
+        "text": " prop\nstyles the painted surface; Sheet owns its coverage height and movement.\nFor narrower floating panels where taps outside should reach the backdrop\non LynxSDK 3.2+, prefer "
+      },
+      {
+        "kind": "code",
+        "text": "`useSheetSurface({ frame })`"
+      },
+      {
+        "kind": "text",
+        "text": " rather than leaving\nthe outer surface full-width (narrow "
+      },
+      {
+        "kind": "code",
+        "text": "`innerStyle`"
+      },
+      {
+        "kind": "text",
+        "text": " passthrough requires\nCSS "
+      },
+      {
+        "kind": "code",
+        "text": "`pointer-events`"
+      },
+      {
+        "kind": "text",
+        "text": " in LynxSDK 3.5 or newer).\nIn horizontal drawer mode, set drawer width here so "
       },
       {
         "kind": "code",
@@ -1639,7 +2432,7 @@ The main content of the Sheet.
     "summary_zh": [
       {
         "kind": "text",
-        "text": "内层容器的内联样式。\n用于设置内容区域的布局和尺寸样式。\n注意：背景、圆角等视觉样式应通过主 "
+        "text": "内层容器的内联样式。\n用于设置内容区域的布局和尺寸样式。\n内层面板与外层宽度不同时，也可以在此设置背景和圆角。主 "
       },
       {
         "kind": "code",
@@ -1647,7 +2440,7 @@ The main content of the Sheet.
       },
       {
         "kind": "text",
-        "text": " 属性设置，该属性会应用到移动的 surface 层。\n在水平抽屉模式下，应在这里设置抽屉宽度，这样 "
+        "text": " 属性作用于背景面板，Sheet 管理覆盖高度和位移。\n在水平抽屉模式下，应在这里设置抽屉宽度，这样 "
       },
       {
         "kind": "code",
@@ -1656,6 +2449,60 @@ The main content of the Sheet.
       {
         "kind": "text",
         "text": " 才能根据测量得到的抽屉宽度完成解析。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "innerViewProps",
+    "type": "ViewProps",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Native view properties for the inner panel. Sheet owns its ref, layout\nmeasurement, gesture handlers, class name, and style; use "
+      },
+      {
+        "kind": "code",
+        "text": "`innerClassName`"
+      },
+      {
+        "kind": "text",
+        "text": "\nand "
+      },
+      {
+        "kind": "code",
+        "text": "`innerStyle`"
+      },
+      {
+        "kind": "text",
+        "text": " for styling."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "内层面板的原生 view 属性。Sheet 管理引用、布局测量、手势、类名和样式；\n请使用 "
+      },
+      {
+        "kind": "code",
+        "text": "`innerClassName`"
+      },
+      {
+        "kind": "text",
+        "text": " 和 "
+      },
+      {
+        "kind": "code",
+        "text": "`innerStyle`"
+      },
+      {
+        "kind": "text",
+        "text": " 设置样式。"
       }
     ],
     "defaultValue": "",
@@ -1678,6 +2525,1257 @@ The main content of the Sheet.
       {
         "kind": "text",
         "text": "Sheet 动画的过渡配置。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "style",
+    "type": "CSSProperties",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "style"
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "样式"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "surface",
+    "type": "SheetSurfaceHandle",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Optional surface handle created by "
+      },
+      {
+        "kind": "code",
+        "text": "`useSheetSurface({ frame, cornerRadius })`"
+      },
+      {
+        "kind": "text",
+        "text": "\nfor a floating panel. Each open resets the frame and corner radii to these\nbase values. The handle exposes "
+      },
+      {
+        "kind": "code",
+        "text": "`controllerRef.current`"
+      },
+      {
+        "kind": "text",
+        "text": " as a\n"
+      },
+      {
+        "kind": "code",
+        "text": "`SheetSurfaceController`"
+      },
+      {
+        "kind": "text",
+        "text": " while mounted for main-thread updates.\nOmitting "
+      },
+      {
+        "kind": "code",
+        "text": "`surface`"
+      },
+      {
+        "kind": "text",
+        "text": " uses the standard attached panel."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "由 "
+      },
+      {
+        "kind": "code",
+        "text": "`useSheetSurface({ frame, cornerRadius })`"
+      },
+      {
+        "kind": "text",
+        "text": " 创建的可选浮动面板句柄。每次打开时，面板约束和圆角恢复到这组基础值。挂载期间可从 "
+      },
+      {
+        "kind": "code",
+        "text": "`controllerRef.current`"
+      },
+      {
+        "kind": "text",
+        "text": " 获取 "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetSurfaceController`"
+      },
+      {
+        "kind": "text",
+        "text": " 进行主线程更新。省略 "
+      },
+      {
+        "kind": "code",
+        "text": "`surface`"
+      },
+      {
+        "kind": "text",
+        "text": " 时使用默认贴边面板。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "surfaceViewProps",
+    "type": "ViewProps",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Native view properties for the outer painted surface. Sheet owns its ref,\nlayout measurement, gesture handlers, class name, and style; use "
+      },
+      {
+        "kind": "code",
+        "text": "`className`"
+      },
+      {
+        "kind": "text",
+        "text": "\nand "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " for styling."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "外层表面面板的原生 view 属性。Sheet 管理引用、布局测量、手势、类名和样式；\n请使用 "
+      },
+      {
+        "kind": "code",
+        "text": "`className`"
+      },
+      {
+        "kind": "text",
+        "text": " 和 "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " 设置样式。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  }
+]}/>
+
+### SheetBody {#api-sheet-body}
+
+A body region that stays inside the local Sheet viewport safe-area boundaries
+as the panel moves, while keeping a constant view hierarchy so children never remount.
+
+<UIApiTable source={[
+  {
+    "name": "bodyViewProps",
+    "type": "ViewProps",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Native view properties applied to the inner content node alongside "
+      },
+      {
+        "kind": "code",
+        "text": "`className`"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "作用于内层内容容器（与 "
+      },
+      {
+        "kind": "code",
+        "text": "`className`"
+      },
+      {
+        "kind": "text",
+        "text": " 和 "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " 同一节点）的原生 view 属性。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "children",
+    "type": "ReactNode",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Body content."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "主体内容。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "className",
+    "type": "string",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "className"
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "类名"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "style",
+    "type": "CSSProperties",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "style"
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "样式"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "viewportInsets",
+    "type": "SheetViewportInsets",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Minimum distance from each supplied edge of the local viewport in logical pixels\n("
+      },
+      {
+        "kind": "code",
+        "text": "`top`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`right`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`bottom`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`left`"
+      },
+      {
+        "kind": "text",
+        "text": ", plus logical "
+      },
+      {
+        "kind": "code",
+        "text": "`start`"
+      },
+      {
+        "kind": "text",
+        "text": "/"
+      },
+      {
+        "kind": "code",
+        "text": "`end`"
+      },
+      {
+        "kind": "text",
+        "text": " resolved with "
+      },
+      {
+        "kind": "code",
+        "text": "`enableRTL`"
+      },
+      {
+        "kind": "text",
+        "text": ").\nPlace "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetBody`"
+      },
+      {
+        "kind": "text",
+        "text": " inside "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetContent`"
+      },
+      {
+        "kind": "text",
+        "text": " or "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetNestedScrollContent`"
+      },
+      {
+        "kind": "text",
+        "text": " alongside any\n"
+      },
+      {
+        "kind": "code",
+        "text": "`SheetHandle`"
+      },
+      {
+        "kind": "text",
+        "text": " that should continue moving with the panel. Multiple "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetBody`"
+      },
+      {
+        "kind": "text",
+        "text": " regions\ncan be mounted independently. Clamping uses hardware "
+      },
+      {
+        "kind": "code",
+        "text": "`overflow: hidden`"
+      },
+      {
+        "kind": "text",
+        "text": " + "
+      },
+      {
+        "kind": "code",
+        "text": "`transform`"
+      },
+      {
+        "kind": "text",
+        "text": "\nwith zero layout writes during steady drags across all four sides (including "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": ")."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "距离局部视口各边的最小安全边距（逻辑像素，支持 "
+      },
+      {
+        "kind": "code",
+        "text": "`top`"
+      },
+      {
+        "kind": "text",
+        "text": "、"
+      },
+      {
+        "kind": "code",
+        "text": "`right`"
+      },
+      {
+        "kind": "text",
+        "text": "、"
+      },
+      {
+        "kind": "code",
+        "text": "`bottom`"
+      },
+      {
+        "kind": "text",
+        "text": "、"
+      },
+      {
+        "kind": "code",
+        "text": "`left`"
+      },
+      {
+        "kind": "text",
+        "text": " 及跟随 "
+      },
+      {
+        "kind": "code",
+        "text": "`enableRTL`"
+      },
+      {
+        "kind": "text",
+        "text": " 的 "
+      },
+      {
+        "kind": "code",
+        "text": "`start`"
+      },
+      {
+        "kind": "text",
+        "text": "、"
+      },
+      {
+        "kind": "code",
+        "text": "`end`"
+      },
+      {
+        "kind": "text",
+        "text": "）。可将 "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetBody`"
+      },
+      {
+        "kind": "text",
+        "text": " 与跟随面板移动的 "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetHandle`"
+      },
+      {
+        "kind": "text",
+        "text": " 并列放入 "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetContent`"
+      },
+      {
+        "kind": "text",
+        "text": " 或 "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetNestedScrollContent`"
+      },
+      {
+        "kind": "text",
+        "text": "，支持挂载多个独立的 "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetBody`"
+      },
+      {
+        "kind": "text",
+        "text": "。拖拽期间通过 "
+      },
+      {
+        "kind": "code",
+        "text": "`overflow: hidden`"
+      },
+      {
+        "kind": "text",
+        "text": " 与 "
+      },
+      {
+        "kind": "code",
+        "text": "`transform`"
+      },
+      {
+        "kind": "text",
+        "text": " 裁剪，零布局重排。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  }
+]}/>
+
+### SheetNestedScrollContent {#api-sheet-nested-scroll-content}
+
+A SheetContent replacement that coordinates sheet dragging and native scrolling;
+all other parts are reused.
+Requires `enableNewGesture: true` and Lynx SDK 3.2 or newer.
+
+<UIApiTable source={[
+  {
+    "name": "children",
+    "type": "ReactNode | (props: SheetNestedScrollRenderProps) => ReactNode",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Regular content or a render function receiving the coordinated scroll\ngesture. Bind "
+      },
+      {
+        "kind": "code",
+        "text": "`scrollGesture`"
+      },
+      {
+        "kind": "text",
+        "text": " to "
+      },
+      {
+        "kind": "code",
+        "text": "`main-thread:gesture`"
+      },
+      {
+        "kind": "text",
+        "text": " on the outermost\nnative scroll node along the Sheet's axis. Descendants can access the same\ngesture with "
+      },
+      {
+        "kind": "code",
+        "text": "`useSheetScrollGesture()`"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "可传普通内容或渲染函数。将渲染函数收到的 "
+      },
+      {
+        "kind": "code",
+        "text": "`scrollGesture`"
+      },
+      {
+        "kind": "text",
+        "text": " 通过 "
+      },
+      {
+        "kind": "code",
+        "text": "`main-thread:gesture`"
+      },
+      {
+        "kind": "text",
+        "text": " 绑定到沿 Sheet 主轴滚动的最外层原生节点。子组件也可用 "
+      },
+      {
+        "kind": "code",
+        "text": "`useSheetScrollGesture()`"
+      },
+      {
+        "kind": "text",
+        "text": " 获取同一个手势。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "className",
+    "type": "string",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "className"
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "类名"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "enterAnimation",
+    "type": "SheetTransition",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "The enter animation configuration."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "Sheet 进入动画配置。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "exitAnimation",
+    "type": "SheetTransition",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "The exit animation configuration."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "Sheet 退出动画配置。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "gestureConfig",
+    "type": "SheetGestureConfig",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Configure pan recognition with "
+      },
+      {
+        "kind": "code",
+        "text": "`enabled`"
+      },
+      {
+        "kind": "text",
+        "text": " (defaults to "
+      },
+      {
+        "kind": "code",
+        "text": "`true`"
+      },
+      {
+        "kind": "text",
+        "text": ") and\n"
+      },
+      {
+        "kind": "code",
+        "text": "`minDistance`"
+      },
+      {
+        "kind": "text",
+        "text": " (defaults to 3 logical pixels). The coordinated scroll\ngesture also uses "
+      },
+      {
+        "kind": "code",
+        "text": "`minDistance`"
+      },
+      {
+        "kind": "text",
+        "text": " to identify the drag axis."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "通过 "
+      },
+      {
+        "kind": "code",
+        "text": "`enabled`"
+      },
+      {
+        "kind": "text",
+        "text": " 控制是否启用拖拽（默认 "
+      },
+      {
+        "kind": "code",
+        "text": "`true`"
+      },
+      {
+        "kind": "text",
+        "text": "），通过 "
+      },
+      {
+        "kind": "code",
+        "text": "`minDistance`"
+      },
+      {
+        "kind": "text",
+        "text": " 设置识别距离（默认 3 逻辑像素）。协调滚动手势也使用 "
+      },
+      {
+        "kind": "code",
+        "text": "`minDistance`"
+      },
+      {
+        "kind": "text",
+        "text": " 识别拖拽方向。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "gestureRelations",
+    "type": "SheetGestureRelations",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Relationships between the Sheet pan and external gestures."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "Sheet 拖拽手势与外部手势的协调关系。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "innerClassName",
+    "type": "string",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "CSS class name for the inner layer.\nUse this for content layout and sizing styles. In horizontal drawer mode,\nthe drawer width should be set here so "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " can resolve from the\nmeasured drawer width."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "内层容器的 CSS 类名。\n用于设置内容区域的布局和尺寸样式。\n在水平抽屉模式下，应在这里设置抽屉宽度，这样 "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " 才能根据测量得到的抽屉宽度完成解析。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "innerStyle",
+    "type": "CSSProperties",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Inline styles for the inner layer.\nUse this for content layout and sizing styles. Visual styles can also be\napplied here for a separately styled inner panel. The outer "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " prop\nstyles the painted surface; Sheet owns its coverage height and movement.\nFor narrower floating panels where taps outside should reach the backdrop\non LynxSDK 3.2+, prefer "
+      },
+      {
+        "kind": "code",
+        "text": "`useSheetSurface({ frame })`"
+      },
+      {
+        "kind": "text",
+        "text": " rather than leaving\nthe outer surface full-width (narrow "
+      },
+      {
+        "kind": "code",
+        "text": "`innerStyle`"
+      },
+      {
+        "kind": "text",
+        "text": " passthrough requires\nCSS "
+      },
+      {
+        "kind": "code",
+        "text": "`pointer-events`"
+      },
+      {
+        "kind": "text",
+        "text": " in LynxSDK 3.5 or newer).\nIn horizontal drawer mode, set drawer width here so "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " can resolve\nfrom the measured drawer width."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "内层容器的内联样式。\n用于设置内容区域的布局和尺寸样式。\n内层面板与外层宽度不同时，也可以在此设置背景和圆角。主 "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " 属性作用于背景面板，Sheet 管理覆盖高度和位移。\n在水平抽屉模式下，应在这里设置抽屉宽度，这样 "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " 才能根据测量得到的抽屉宽度完成解析。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "innerViewProps",
+    "type": "ViewProps",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Native view properties for the inner panel. Sheet owns its ref, layout\nmeasurement, gesture handlers, class name, and style; use "
+      },
+      {
+        "kind": "code",
+        "text": "`innerClassName`"
+      },
+      {
+        "kind": "text",
+        "text": "\nand "
+      },
+      {
+        "kind": "code",
+        "text": "`innerStyle`"
+      },
+      {
+        "kind": "text",
+        "text": " for styling."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "内层面板的原生 view 属性。Sheet 管理引用、布局测量、手势、类名和样式；\n请使用 "
+      },
+      {
+        "kind": "code",
+        "text": "`innerClassName`"
+      },
+      {
+        "kind": "text",
+        "text": " 和 "
+      },
+      {
+        "kind": "code",
+        "text": "`innerStyle`"
+      },
+      {
+        "kind": "text",
+        "text": " 设置样式。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "scrollHandoff",
+    "type": "SheetScrollHandoff",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Controls how nested scrolling hands off gesture ownership to the Sheet."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "控制嵌套滚动与 Sheet 拖拽之间的手势交接策略。"
+      }
+    ],
+    "defaultValue": "true",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "snapAnimation",
+    "type": "SheetTransition",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "The transition configuration for the Sheet snap animation."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "Sheet 动画的过渡配置。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "style",
+    "type": "CSSProperties",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "style"
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "样式"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "surface",
+    "type": "SheetSurfaceHandle",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Optional surface handle created by "
+      },
+      {
+        "kind": "code",
+        "text": "`useSheetSurface({ frame, cornerRadius })`"
+      },
+      {
+        "kind": "text",
+        "text": "\nfor a floating panel. Each open resets the frame and corner radii to these\nbase values. The handle exposes "
+      },
+      {
+        "kind": "code",
+        "text": "`controllerRef.current`"
+      },
+      {
+        "kind": "text",
+        "text": " as a\n"
+      },
+      {
+        "kind": "code",
+        "text": "`SheetSurfaceController`"
+      },
+      {
+        "kind": "text",
+        "text": " while mounted for main-thread updates.\nOmitting "
+      },
+      {
+        "kind": "code",
+        "text": "`surface`"
+      },
+      {
+        "kind": "text",
+        "text": " uses the standard attached panel."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "由 "
+      },
+      {
+        "kind": "code",
+        "text": "`useSheetSurface({ frame, cornerRadius })`"
+      },
+      {
+        "kind": "text",
+        "text": " 创建的可选浮动面板句柄。每次打开时，面板约束和圆角恢复到这组基础值。挂载期间可从 "
+      },
+      {
+        "kind": "code",
+        "text": "`controllerRef.current`"
+      },
+      {
+        "kind": "text",
+        "text": " 获取 "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetSurfaceController`"
+      },
+      {
+        "kind": "text",
+        "text": " 进行主线程更新。省略 "
+      },
+      {
+        "kind": "code",
+        "text": "`surface`"
+      },
+      {
+        "kind": "text",
+        "text": " 时使用默认贴边面板。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "surfaceViewProps",
+    "type": "ViewProps",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Native view properties for the outer painted surface. Sheet owns its ref,\nlayout measurement, gesture handlers, class name, and style; use "
+      },
+      {
+        "kind": "code",
+        "text": "`className`"
+      },
+      {
+        "kind": "text",
+        "text": "\nand "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " for styling."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "外层表面面板的原生 view 属性。Sheet 管理引用、布局测量、手势、类名和样式；\n请使用 "
+      },
+      {
+        "kind": "code",
+        "text": "`className`"
+      },
+      {
+        "kind": "text",
+        "text": " 和 "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " 设置样式。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  }
+]}/>
+
+### SheetFooter {#api-sheet-footer}
+
+An optional action region pinned to the visible bottom sheet boundary.
+Place one SheetFooter directly inside SheetContent or SheetNestedScrollContent,
+outside any scrolling node. Supports side="bottom" only. Its intrinsic height
+contributes to 'fit' snap points; numeric and percentage snaps stay unchanged.
+Do not include the footer height again in the body's intrinsic 'fit' height.
+Position, transform, and transition are managed by the Sheet.
+
+<UIApiTable source={[
+  {
+    "name": "children",
+    "type": "ReactNode",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Footer content."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "底部操作区内容。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "className",
+    "type": "string",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "className"
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "类名"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": true,
+    "isSupportAndroid": true,
+    "isSupportHarmony": true,
+    "docTypeFallback": null
+  },
+  {
+    "name": "onHeightChange",
+    "type": "(height: number) => void",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Reports the measured height on layout changes and zero on unmount, not animation frames.\nUse it to reserve bottom padding in a custom scroll container. SheetFooter\ndoes not modify scroll padding or automatically handle keyboard/safe-area insets."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "布局测量高度变化时回调，卸载时报告 0。可用此高度为自定义滚动容器预留底部空间。请通过宿主布局或样式处理键盘和安全区边距。"
       }
     ],
     "defaultValue": "",
@@ -1786,12 +3884,25 @@ The handle of the Sheet.
 
 ### SheetRootRef {#api-sheet-root-ref}
 
+Imperative visibility and snap controls exposed by `SheetRoot`.
+Pass `animate: false` to move immediately or `snapAnimation` to override the transition for a call.
+
 <UIApiTable source={[
   {
     "name": "close",
     "type": "(opts?: {animate?: boolean, snapAnimation?: SheetTransition}) => void",
-    "summary": [],
-    "summary_zh": [],
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Close the Sheet."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "关闭 Sheet。"
+      }
+    ],
     "defaultValue": "",
     "isOption": true,
     "isSupportIOS": false,
@@ -1810,8 +3921,18 @@ The handle of the Sheet.
   {
     "name": "collapse",
     "type": "(opts?: {animate?: boolean, snapAnimation?: SheetTransition}) => void",
-    "summary": [],
-    "summary_zh": [],
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Open or move the Sheet to its smallest resolved snap point."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "打开 Sheet 或收起至解析后的最小吸附点。"
+      }
+    ],
     "defaultValue": "",
     "isOption": true,
     "isSupportIOS": false,
@@ -1830,8 +3951,18 @@ The handle of the Sheet.
   {
     "name": "expand",
     "type": "(opts?: {animate?: boolean, snapAnimation?: SheetTransition}) => void",
-    "summary": [],
-    "summary_zh": [],
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Open or move the Sheet to its largest resolved snap point."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "打开 Sheet 或展开至解析后的最大吸附点。"
+      }
+    ],
     "defaultValue": "",
     "isOption": true,
     "isSupportIOS": false,
@@ -1850,8 +3981,18 @@ The handle of the Sheet.
   {
     "name": "open",
     "type": "(opts?: {animate?: boolean, snapAnimation?: SheetTransition}) => void",
-    "summary": [],
-    "summary_zh": [],
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Open the Sheet at its initial snap point."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "在初始吸附点打开 Sheet。"
+      }
+    ],
     "defaultValue": "",
     "isOption": true,
     "isSupportIOS": false,
@@ -1870,8 +4011,34 @@ The handle of the Sheet.
   {
     "name": "snapTo",
     "type": "(index: number, opts?: {animate?: boolean, snapAnimation?: SheetTransition}) => void",
-    "summary": [],
-    "summary_zh": [],
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Open or move the Sheet to the given zero-based index in "
+      },
+      {
+        "kind": "code",
+        "text": "`snapPoints`"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "打开 Sheet 或移动至 "
+      },
+      {
+        "kind": "code",
+        "text": "`snapPoints`"
+      },
+      {
+        "kind": "text",
+        "text": " 中的指定索引（从 0 开始）。"
+      }
+    ],
     "defaultValue": "",
     "isOption": true,
     "isSupportIOS": false,
@@ -1891,20 +4058,186 @@ The handle of the Sheet.
 
 ## Supporting Types {#api-supporting-types}
 
-### SheetSide {#api-supporting-types-sheet-side}
+### SheetSnapPoint {#api-supporting-types-sheet-snap-point}
 
 <UIApiTable source={[
   {
-    "name": "SheetSide",
-    "type": "top | bottom | left | right | start | end",
-    "summary": [],
-    "summary_zh": [],
+    "name": "SheetSnapPoint",
+    "type": "number | 'fit' | `${number}%` | `${number}px` | (string & {}) | { fit: { min?: SheetSurfaceSize, max?: SheetSurfaceSize } }",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "A snap point entry accepted by "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetRoot.snapPoints`"
+      },
+      {
+        "kind": "text",
+        "text": ".\nAccepts logical pixel numbers, "
+      },
+      {
+        "kind": "code",
+        "text": "`'%'`"
+      },
+      {
+        "kind": "text",
+        "text": " / "
+      },
+      {
+        "kind": "code",
+        "text": "`'px'`"
+      },
+      {
+        "kind": "text",
+        "text": " strings, "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": ", or "
+      },
+      {
+        "kind": "code",
+        "text": "`{ fit: { min?, max? } }`"
+      },
+      {
+        "kind": "text",
+        "text": ".\nThe optional "
+      },
+      {
+        "kind": "code",
+        "text": "`min`"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "`max`"
+      },
+      {
+        "kind": "text",
+        "text": " bound the total fitted panel size, including\nbottom safe-area space and the footer. Both accept pixels or main-axis\nviewport percentages. "
+      },
+      {
+        "kind": "code",
+        "text": "`{ fit: {} }`"
+      },
+      {
+        "kind": "text",
+        "text": " behaves like "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "code",
+        "text": "`SheetRoot.snapPoints`"
+      },
+      {
+        "kind": "text",
+        "text": " 支持的吸附点项：逻辑像素数值、百分比或 "
+      },
+      {
+        "kind": "code",
+        "text": "`px`"
+      },
+      {
+        "kind": "text",
+        "text": " 字符串、"
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": " 或 "
+      },
+      {
+        "kind": "code",
+        "text": "`{ fit: { min?, max? } }`"
+      },
+      {
+        "kind": "text",
+        "text": "。可选的 "
+      },
+      {
+        "kind": "code",
+        "text": "`min`"
+      },
+      {
+        "kind": "text",
+        "text": " 和 "
+      },
+      {
+        "kind": "code",
+        "text": "`max`"
+      },
+      {
+        "kind": "text",
+        "text": " 限制包含底部安全区与页脚的面板总尺寸，支持像素或局部视口主轴尺寸的百分比。"
+      },
+      {
+        "kind": "code",
+        "text": "`{ fit: {} }`"
+      },
+      {
+        "kind": "text",
+        "text": " 等同于 "
+      },
+      {
+        "kind": "code",
+        "text": "`'fit'`"
+      },
+      {
+        "kind": "text",
+        "text": "。"
+      }
+    ],
     "defaultValue": "",
     "isOption": false,
     "isSupportIOS": false,
     "isSupportAndroid": false,
     "isSupportHarmony": false,
-    "docTypeFallback": null
+    "docTypeFallback": {
+      "tag": "@docTypeFallback",
+      "content": [
+        {
+          "kind": "text",
+          "text": "number | 'fit' | "
+        },
+        {
+          "kind": "code",
+          "text": "`${number}%`"
+        },
+        {
+          "kind": "text",
+          "text": " | "
+        },
+        {
+          "kind": "code",
+          "text": "`${number}px`"
+        },
+        {
+          "kind": "text",
+          "text": " | (string & {}) | { fit: { min?: SheetSurfaceSize, max?: SheetSurfaceSize } }"
+        }
+      ]
+    }
   }
 ]}/>
 
@@ -1913,9 +4246,262 @@ The handle of the Sheet.
 <UIApiTable source={[
   {
     "name": "SheetTransition",
-    "type": "SheetTransitionSpring | SheetTransitionTween",
-    "summary": [],
-    "summary_zh": [],
+    "type": "| { type: 'tween', duration?: number, ease?: (t: number) => number }",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Transition configuration for entering, snapping, or exiting.\nWith "
+      },
+      {
+        "kind": "code",
+        "text": "`type: 'spring'`"
+      },
+      {
+        "kind": "text",
+        "text": ", set "
+      },
+      {
+        "kind": "code",
+        "text": "`stiffness`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`damping`"
+      },
+      {
+        "kind": "text",
+        "text": ", or "
+      },
+      {
+        "kind": "code",
+        "text": "`mass`"
+      },
+      {
+        "kind": "text",
+        "text": " to tune the spring.\nWith "
+      },
+      {
+        "kind": "code",
+        "text": "`type: 'tween'`"
+      },
+      {
+        "kind": "text",
+        "text": ", set "
+      },
+      {
+        "kind": "code",
+        "text": "`duration`"
+      },
+      {
+        "kind": "text",
+        "text": " in milliseconds (400 by default) or\n"
+      },
+      {
+        "kind": "code",
+        "text": "`ease`"
+      },
+      {
+        "kind": "text",
+        "text": " to map normalized time to progress (linear by default)."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "Sheet 入场、吸附或退场时使用的过渡动画配置。"
+      },
+      {
+        "kind": "code",
+        "text": "`type: 'spring'`"
+      },
+      {
+        "kind": "text",
+        "text": " 可通过 "
+      },
+      {
+        "kind": "code",
+        "text": "`stiffness`"
+      },
+      {
+        "kind": "text",
+        "text": "（刚度）、"
+      },
+      {
+        "kind": "code",
+        "text": "`damping`"
+      },
+      {
+        "kind": "text",
+        "text": "（阻尼）和 "
+      },
+      {
+        "kind": "code",
+        "text": "`mass`"
+      },
+      {
+        "kind": "text",
+        "text": "（质量）调节弹簧。"
+      },
+      {
+        "kind": "code",
+        "text": "`type: 'tween'`"
+      },
+      {
+        "kind": "text",
+        "text": " 可设置 "
+      },
+      {
+        "kind": "code",
+        "text": "`duration`"
+      },
+      {
+        "kind": "text",
+        "text": "（毫秒，默认 400）或通过 "
+      },
+      {
+        "kind": "code",
+        "text": "`ease`"
+      },
+      {
+        "kind": "text",
+        "text": " 将归一化时间映射为动画进度（默认为线性）。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": false,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": {
+      "tag": "@docTypeFallback",
+      "content": [
+        {
+          "kind": "text",
+          "text": "| { type: 'tween', duration?: number, ease?: (t: number) => number }"
+        }
+      ]
+    }
+  }
+]}/>
+
+### SheetScrollHandoff {#api-supporting-types-sheet-scroll-handoff}
+
+<UIApiTable source={[
+  {
+    "name": "SheetScrollHandoff",
+    "type": "boolean | expand-only | edge-collapse",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Controls how nested scrolling inside "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetNestedScrollContent`"
+      },
+      {
+        "kind": "text",
+        "text": " hands off\ngesture ownership to the Sheet:\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`true`"
+      },
+      {
+        "kind": "text",
+        "text": " (default): Bidirectional continuous handoff — expanding drags expand the\n  Sheet to its maximum snap before content scrolls, and collapsing drags scroll\n  content back to the collapse boundary before continuously collapsing or closing in one swipe.\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`'expand-only'`"
+      },
+      {
+        "kind": "text",
+        "text": ": Expanding drags hand off to expand the Sheet to its maximum snap,\n  while collapsing drags inside the scroll area stay with content instead of\n  collapsing or closing the Sheet (non-scroll areas such as "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetHandle`"
+      },
+      {
+        "kind": "text",
+        "text": " still close).\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`'edge-collapse'`"
+      },
+      {
+        "kind": "text",
+        "text": ": Expanding drags hand off continuously, while collapsing drags\n  stop at the collapse boundary if the touch scrolled away from it first (requiring\n  a fresh drag from that edge to collapse or close).\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`false`"
+      },
+      {
+        "kind": "text",
+        "text": ": Disable scroll-container handoff in both directions while keeping\n  non-scroll areas of the surface draggable."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "控制 "
+      },
+      {
+        "kind": "code",
+        "text": "`SheetNestedScrollContent`"
+      },
+      {
+        "kind": "text",
+        "text": " 内嵌滚动区域与 Sheet 之间的手势交接策略：\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`true`"
+      },
+      {
+        "kind": "text",
+        "text": "（默认）：双向连续交接——展开方向先将 Sheet 拉至最大吸附点再滚动内容；\n  收起方向先滚动内容到收起边界，再在同一手势内连续收起或关闭。\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`'expand-only'`"
+      },
+      {
+        "kind": "text",
+        "text": "：展开方向可将 Sheet 交接拉大到最大吸附点，但收起/关闭方向的滑动保留在滚动内容内，\n  不交接给 Sheet（"
+      },
+      {
+        "kind": "code",
+        "text": "`SheetHandle`"
+      },
+      {
+        "kind": "text",
+        "text": " 等非滚动区域仍可正常收起和关闭）。\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`'edge-collapse'`"
+      },
+      {
+        "kind": "text",
+        "text": "：展开方向连续交接；若当前触摸曾离开过收起边界，则在回到边界时停住，\n  不再于同一次滑动中继续收起或关闭（需抬手后从该边界重新拉动）。\n- "
+      },
+      {
+        "kind": "code",
+        "text": "`false`"
+      },
+      {
+        "kind": "text",
+        "text": "：双向禁用滚动容器向 Sheet 的手势交接，同时保持非滚动表面区域可拖拽。"
+      }
+    ],
     "defaultValue": "",
     "isOption": false,
     "isSupportIOS": false,
@@ -1925,14 +4511,26 @@ The handle of the Sheet.
   }
 ]}/>
 
-### SheetTransitionSpring {#api-supporting-types-sheet-transition-spring}
+### SheetGestureRelations {#api-supporting-types-sheet-gesture-relations}
+
+Relationships between the Sheet pan and external native gestures.
 
 <UIApiTable source={[
   {
-    "name": "damping",
-    "type": "number",
-    "summary": [],
-    "summary_zh": [],
+    "name": "continueWith",
+    "type": "GestureKind[]",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Gestures that can continue recognition after the Sheet pan ends."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "Sheet 拖拽结束后可继续识别的手势。"
+      }
+    ],
     "defaultValue": "",
     "isOption": true,
     "isSupportIOS": false,
@@ -1941,10 +4539,20 @@ The handle of the Sheet.
     "docTypeFallback": null
   },
   {
-    "name": "mass",
-    "type": "number",
-    "summary": [],
-    "summary_zh": [],
+    "name": "simultaneousWith",
+    "type": "GestureKind[]",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Gestures that can recognize alongside the Sheet pan."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "可与 Sheet 拖拽同时识别的手势。"
+      }
+    ],
     "defaultValue": "",
     "isOption": true,
     "isSupportIOS": false,
@@ -1953,24 +4561,62 @@ The handle of the Sheet.
     "docTypeFallback": null
   },
   {
-    "name": "stiffness",
-    "type": "number",
-    "summary": [],
-    "summary_zh": [],
+    "name": "waitFor",
+    "type": "GestureKind[]",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Gestures that take priority over the Sheet pan. To isolate a same-axis\nnative scroll region, bind its own NativeGesture and enable native\nconsumption by calling "
+      },
+      {
+        "kind": "code",
+        "text": "`manager.consumeGesture(true)`"
+      },
+      {
+        "kind": "text",
+        "text": " in its "
+      },
+      {
+        "kind": "code",
+        "text": "`onBegin`"
+      },
+      {
+        "kind": "text",
+        "text": " callback."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "优先于 Sheet 拖拽的手势。如需隔离同轴滚动区域，请绑定独立的 "
+      },
+      {
+        "kind": "code",
+        "text": "`NativeGesture`"
+      },
+      {
+        "kind": "text",
+        "text": "，在其 "
+      },
+      {
+        "kind": "code",
+        "text": "`onBegin`"
+      },
+      {
+        "kind": "text",
+        "text": " 中调用 "
+      },
+      {
+        "kind": "code",
+        "text": "`manager.consumeGesture(true)`"
+      },
+      {
+        "kind": "text",
+        "text": "。"
+      }
+    ],
     "defaultValue": "",
     "isOption": true,
-    "isSupportIOS": false,
-    "isSupportAndroid": false,
-    "isSupportHarmony": false,
-    "docTypeFallback": null
-  },
-  {
-    "name": "type",
-    "type": "\"spring\"",
-    "summary": [],
-    "summary_zh": [],
-    "defaultValue": "",
-    "isOption": false,
     "isSupportIOS": false,
     "isSupportAndroid": false,
     "isSupportHarmony": false,
@@ -1978,14 +4624,28 @@ The handle of the Sheet.
   }
 ]}/>
 
-### SheetTransitionTween {#api-supporting-types-sheet-transition-tween}
+### SheetViewportInsets {#api-supporting-types-sheet-viewport-insets}
+
+Viewport edge safe-area insets for `SheetPositioner` and `SheetBody`, supporting physical edges
+(`top`, `right`, `bottom`, `left`) and logical horizontal edges (`start`, `end`)
+resolved against `enableRTL`.
 
 <UIApiTable source={[
   {
-    "name": "duration",
+    "name": "bottom",
     "type": "number",
-    "summary": [],
-    "summary_zh": [],
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Inset from the bottom edge in logical pixels."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "距底部边缘的内缩距离，单位为逻辑像素。"
+      }
+    ],
     "defaultValue": "",
     "isOption": true,
     "isSupportIOS": false,
@@ -1994,10 +4654,20 @@ The handle of the Sheet.
     "docTypeFallback": null
   },
   {
-    "name": "ease",
-    "type": "(t: number) => number",
-    "summary": [],
-    "summary_zh": [],
+    "name": "end",
+    "type": "number",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Inset in logical pixels from the right edge in LTR or left edge in RTL."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "距 LTR 右边缘或 RTL 左边缘的内缩距离，单位为逻辑像素。"
+      }
+    ],
     "defaultValue": "",
     "isOption": true,
     "isSupportIOS": false,
@@ -2006,12 +4676,581 @@ The handle of the Sheet.
     "docTypeFallback": null
   },
   {
-    "name": "type",
-    "type": "\"tween\"",
-    "summary": [],
-    "summary_zh": [],
+    "name": "left",
+    "type": "number",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Inset from the physical left edge in logical pixels."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "距物理左侧边缘的内缩距离，单位为逻辑像素。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "right",
+    "type": "number",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Inset from the physical right edge in logical pixels."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "距物理右侧边缘的内缩距离，单位为逻辑像素。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "start",
+    "type": "number",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Inset in logical pixels from the left edge in LTR or right edge in RTL."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "距 LTR 左边缘或 RTL 右边缘的内缩距离，单位为逻辑像素。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "top",
+    "type": "number",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Inset from the top edge in logical pixels."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "距顶部边缘的内缩距离，单位为逻辑像素。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  }
+]}/>
+
+### SheetSurfaceFrame {#api-supporting-types-sheet-surface-frame}
+
+Surface frame constraint box inside the local viewport.
+`insets` define minimum edge margins, `width`/`maxWidth` are clamped to the
+available horizontal corridor (`screenWidth - left - right`), and `align`
+distributes remaining horizontal slack. When passed to `setFrame`, omitted or
+`undefined` fields reset to their defaults.
+
+<UIApiTable source={[
+  {
+    "name": "align",
+    "type": "SheetSurfaceAlign",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Horizontal alignment within the available space. "
+      },
+      {
+        "kind": "code",
+        "text": "`'start'`"
+      },
+      {
+        "kind": "text",
+        "text": " and "
+      },
+      {
+        "kind": "code",
+        "text": "`'end'`"
+      },
+      {
+        "kind": "text",
+        "text": " respect "
+      },
+      {
+        "kind": "code",
+        "text": "`enableRTL`"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "面板在可用空间内的水平对齐方式。"
+      },
+      {
+        "kind": "code",
+        "text": "`'start'`"
+      },
+      {
+        "kind": "text",
+        "text": " 与 "
+      },
+      {
+        "kind": "code",
+        "text": "`'end'`"
+      },
+      {
+        "kind": "text",
+        "text": " 会跟随 "
+      },
+      {
+        "kind": "code",
+        "text": "`enableRTL`"
+      },
+      {
+        "kind": "text",
+        "text": "。"
+      }
+    ],
+    "defaultValue": "'center'",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "insets",
+    "type": "{bottom?: number, left?: number, right?: number}",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Minimum side margins and the external gap below a bottom Sheet, in logical pixels."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "左右最小边距和底部 Sheet 下方的外部间距，单位为逻辑像素。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "maxWidth",
+    "type": "SheetSurfaceSize",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Upper limit for the surface width, using the same units as "
+      },
+      {
+        "kind": "code",
+        "text": "`width`"
+      },
+      {
+        "kind": "text",
+        "text": "."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "面板宽度上限，单位与 "
+      },
+      {
+        "kind": "code",
+        "text": "`width`"
+      },
+      {
+        "kind": "text",
+        "text": " 相同。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "width",
+    "type": "SheetSurfaceSize",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Desired surface width, clamped to the available width and "
+      },
+      {
+        "kind": "code",
+        "text": "`maxWidth`"
+      },
+      {
+        "kind": "text",
+        "text": ".\nAccepts logical pixels, a "
+      },
+      {
+        "kind": "code",
+        "text": "`'px'`"
+      },
+      {
+        "kind": "text",
+        "text": " string, or a percentage of the local viewport width."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "期望的面板宽度，受可用宽度和 "
+      },
+      {
+        "kind": "code",
+        "text": "`maxWidth`"
+      },
+      {
+        "kind": "text",
+        "text": " 限制。支持逻辑像素数值、"
+      },
+      {
+        "kind": "code",
+        "text": "`'px'`"
+      },
+      {
+        "kind": "text",
+        "text": " 字符串或局部视口宽度的百分比。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  }
+]}/>
+
+### SheetSurfaceController {#api-supporting-types-sheet-surface-controller}
+
+Main-thread controller for updating the Sheet surface's constraint frame and corner shape.
+Drives surface bounds, clipping, and SheetBody safe-area clamping atomically on the main thread.
+
+<UIApiTable source={[
+  {
+    "name": "getViewportSize",
+    "type": "() => SheetViewportSize",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Read the current local viewport dimensions ("
+      },
+      {
+        "kind": "code",
+        "text": "`{ width, height }`"
+      },
+      {
+        "kind": "text",
+        "text": ") on the main thread."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "在主线程读取当前局部视口尺寸（"
+      },
+      {
+        "kind": "code",
+        "text": "`{ width, height }`"
+      },
+      {
+        "kind": "text",
+        "text": "）。"
+      }
+    ],
     "defaultValue": "",
     "isOption": false,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "setCornerRadius",
+    "type": "(radius: SheetCornerRadius | undefined) => void",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Replace exposed corner radii in logical pixels. Passing a number sets all four corners;\npassing an object sets "
+      },
+      {
+        "kind": "code",
+        "text": "`topLeft`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`topRight`"
+      },
+      {
+        "kind": "text",
+        "text": ", "
+      },
+      {
+        "kind": "code",
+        "text": "`bottomRight`"
+      },
+      {
+        "kind": "text",
+        "text": ", and "
+      },
+      {
+        "kind": "code",
+        "text": "`bottomLeft`"
+      },
+      {
+        "kind": "text",
+        "text": "\nindividually and restores CSS / "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " radii on any\nomitted ("
+      },
+      {
+        "kind": "code",
+        "text": "`undefined`"
+      },
+      {
+        "kind": "text",
+        "text": " or "
+      },
+      {
+        "kind": "code",
+        "text": "`null`"
+      },
+      {
+        "kind": "text",
+        "text": ") corner. Passing "
+      },
+      {
+        "kind": "code",
+        "text": "`undefined`"
+      },
+      {
+        "kind": "text",
+        "text": " restores CSS / "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " radii\non all four corners."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "全量替换可见圆角半径（逻辑像素）。传入数字可设置四个角，也可通过对象分别设置 "
+      },
+      {
+        "kind": "code",
+        "text": "`topLeft`"
+      },
+      {
+        "kind": "text",
+        "text": "、"
+      },
+      {
+        "kind": "code",
+        "text": "`topRight`"
+      },
+      {
+        "kind": "text",
+        "text": "、"
+      },
+      {
+        "kind": "code",
+        "text": "`bottomRight`"
+      },
+      {
+        "kind": "text",
+        "text": " 和 "
+      },
+      {
+        "kind": "code",
+        "text": "`bottomLeft`"
+      },
+      {
+        "kind": "text",
+        "text": "。省略（"
+      },
+      {
+        "kind": "code",
+        "text": "`undefined`"
+      },
+      {
+        "kind": "text",
+        "text": " 或 "
+      },
+      {
+        "kind": "code",
+        "text": "`null`"
+      },
+      {
+        "kind": "text",
+        "text": "）的角恢复为 CSS / "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " 圆角。传入 "
+      },
+      {
+        "kind": "code",
+        "text": "`undefined`"
+      },
+      {
+        "kind": "text",
+        "text": " 可恢复四角的 CSS / "
+      },
+      {
+        "kind": "code",
+        "text": "`style`"
+      },
+      {
+        "kind": "text",
+        "text": " 圆角。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": false,
+    "isSupportIOS": false,
+    "isSupportAndroid": false,
+    "isSupportHarmony": false,
+    "docTypeFallback": null
+  },
+  {
+    "name": "setFrame",
+    "type": "(frame: SheetSurfaceFrame, options?: {animating?: boolean}) => void",
+    "summary": [
+      {
+        "kind": "text",
+        "text": "Replace the panel surface constraint frame inside the local viewport in logical pixels.\nAny omitted or "
+      },
+      {
+        "kind": "code",
+        "text": "`undefined`"
+      },
+      {
+        "kind": "text",
+        "text": " field resets to its default (0 insets, full available width,\nno max-width cap, "
+      },
+      {
+        "kind": "code",
+        "text": "`'center'`"
+      },
+      {
+        "kind": "text",
+        "text": " alignment). Pass "
+      },
+      {
+        "kind": "code",
+        "text": "`{ animating: true }`"
+      },
+      {
+        "kind": "text",
+        "text": " on intermediate animation\nframes to defer committing viewport layout bounds until the final update (when "
+      },
+      {
+        "kind": "code",
+        "text": "`animating`"
+      },
+      {
+        "kind": "text",
+        "text": "\nis omitted or "
+      },
+      {
+        "kind": "code",
+        "text": "`false`"
+      },
+      {
+        "kind": "text",
+        "text": ")."
+      }
+    ],
+    "summary_zh": [
+      {
+        "kind": "text",
+        "text": "全量替换局部视口内的面板约束框（逻辑像素）。省略或为 "
+      },
+      {
+        "kind": "code",
+        "text": "`undefined`"
+      },
+      {
+        "kind": "text",
+        "text": " 的字段将恢复默认值\n（零边距、占满可用宽度、无最大宽度限制、居中对齐）。动画中间帧可传入 "
+      },
+      {
+        "kind": "code",
+        "text": "`{ animating: true }`"
+      },
+      {
+        "kind": "text",
+        "text": "，\n将视口布局边界推迟到最终更新（省略或传 "
+      },
+      {
+        "kind": "code",
+        "text": "`false`"
+      },
+      {
+        "kind": "text",
+        "text": "）时统一提交。"
+      }
+    ],
+    "defaultValue": "",
+    "isOption": true,
     "isSupportIOS": false,
     "isSupportAndroid": false,
     "isSupportHarmony": false,

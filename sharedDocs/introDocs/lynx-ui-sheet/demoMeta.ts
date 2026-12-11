@@ -15,21 +15,19 @@ export const sheetBasicDemoMeta = {
 };
 
 export const sheetAutoHeightDemoMeta = {
-  highlight: '{18-19,48-50,57-72}',
+  highlight: '{19-20,70,106,128-139}',
   description:
-    'highlight the fit snap point and content-driven SheetContent body',
+    'highlight fit sizing and the button that snaps to 80% of the viewport',
   content: [
-    "const snapPoints = ['fit']",
-    '<SheetRoot snapPoints={snapPoints} initialSnap={0}>',
-    '  <SheetContent>',
-    '    <text>{longText}</text>',
-    '  </SheetContent>',
+    "const fitAndPercentSnapPoints = ['fit', '80%']",
+    '<SheetRoot snapPoints={fitAndPercentSnapPoints} initialSnap={0}>',
+    '  <ActionButton onClick={() => fitAndPercentSheetRef.current?.snapTo(1)} />',
     '</SheetRoot>',
   ],
 };
 
 export const sheetControlledDemoMeta = {
-  highlight: '{23-24,32-42,36-54}',
+  highlight: '{24,29-42,55-56}',
   description:
     'highlight controlled state, the external trigger, and SheetRoot show/onShowChange wiring',
   content: [
@@ -40,9 +38,9 @@ export const sheetControlledDemoMeta = {
 };
 
 export const sheetDirectionalDemoMeta = {
-  highlight: '{95-119,134-139,173-204}',
+  highlight: '{76-81,95-98,124-129,144-149,223-227}',
   description:
-    'highlight physical sides, logical sides with RTL, and vertical top/bottom sheet sides',
+    'highlight the right drawer, the logical start edge with RTL, and the top panel',
   content: [
     "<SheetRoot side='left' snapPoints={['fit']} />",
     "<SheetRoot side='right' snapPoints={['72%']} />",
@@ -63,5 +61,21 @@ export const sheetImperativeDemoMeta = {
     'sheetRef.current?.expand()',
     'sheetRef.current?.collapse()',
     'sheetRef.current?.close()',
+  ],
+};
+
+export const sheetNestedScrollDemoMeta = {
+  highlight: '{32,35-41,58-63}',
+  description:
+    'highlight the two snap points and the gesture binding on the native scroll-view',
+  content: [
+    "<SheetRoot snapPoints={['45%', '90%']}>",
+    '<SheetNestedScrollContent>',
+    '  {({ scrollGesture }) => (',
+    '    <scroll-view main-thread:gesture={scrollGesture}>',
+    '      {/* List rows */}',
+    '    </scroll-view>',
+    '  )}',
+    '</SheetNestedScrollContent>',
   ],
 };

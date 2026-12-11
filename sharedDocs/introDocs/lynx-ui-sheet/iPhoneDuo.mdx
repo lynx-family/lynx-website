@@ -1,0 +1,148 @@
+import { DuoLayoutIllustration, Go } from '@lynx-ui';
+
+## Adapt a Sheet to iPhone Duo
+
+An article can open in a bottom Sheet on the folded screen and become a floating card when the window unfolds. At fullscreen, decide how much of the Sheet can extend under the unsafe edge. The hatched band in these illustrations marks the right safe-area inset. Your app gets its position and size from the host.
+
+In this example, all three strategies use the same narrow pane while folded. The right inset appears when the window unfolds.
+
+<DuoLayoutIllustration lang="en" />
+
+### Keep the whole sheet inside the safe area
+
+Use this when the panel background, handle, and controls all need to stay clear of the right edge. On the unfolded screen, narrow the available pane with `SheetPositioner`. The card centers in that narrower pane and fullscreen fills it up to the safe-area boundary.
+
+<DuoLayoutIllustration mode="sheet" lang="en" />
+
+[Try this strategy](#demo-inset-the-sheet).
+
+### Let the panel extend to the edge
+
+Use this for an edge-to-edge background with readable text and reachable controls. Give `SheetPositioner` the full pane and put the article and its controls in `SheetBody`. The body makes room for the part of the safe-area inset that overlaps the panel. A floating card that clears the edge needs no extra space. As the panel widens toward fullscreen, the body moves its contents inward wherever the two overlap.
+
+<DuoLayoutIllustration mode="content" lang="en" />
+
+[Try this strategy](#demo-inset-the-content).
+
+### Protect just the close button
+
+Use this when the Sheet owns the close button and its child content handles the safe area itself. Give the panel the full pane and reserve extra space to the right of the close button only where the panel overlaps the inset.
+
+<DuoLayoutIllustration mode="close" lang="en" />
+
+[Try this strategy](#demo-inset-the-close-button).
+
+### Try the examples
+
+Open the article, tap **Unfold** to see the floating card, then tap **Fullscreen**. Watch where the panel, article, and **Close** button land relative to the shaded band. Tap **60%** to return to the card or **Fold** to return to the narrow pane.
+
+#### Inset the sheet {#demo-inset-the-sheet}
+
+At fullscreen, the panel background stops at the shaded band. The floating card centers in the narrower pane.
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetSheet"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/SheetFoldableInsetSheet.webm"
+  entry={[
+    'Foldable/Foldable.tsx',
+    'Foldable/InsetSheet.tsx',
+    'Foldable/index.css',
+  ]}
+  defaultFile="Foldable/Foldable.tsx"
+  defaultTab="web"
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="responsive"
+/>
+
+#### Inset the content {#demo-inset-the-content}
+
+At fullscreen, the background extends under the band. The article and **Close** stay inside the safe area.
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetContent"
+  entry={[
+    'Foldable/Foldable.tsx',
+    'Foldable/InsetContent.tsx',
+    'Foldable/index.css',
+  ]}
+  defaultFile="Foldable/Foldable.tsx"
+  defaultTab="web"
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="responsive"
+/>
+
+#### Inset the close button {#demo-inset-the-close-button}
+
+At fullscreen, the background and article extend under the band. **Close** moves inward.
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetCloseButton"
+  entry={[
+    'Foldable/Foldable.tsx',
+    'Foldable/InsetCloseButton.tsx',
+    'Foldable/index.css',
+  ]}
+  defaultFile="Foldable/Foldable.tsx"
+  defaultTab="web"
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="responsive"
+/>
+
+The Fold and Unfold buttons simulate layout changes. In your app, read the actual pane and safe-area insets from your native host. In LynxExplorer, swipe up from the article at 60% to expand the Sheet, then keep scrolling the article. Nested gesture handoff requires Lynx SDK 3.2 or newer and `enableNewGesture: true` in [`pluginReactLynx`](/ui/introduction.html).
+
+### Wire the host layout into the same Sheet
+
+Pass the pane's `width`, `height`, `left`, and `top` in logical pixels. The example assigns the right inset once. For whole-sheet avoidance it subtracts the inset from the pane width. For content-only avoidance it passes the inset to `SheetBody`.
+
+```tsx
+const sheetRightInset = insetTarget === 'sheet' ? (safeArea.right ?? 0) : 0;
+
+<SheetPositioner
+  width={pane.width - sheetRightInset}
+  height={pane.height}
+  insets={{ left: pane.left, top: pane.top }}
+>
+  <SheetNestedScrollContent surface={surface}>
+    {({ scrollGesture }) => (
+      <>
+        <SheetHandle />
+        <SheetBody
+          viewportInsets={{
+            top: safeArea.top,
+            bottom: safeArea.bottom,
+            right: insetTarget === 'content' ? safeArea.right : undefined,
+          }}
+        >
+          <ArticleScroll gesture={scrollGesture} />
+        </SheetBody>
+      </>
+    )}
+  </SheetNestedScrollContent>
+</SheetPositioner>;
+```
+
+Here `safeArea` is relative to the pane before the example applies its own inset. If the host already shortened that pane to avoid an edge, pass only the remaining insets. Keep `SheetRoot` and the scroll view mounted so the current snap and scroll position survive a resize. Leave the handle outside `SheetBody` so it follows the panel.
+
+### Widen the floating card at fullscreen
+
+In the unfolded pane, `useSheetSurface` gives the resting card side gaps, a maximum width, and a bottom gap. At the **100%** snap, the example clears the frame constraints with `setFrame({})` and reduces the corner radius to zero. The surface fills the positioner's current width. That width already excludes the right inset in whole-sheet mode.
+
+The example selects the fullscreen appearance by snap index in `main-thread:onSnapStart`. A main-thread spring updates the frame and corner radius. The example commits the final frame, stops the spring when a new drag begins, and reapplies the current snap's appearance when the host changes the pane. With animation disabled, it applies the target frame immediately.
+
+### Position a close button separately
+
+In the third strategy, the toolbar spans the panel, so its layout event reports the panel width. In the event handler, subtract the space already to the right of the centered panel from the host's right inset. Apply the remaining inset to the close button's wrapper.
+
+```tsx
+const rightGap = Math.max(0, (paneWidth - surfaceWidth) / 2);
+const extraRight = Math.max(0, rightInset - rightGap);
+
+closeSlot.setStyleProperties({ 'margin-right': `${extraRight}px` });
+```
+
+At fullscreen the gap is zero, so the wrapper gets the full right inset. For a panel aligned to one side, use the actual gap between that panel and the right edge. The child can still receive the host's right inset and decide how to use it.
+
+For the basic gesture binding, see <a href="?page=0#expand-and-scroll-a-long-list">nested scrolling in Examples</a>.
