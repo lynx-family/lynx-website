@@ -14,6 +14,8 @@ export { CodeFold } from './code-fold';
 export type { CodeFoldProps } from './code-fold';
 export { Columns } from './Columns';
 export type { ColumnsProps } from './Columns';
+export { Table } from './Table';
+export type { TableProps } from './Table';
 export { BrowserContainer, FlexItem, ResponsiveDualColumn } from './containers';
 export type {
   BrowserContainerProps,
@@ -112,8 +114,8 @@ export type { VersionLinkProps, VersionQRCodeProps } from './version-resolver';
 // Media & Visuals
 // ----------------------------------------------------------------------------
 
-export { Caption, Figure } from './Figure';
-export type { CaptionProps, FigureProps } from './Figure';
+export { Caption, Figure, Image } from './Figure';
+export type { CaptionProps, FigureProps, ImageProps } from './Figure';
 export { EmbedIframe } from './EmbedIframe';
 export type { EmbedIframeProps } from './EmbedIframe';
 export { FoldableRenderFlow } from './foldable-render-flow';
