@@ -7,7 +7,7 @@ import {
   isValidElement,
   useContext,
 } from 'react';
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 const StepNumber = createContext('');
 
@@ -19,100 +19,63 @@ function flatten(children: ReactNode): ReactNode[] {
   );
 }
 
-type Heading = {
-  offset: number;
-  depth: number;
-  contentOffset?: number;
-  child?: number;
-};
-
-/**
- * Rspress SSG-MD passes Markdown as strings interleaved with JSX. Parse their
- * combined shape so inline JSX does not split a heading, and fenced code,
- * blockquotes and lists cannot accidentally become primary steps.
- */
+// SSG-MD interleaves Markdown strings with JSX. Parse the group once with
+// one character per JSX slot so inline components cannot split a heading.
+// Only root headings count, excluding code, quotes and list items.
 export function MarkdownSteps({ children }: { children: ReactNode }) {
-  const parentNumber = useContext(StepNumber);
+  const parent = useContext(StepNumber);
   const items = flatten(children);
-  const offsets: number[] = [];
-  const headings: Heading[] = [];
+  const depths = new Map<number, number>();
   let source = '';
-
-  items.forEach((child, index) => {
-    offsets.push(source.length);
-    if (typeof child === 'string') {
-      source += child;
-    } else {
-      if (isValidElement(child) && typeof child.type === 'string') {
-        const match = /^h([2-6])$/.exec(child.type);
-        if (match) {
-          headings.push({
-            offset: source.length,
-            depth: Number(match[1]),
-            child: index,
-          });
-        }
-      }
-      // A single inert character keeps source offsets aligned across JSX.
-      source += '\uFFFC';
+  for (const item of items) {
+    if (typeof item === 'string') {
+      source += item;
+      continue;
     }
-  });
-
+    if (isValidElement(item) && typeof item.type === 'string') {
+      const heading = /^h([2-6])$/.exec(item.type);
+      if (heading) depths.set(source.length, Number(heading[1]));
+    }
+    source += '\uFFFC';
+  }
   for (const node of fromMarkdown(source).children) {
-    if (node.type !== 'heading' || node.depth < 2) continue;
-    const offset = node.position!.start.offset!;
-    // Rspress normalizes authored headings to ATX Markdown.
-    const marker = /^ {0,3}#{2,6}[ \t]+/.exec(source.slice(offset));
-    if (marker) {
-      headings.push({
-        offset,
-        contentOffset: offset + marker[0].length,
-        depth: node.depth,
-      });
+    const offset = node.position?.start.offset;
+    if (node.type === 'heading' && node.depth >= 2 && offset != null) {
+      depths.set(offset, node.depth);
     }
   }
 
-  const primaryDepth = Math.min(...headings.map(({ depth }) => depth));
-  const primary = headings
-    .filter(({ depth }) => depth === primaryDepth)
-    .sort((a, b) => a.offset - b.offset);
-  let nextHeading = 0;
-  let number = parentNumber;
+  const primary = Math.min(...depths.values());
+  let count = 0;
+  let number = parent;
+  function nextPrefix() {
+    count += 1;
+    number = parent ? `${parent}.${count}` : String(count);
+    return `${number}. `;
+  }
 
-  return items.map((child, index) => {
-    const start = offsets[index];
-    const end = offsets[index + 1] ?? source.length;
-    const edits: { offset: number; prefix: string }[] = [];
-
-    while (nextHeading < primary.length && primary[nextHeading].offset < end) {
-      const heading = primary[nextHeading];
-      nextHeading += 1;
-      number = parentNumber
-        ? `${parentNumber}.${nextHeading}`
-        : String(nextHeading);
-      const prefix = `${number}. `;
-      if (heading.child === index && isValidElement(child)) {
-        const element = child as ReactElement<{ children?: ReactNode }>;
-        child = cloneElement(element, {}, prefix, element.props.children);
-      } else {
-        edits.push({ offset: heading.contentOffset! - start, prefix });
-      }
+  // Walk in source order. A nested procedure inherits the last primary
+  // number, even when a subsection or another component intervenes.
+  let offset = 0;
+  return items.map((item, index) => {
+    const start = offset;
+    if (typeof item === 'string') {
+      offset += item.length;
+      // Rspress serializes Markdown headings in ATX form.
+      return item.replace(/^ {0,3}#{2,6}[ \t]+/gm, (marker, pos) =>
+        depths.get(start + pos) === primary ? marker + nextPrefix() : marker,
+      );
     }
-
-    if (typeof child === 'string') {
-      let markdown = child;
-      for (const edit of edits.reverse()) {
-        markdown =
-          markdown.slice(0, edit.offset) +
-          edit.prefix +
-          markdown.slice(edit.offset);
-      }
-      child = markdown;
+    offset += 1;
+    if (
+      depths.get(start) === primary &&
+      isValidElement<{ children?: ReactNode }>(item)
+    ) {
+      return cloneElement(item, {}, nextPrefix(), item.props.children);
     }
-
     return (
       <StepNumber.Provider key={index} value={number}>
-        {child}
+        {item}
       </StepNumber.Provider>
     );
   });

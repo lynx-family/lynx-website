@@ -108,36 +108,28 @@ utility class being emitted.
 
 ### Steps Heading Hierarchy
 
-`theme/steps.scss` overrides Rspress 2.1.5's numbering of every direct heading.
-Within each `Steps`, only the shallowest direct heading level receives step
-numbers. Use that same level for all primary steps; deeper headings describe
-subsections within the preceding step and retain their heading hierarchy.
-Keep Markdown heading levels consistent with the surrounding document.
+Within each `Steps`, the shallowest direct heading level (H2–H6) defines
+the primary steps. Use that level for every primary step. Deeper headings
+such as global and local registration remain unnumbered subsections.
+Write primary headings directly inside `Steps`. Imported fragments can
+own complete procedures or supply body content.
 
-Separate `Steps` containers describe separate procedures and each starts at 1.
-Nest `Steps` only for an ordered subprocedure, using deeper headings for its
-steps. A subsection or a choice such as global/local registration does not
-need another `Steps`.
+Each independent procedure starts at 1. Nest `Steps` only for an ordered
+subprocedure and use deeper headings for its steps. HTML keeps Rspress's
+local counters (1, 2) in each group. `theme/steps.scss` uses `:has()` to
+suppress markers on subsections. Browsers without `:has()` retain the
+original Rspress numbering. The original HTML component receives unchanged
+children, preserving both explicit anchors and generated heading IDs.
 
-`theme/Steps.tsx` keeps the original HTML component and adds numbered headings
-to SSG-MD output: `1.`, `2.`, and `1.1.`, `1.2.` for nested procedures.
-Heading levels, body content, and authored anchors remain unchanged. Page
-Markdown, Copy Markdown, and `llms-full.txt` receive the same numbering.
-Write primary headings directly inside `Steps`; imported fragments can own
-complete procedures or supply their body content.
+Page Markdown, Copy Markdown and `llms-full.txt` use parent prefixes
+(`1.1.`, `1.2.`) to express nesting without the HTML layout. Rspress 2.2.0
+passes Markdown strings interleaved with JSX to the SSG-MD branch of
+`theme/Steps.tsx`. Parsing these together keeps inline JSX in its heading
+and excludes headings inside quotes, lists and code blocks.
 
-The Markdown branch parses Rspress's string children together with placeholders
-for inline JSX, without rendering components outside their React context.
-Only top-level Markdown headings and direct JSX `h2`–`h6` elements participate.
-The CSS selectors likewise inspect direct headings so each nested container
-determines its own numbered level. Browsers without `:has()` retain Rspress's
-original HTML numbering.
-
-Run `node --test scripts/steps-markdown.integration.test.mjs` when changing
-Steps. It builds a real Rspress fixture and checks page Markdown and
-`llms-full.txt`, including nested groups, mixed heading levels, and preserved
-content structure. Assertions do not depend on HTML wrappers or Markdown
-fence and indentation spelling.
+Run `node --test scripts/steps-markdown.integration.test.mjs` to check
+HTML heading targets, Markdown hierarchy, body content and agreement
+between page Markdown and `llms-full.txt` in a production build.
 
 ## React Component Style
 

@@ -100,7 +100,7 @@ import Procedure from '../shared/procedure.mdx';
 
 <Steps>
 
-### Parent first {#parent-first}
+### Parent first {#install-target}
 
 Parent body.
 
@@ -179,12 +179,23 @@ ${groups}
         },
       },
     );
-    await write('build.log', `${result.stdout ?? ''}\n${result.stderr ?? ''}`);
     assert.equal(
       result.status,
       0,
       `${result.error ?? ''}\n${result.stdout}\n${result.stderr}`,
     );
+
+    const html = await readFile(path.join(fixture, 'build/index.html'), 'utf8');
+    // Numbering must not change explicit or generated fragment targets.
+    for (const [level, id] of [
+      [3, 'install-target'],
+      [4, 'ordinary-subsection'],
+      [4, 'nested-first'],
+      [5, 'deep-first'],
+      [4, 'jsx-first'],
+    ]) {
+      assert.match(html, new RegExp(`<h${level}\\b[^>]*\\sid="${id}"`));
+    }
 
     const markdown = await readFile(
       path.join(fixture, 'build/index.md'),
@@ -199,12 +210,15 @@ ${groups}
       'llms-full includes the same numbered page',
     );
     const tree = fromMarkdown(matter(markdown).content);
-    const headings = tree.children
-      .filter((node) => node.type === 'heading')
-      .map((node) => [node.depth, text(node)]);
-    assert.deepEqual(headings, [
+    const outline = tree.children
+      .filter((node) => node.type === 'heading' || node.type === 'paragraph')
+      .map((node) =>
+        node.type === 'heading' ? [node.depth, text(node)] : text(node),
+      );
+    assert.deepEqual(outline, [
       [1, 'Steps export'],
-      [3, '1. Parent first {#parent-first}'],
+      [3, '1. Parent first {#install-target}'],
+      'Parent body.',
       [4, 'Ordinary subsection'],
       [4, '1.1. Nested first'],
       [5, 'Nested detail'],
@@ -216,10 +230,15 @@ ${groups}
       [4, '1. JSX first'],
       [5, 'JSX detail'],
       [4, '2. JSX second'],
+      'Body only.',
       [3, '1. Imported procedure'],
+      'Imported body.',
       ...[2, 3, 4, 5, 6].flatMap((depth) => [
         [depth, `1. Level ${depth} first`],
-        ...(depth < 6 ? [[depth + 1, `Level ${depth} detail`]] : []),
+        `Body at level ${depth}.`,
+        ...(depth < 6
+          ? [[depth + 1, `Level ${depth} detail`], 'Detail body.']
+          : []),
         [depth, `2. Level ${depth} second`],
       ]),
     ]);
@@ -253,10 +272,5 @@ ${groups}
       [[2, 'List heading']],
       'List headings remain inside their item and unnumbered',
     );
-    const paragraphs = tree.children
-      .filter((node) => node.type === 'paragraph')
-      .map(text);
-    assert.ok(paragraphs.includes('Body only.'));
-    assert.ok(paragraphs.includes('Imported body.'));
   },
 );
