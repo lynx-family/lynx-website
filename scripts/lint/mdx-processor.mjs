@@ -13,6 +13,7 @@ function* leadingStyles(tree) {
     // MDX can wrap a single-line JSX pair in a Markdown paragraph.
     const nodes = block.type === 'paragraph' ? block.children : [block];
     for (const node of nodes) {
+      // Skip prelude nodes that do not start the document body.
       if (
         node.type === 'mdxjsEsm' ||
         node.type === 'definition' ||
@@ -24,6 +25,7 @@ function* leadingStyles(tree) {
       ) {
         continue;
       }
+      // Report each leading style block until the first body node.
       if (
         (node.type === 'mdxJsxFlowElement' ||
           node.type === 'mdxJsxTextElement') &&

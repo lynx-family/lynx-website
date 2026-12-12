@@ -497,7 +497,7 @@ anchors. The generated edit links point to the original files in skills.
 ## Basic MDX Components
 
 Do not put `<style>` or `<style jsx>` blocks before the document body.
-Frontmatter, imports, exports, and MDX comments do not start the body.
+(Frontmatter, imports, exports, and MDX comments do not count as body content.)
 Keep custom styles in the component's stylesheet.
 
 Prefer Markdown for simple content. When a page needs layout or media styling,

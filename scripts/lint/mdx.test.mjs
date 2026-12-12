@@ -140,6 +140,18 @@ test('representative integration pages keep mixed alias and fragment preludes va
   }
 });
 
+test('style diagnostics count CR, LF, and CRLF as single line breaks', async () => {
+  for (const newline of ['\r', '\n', '\r\n']) {
+    const result = await lint(
+      ['{/* comment */}', '', '  <style jsx />'].join(newline),
+    );
+    assert.deepEqual(
+      result.messages.map(({ ruleId, line, column }) => [ruleId, line, column]),
+      [['lynx/no-leading-style', 3, 3]],
+    );
+  }
+});
+
 test('leading style blocks retain source positions across the MDX prelude', async () => {
   const result = await lint(
     [
