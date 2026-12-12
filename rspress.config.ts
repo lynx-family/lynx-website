@@ -19,11 +19,13 @@ import {
   removeBrokenLanguageAlternates,
 } from './scripts/build/generated-html.mts';
 import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
+import { pluginSdkSince } from './scripts/build/plugin-sdk-since';
 import { OG_SITE_ORIGIN } from './shared-og-config';
 import { SITE_BASE } from './shared-route-config';
 import { pluginGoogleAnalytics } from 'rsbuild-plugin-google-analytics';
 
 const PUBLISH_URL = `${OG_SITE_ORIGIN}/`;
+const versionFile = path.join(__dirname, 'docs/public/version.json');
 
 export default defineConfig({
   root: path.join(__dirname, 'docs'),
@@ -59,7 +61,7 @@ export default defineConfig({
     },
     plugins: [
       pluginVersionBindings({
-        versionFile: path.join(__dirname, 'docs/public/version.json'),
+        versionFile,
         dependencyVersionsFile: path.join(
           __dirname,
           'dependency-versions.json',
@@ -78,12 +80,7 @@ export default defineConfig({
         '@site': path.join(__dirname),
         '@og-config$': path.join(__dirname, 'shared-og-config.ts'),
         '@route-config$': path.join(__dirname, 'shared-route-config.ts'),
-        '@version-data$': path.join(
-          __dirname,
-          'docs',
-          'public',
-          'version.json',
-        ),
+        '@version-data$': versionFile,
         '@': path.join(__dirname, 'src'),
         '@docs': path.join(__dirname, 'sharedDocs', 'packageDocs'),
         '@lynx': path.join(__dirname, 'src', 'components'),
@@ -172,6 +169,11 @@ export default defineConfig({
     ],
   },
   plugins: [
+    pluginSdkSince(path.join(__dirname, 'docs'), {
+      versionFile,
+      baseline: '3.2',
+      showReleaseStatus: true,
+    }),
     pluginClientRedirects({
       redirects: [
         // Preserve locale/version prefixes for the former root-package page.

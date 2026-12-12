@@ -65,6 +65,9 @@ owning layers, reuse existing mechanisms, and address shared causes at their
 source. Choose a coherent solution instead of accumulating local exceptions,
 while keeping refactoring tied to the feature.
 
+Keep a module's import path and exports stable for its callers so its files
+can be reorganized without changing those callers.
+
 After completing a feature, review the cumulative diff from its starting
 point across all related commits. Consolidate overlapping logic and remove
 superseded code, comments, documentation, and tests that only served
@@ -879,6 +882,11 @@ Open a pull request from a topic or development branch into the newest branch
 to which the change applies. The pull request base is normally `main`. Use a
 release branch as the base only in the rare case that the change is
 intentionally specific to that release and does not apply to `main`.
+
+When cutting an independently published `release/x.y` that includes SDK
+notices, set `showReleaseStatus: false` in that branch's `rspress.config.ts`.
+Keep it enabled on `main` and in PRs targeting `main`. See
+[SDK release status by publication target](./src/components/version-info/README.md#release-status-by-publication-target).
 
 When the same change is needed on older releases, cherry-pick it from the
 newest applicable branch toward older release branches. Never cherry-pick from
