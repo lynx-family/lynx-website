@@ -1,42 +1,25 @@
 import { CodeFold, Info } from "@lynx";
-import { Steps, Tab, Tabs } from "@theme";
+import { Tab, Tabs } from "@theme";
 
 ### Integrate Lynx with Existing Apps (iOS)
 
-
-{/* cspell:ignore CPLUSPLUSFLAGS */}
+{/* cspell:ignore CPLUSPLUSFLAGS xcodeproj xcworkspace */}
 
 <Info title="Lynx for iOS">
   - This article assumes that you are familiar with the basic concepts of native iOS application development.
   - Use [integrating-lynx-demo-projects](https://github.com/lynx-family/integrating-lynx-demo-projects) as a reference implementation. Follow this guide for dependency versions.
 </Info>
 
-## 1. Dependency configuration
+## 1. Install the Lynx SDK
 
-Using [Cocoapods](https://cocoapods.org/) can easily integrate Lynx into your application
+Choose one dependency manager, then continue with initialization and rendering. CocoaPods integration is available now. Stable support for prebuilt XCFrameworks through SPM is planned for Lynx 4.3; the `4.3.0-rc.1` prerelease package is available for testing.
 
-<Info title="Recommended Versions">
+<Tabs groupId="ios-dependency-manager">
+<Tab label="CocoaPods">
 
-- Cocoapods: >= 1.11.3
-- Ruby: >= 2.6.10
+Use CocoaPods 1.11.3 or later and Ruby 2.6.10 or later. Add the Lynx core and PrimJS to your `Podfile`, replacing `YourTarget` with your application target:
 
-</Info>
-
-<Steps>
-
-### Configuring Deps
-
-1. **Lynx**
-
-The core capabilities of [Lynx Engine](/guide/spec.html#engine) include basic capabilities such as parsing [Bundle](/guide/spec.html#lynx-bundle-or-bundle), style parsing, layout, and rendering views
-
-Get the latest version of Lynx from Cocoapods. Then add Lynx to your Podfile:
-
-Lynx publishes its pods to the [`lynx-family` Specs repository](https://github.com/lynx-family/Specs), so the Podfile declares that source as well. PrimJS and third-party pods still come from the CocoaPods CDN.
-
-<CodeFold height={360} toggle>
-
-```ruby title="Podfile" {1-2,7-9,11}
+```ruby title="Podfile"
 source 'https://cdn.cocoapods.org/'
 source 'https://github.com/lynx-family/Specs.git'
 
@@ -51,93 +34,28 @@ target 'YourTarget' do
 end
 ```
 
-</CodeFold>
+Lynx pods come from the [`lynx-family` Specs repository](https://github.com/lynx-family/Specs); PrimJS and third-party pods come from the CocoaPods CDN. Keep both `source` entries.
 
-2. **Lynx Service**
+Run `pod install`, open the generated `.xcworkspace`, and set **Build Settings > User Script Sandboxing** to **NO** on the application target.
 
-Lynx Service provides standard native Image, Log, and HTTP services. Some of these services need to work closely with the host app's own features and infrastructure. You can use the default implementations, such as `LynxImageService`, `LynxLogService`, and `LynxHttpService`, or register custom implementations at runtime.
+<details>
+<summary>Optional default services and extended elements</summary>
 
-The default image service, `LynxImageService`, uses [SDWebImage](https://github.com/SDWebImage/SDWebImage). If your app uses another image library, you can use it to implement the image service.
+Add `LynxService` for the default image, logging, and HTTP services, or `XElement` for extended elements. Place the dependencies you need in the same `target` block above:
 
-Get the latest version of Lynx Service from Cocoapods. Then add Lynx Service to your Podfile:
-
-<CodeFold height={360} toggle>
-
-```ruby title="Podfile" {14-18}
-source 'https://cdn.cocoapods.org/'
-source 'https://github.com/lynx-family/Specs.git'
-
-platform :ios, '10.0'
-
-target 'YourTarget' do
-  pod 'Lynx', '{{version:LYNX}}', :subspecs => [
-    'Framework',
-  ]
-
-  pod 'PrimJS', '{{version:PRIMJS}}', :subspecs => ['quickjs', 'napi']
-
-  # integrate image-service, log-service, and http-service
-  pod 'LynxService', '{{version:LYNX}}', :subspecs => [
-      'Image',
-      'Log',
-      'Http',
-  ]
-
-end
+```ruby title="Podfile"
+pod 'LynxService', '{{version:LYNX}}', :subspecs => ['Image', 'Log', 'Http']
+pod 'XElement', '{{version:LYNX}}'
 ```
 
-</CodeFold>
+The default image service uses [SDWebImage](https://github.com/SDWebImage/SDWebImage). The host application can also inject its own service implementation.
 
-3. **More Elements**
+</details>
 
-XElement is a library of native extension elements maintained by the Lynx team. It provides richer component capabilities, enabling faster adoption of Lynx in production environments and enhancing the vibrancy of the Lynx ecosystem.
+<details>
+<summary>When Xcode 26.x treats warnings as errors</summary>
 
-<CodeFold height={360} toggle>
-
-```ruby title="Podfile" {20}
-source 'https://cdn.cocoapods.org/'
-source 'https://github.com/lynx-family/Specs.git'
-
-platform :ios, '10.0'
-
-target 'YourTarget' do
-  pod 'Lynx', '{{version:LYNX}}', :subspecs => [
-    'Framework',
-  ]
-
-  pod 'PrimJS', '{{version:PRIMJS}}', :subspecs => ['quickjs', 'napi']
-
-  # integrate image-service, log-service, and http-service
-  pod 'LynxService', '{{version:LYNX}}', :subspecs => [
-      'Image',
-      'Log',
-      'Http',
-  ]
-
-  pod 'XElement', '{{version:LYNX}}'
-end
-```
-
-</CodeFold>
-
-### Install Dependencies
-
-Run `pod install` to install dependencies, then open your Xcode project. Additionally, make sure to disable the Sandbox Scripting capability.
-
-:::note
-
-In order to disable the **Sandbox scripting**, in Xcode click on your app, then on **build settings**. Filter for **script** and set the **User Script Sandboxing** to **NO**.
-
-<img
-  height="180px"
-  width="640px"
-  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/doc/integration_ios_warning.png"
-/>
-:::
-
-:::tip
-
-If you build with Xcode 26.x and the Lynx pod fails because warnings are treated as errors, add a `post_install` hook to your Podfile to demote the affected warnings:
+If a Lynx pod fails to compile because warnings are treated as errors, add this hook to your `Podfile` and run `pod install` again:
 
 ```ruby title="Podfile"
 post_install do |installer|
@@ -157,27 +75,62 @@ post_install do |installer|
 end
 ```
 
-:::
+</details>
 
-</Steps>
+</Tab>
+<Tab label="Swift Package Manager">
 
-## 2. Lynx Environment Initialization
+Requires iOS 12.0 or later and Swift tools 5.9 or later (Xcode 15 or later).
 
-<Steps>
+1. In Xcode, choose **File > Add Package Dependencies** and enter the package URL:
 
-### LynxEnv Initialization
+   ```text
+   https://github.com/lynx-family/lynx-spm.git
+   ```
 
-LynxEnv provides a global initialization interface for the Lynx Engine. Please ensure that the initialization of LynxEnv occurs before any interface call of the Lynx Engine.
-For example, it can be initialized in `AppDelegate`
+2. Select a tag matching your Lynx SDK version. To reproduce the reference demos, choose **Exact Version > 4.3.0-rc.1**; use a stable 4.3 or later tag once published.
+3. Add the **Lynx-Framework** product to your application target; it includes PrimJS. Add **LynxService** for the default Image, HTTP, and Log services, or **XElement** for extended elements.
+
+   If you did not associate the products when adding the package, click the project in the left Project Navigator → **TARGETS > application target > General > Frameworks, Libraries, and Embedded Content > +** → select the products → **Add**.
+
+4. In the application target's **Build Settings > Other Linker Flags**, keep `$(inherited)` and add **`-ObjC`** for Debug and Release. This is required: without it, the build can succeed but the application can crash at runtime because Objective-C categories were not linked.
+
+Xcode resolves dependencies and downloads the prebuilt artifacts. SPM packages the SDK resources and the SDK loads them automatically; do not copy `LynxResources.bundle` manually. Add your application's own `main.lynx.bundle` in step 3.
+
+<details>
+<summary>Check runtime settings in an existing project</summary>
+
+- **Runpath Search Paths**: Debug and Release should include `@executable_path/Frameworks`. Preserve existing settings and `$(inherited)`. New projects usually include this path; add it only if missing.
+- **Always Embed Swift Standard Libraries**: the SPM resource support target contains Swift code. Objective-C applications can set this to **YES** to support OS versions that require embedded Swift libraries. If you leave it disabled, verify runtime behavior on your minimum supported iOS version. For Swift applications, configure the bridging header in step 2.
+
+</details>
+
+<details>
+<summary>Reference SPM projects and artifact sources</summary>
+
+See the [Swift and Objective-C SPM demos](https://github.com/lynx-family/integrating-lynx-demo-projects/tree/main/ios): open `ios/HelloLynxSwiftSPM/Hello-Lynx.xcodeproj` or `ios/HelloLynxObjcSPM/Hello-Lynx-OC.xcodeproj`. They pin `4.3.0-rc.1`, target iOS 17.4, and share source code and application resources with the sibling CocoaPods demos. Keep those directories.
+
+Package manifests are in [`lynx-family/lynx-spm`](https://github.com/lynx-family/lynx-spm.git), with tags matching the Lynx SDK releases. Binary artifacts are hosted in the [Lynx GitHub Releases](https://github.com/lynx-family/lynx/releases). SDK resources are provided through `Lynx_LynxPackageSupport.bundle`.
+
+</details>
+
+</Tab>
+</Tabs>
+
+Build the application to verify dependency resolution and linking before continuing.
+
+## 2. Initialize the Lynx environment
+
+Initialize `LynxEnv` before calling any Lynx API, usually in the `AppDelegate` launch callback. If the callback already exists, add the initialization before returning and preserve its logic and return value. Otherwise, add the complete method below. Keep your existing application entry point, scene setup, and window management code.
 
 <Tabs groupId="integrating-lynx-with-existing-app-ios">
 <Tab label="Objective-C">
 
-```objective-c title=AppDelegate.m {6}
-#import <Lynx/LynxEnv.h>
-#import <Lynx/LynxView.h>
+Import `LynxEnv.h` in `AppDelegate.m` and place the launch method inside the existing `@implementation AppDelegate`:
 
-@implementation AppDelegate
+```objective-c title="AppDelegate.m"
+#import <Lynx/LynxEnv.h>
+
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
   [LynxEnv sharedInstance];
   return YES;
@@ -187,60 +140,42 @@ For example, it can be initialized in `AppDelegate`
 </Tab>
 <Tab label="Swift">
 
-```swift title=AppDelegate.swift {8}
-import UIKit
+The Swift examples use a [bridging header](https://developer.apple.com/documentation/swift/importing-objective-c-into-swift) to access Lynx APIs, matching the reference demos. Create `YourTarget-Bridging-Header.h` in the application source folder:
 
-@UIApplicationMain
-class AppDelegate: UIResponder, UIApplicationDelegate {
-  var window: UIWindow?
+```objective-c title="YourTarget-Bridging-Header.h"
+#import <Lynx/LynxConfig.h>
+#import <Lynx/LynxEnv.h>
+#import <Lynx/LynxTemplateProvider.h>
+#import <Lynx/LynxView.h>
+```
 
-  func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-    LynxEnv.sharedInstance()
-    return true
-  }
+In the application target's **Build Settings > Swift Compiler - General > Objective-C Bridging Header** (shown as **Bridging Header** in some Xcode versions), set the path relative to the project directory for Debug and Release, for example `YourTarget/YourTarget-Bridging-Header.h`. Use your actual folder and filename.
+
+Then add the initialization call inside your existing `AppDelegate` class in `AppDelegate.swift`:
+
+```swift title="AppDelegate.swift"
+func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+  LynxEnv.sharedInstance()
+  return true
 }
-
 ```
 
 </Tab>
 </Tabs>
 
-</Steps>
+## 3. Load a bundle and render the page
 
-## 3. Render LynxView
+A `LynxView` is a native `UIView`. This example uses a bundle embedded in the application: add the resource and loader, then create the view, add it to the hierarchy, and load the template in one `viewDidLoad` method.
 
-LynxView is the basic rendering unit provided by Lynx Engine. LynxView is an implementation inherited from iOS native [UIView](https://developer.apple.com/documentation/uikit/uiview). You can quickly construct a LynxView and add it to the [ViewController](https://developer.apple.com/documentation/uikit/uitab/viewcontroller/).
+### Add the application bundle
 
-<Steps>
+Use the bundle from [Quick Start](/guide/start/quick-start), or download [`main.lynx.bundle`](https://unpkg.com/@lynx-example/hello-world/dist/main.lynx.bundle). Add it to the Xcode project with your application target selected. Confirm it appears in **TARGETS > application target > Build Phases > Copy Bundle Resources**, and click **+** to add it if missing.
 
+### Implement the bundle loader
 
-### Create Bundle Loader
+Lynx obtains bundle data through `LynxTemplateProvider`. Create the loader files below, add them to the application target, and confirm the implementation files appear in **Build Phases > Compile Sources**.
 
-Lynx Engine itself does not have the ability to load resources, so it is necessary to initialize LynxEnv, or when constructing [LynxView](/guide/spec.html#lynxview) to pass in the specific implementation of the `LynxTemplateProvider` protocol. Lynx will use the injected resource loader to obtain the Bundle content
-
-You can use various methods to obtain the contents of the Bundle. Here, we choose to embed the contents of the Bundle within the application.
-
-1. First, please either generate the Bundle file from the [Quick Start](/guide/start/quick-start) phase or download the file below to your local machine, and then follow these steps to embed the file:
-
-:::note
-Bundle Example:
-**https://unpkg.com/@lynx-example/hello-world/dist/main.lynx.bundle**
-:::
-
-
-:::note
-
-Steps to embed files:
-- In the target settings of the project, select the target;
-- Select the **Build Phases** tab;
-- In the **Copy Bundle Resources** section, click the add button (+) to add the file;
-
-:::
-
-
-2. Impl Bundle Loader
-
-<Tabs groupId='integrating-lynx-with-existing-app-ios'>
+<Tabs groupId="integrating-lynx-with-existing-app-ios">
 <Tab label="Objective-C">
 
 ```objective-c title="DemoLynxProvider.h"
@@ -256,29 +191,6 @@ NS_ASSUME_NONNULL_BEGIN
 NS_ASSUME_NONNULL_END
 ```
 
-</Tab>
-<Tab label="Swift">
-
-:::tip
-
-Use [Bridging Header](https://developer.apple.com/documentation/swift/importing-objective-c-into-swift) to import the required Lynx header files if you are using a Swift project, since Lynx is a project built with Objective-C.
-
-:::
-
-``` objective-c title="YourTarget-Bridging-Header.h"
-#import <Lynx/LynxConfig.h>
-#import <Lynx/LynxEnv.h>
-#import <Lynx/LynxTemplateProvider.h>
-#import <Lynx/LynxView.h>
-```
-
-</Tab>
-</Tabs>
-
-<div style={{ marginBottom: 20 }} />
-
-<Tabs groupId='integrating-lynx-with-existing-app-ios'>
-<Tab label="Objective-C">
 <CodeFold height={360} toggle>
 
 ```objective-c title="DemoLynxProvider.m"
@@ -312,8 +224,10 @@ Use [Bridging Header](https://developer.apple.com/documentation/swift/importing-
 
 </CodeFold>
 </Tab>
-
 <Tab label="Swift">
+
+The bridging header from step 2 exposes the Lynx types used below.
+
 <CodeFold height={360} toggle>
 
 ```swift title="DemoLynxProvider.swift"
@@ -341,17 +255,14 @@ class DemoLynxProvider: NSObject, LynxTemplateProvider {
 </Tab>
 </Tabs>
 
-<div style={{ marginBottom: 30 }} />
+### Create and display the LynxView
 
-### Construct Basic LynxView
-
-you may construct a basic LynxView as follows:
+Use the complete example below in the `ViewController` displayed by your application, preserving other existing logic. Confirm that your window or storyboard opens this controller.
 
 <Tabs groupId="integrating-lynx-with-existing-app-ios">
 <Tab label="Objective-C">
-<CodeFold height={360} toggle>
 
-```objective-c title="ViewController.m" {10-18}
+```objective-c title="ViewController.m"
 #import <Lynx/LynxView.h>
 
 #import "ViewController.h"
@@ -370,16 +281,18 @@ you may construct a basic LynxView as follows:
     lynxView.preferredLayoutHeight = self.view.frame.size.height;
     lynxView.layoutWidthMode = LynxViewSizeModeExact;
     lynxView.layoutHeightMode = LynxViewSizeModeExact;
+    lynxView.frame = self.view.bounds;
+    lynxView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.view addSubview:lynxView];
+    [lynxView loadTemplateFromURL:@"main.lynx" initData:nil];
 }
 @end
 ```
 
-</CodeFold>
 </Tab>
 <Tab label="Swift">
-<CodeFold height={360} toggle>
 
-```swift title=ViewController.swift {8-17}
+```swift title=ViewController.swift
 import UIKit
 
 class ViewController: UIViewController {
@@ -397,132 +310,21 @@ class ViewController: UIViewController {
     lynxView.preferredLayoutHeight = self.view.frame.size.height
     lynxView.layoutWidthMode = .exact
     lynxView.layoutHeightMode = .exact
-  }
-}
-```
-
-</CodeFold>
-</Tab>
-</Tabs>
-
-<div style={{ marginBottom: 30 }} />
-
-### Add LynxView To The Window:
-
-and then, adding the LynxView to the window.
-
-<Tabs groupId="integrating-lynx-with-existing-app-ios">
-<Tab label="Objective-C">
-<CodeFold height={360} toggle>
-
-```objective-c title="ViewController.m" {13}
-#import <Lynx/LynxView.h>
-
-#import "ViewController.h"
-#import "DemoLynxProvider.h"
-
-@implementation ViewController
-
-- (void)viewDidLoad {
-  [super viewDidLoad];
-
-  // ...
-
-  [self.view addSubview:lynxView];
-}
-
-@end
-```
-
-</CodeFold>
-</Tab>
-<Tab label="Swift">
-<CodeFold height={360} toggle>
-
-```swift title="ViewController.swift" {10}
-import UIKit
-
-class ViewController: UIViewController {
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-
-    // ...
-
+    lynxView.frame = self.view.bounds
+    lynxView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     self.view.addSubview(lynxView)
-  }
-}
-
-```
-
-</CodeFold>
-</Tab>
-</Tabs>
-
-<div style={{ marginBottom: 30 }} />
-
-### Render View
-
-After completing the above steps, all the work of initializing LynxView have been completed. Call the `lynxView.loadTemplateFromURL` method to render the corresponding Bundle onto the LynxView.
-
-<Tabs groupId="integrating-lynx-with-existing-app-ios">
-<Tab label="Objective-C">
-<CodeFold height={360} toggle>
-
-```objective-c title="ViewController.m" {13}
-#import <Lynx/LynxView.h>
-
-#import "ViewController.h"
-#import "DemoLynxProvider.h"
-
-@implementation ViewController
-
-- (void)viewDidLoad {
-  [super viewDidLoad];
-
-  // ...
-
-  [lynxView loadTemplateFromURL:@"main.lynx" initData:nil];
-}
-
-@end
-```
-
-</CodeFold>
-</Tab>
-<Tab label="Swift">
-<CodeFold height={360} toggle>
-
-```swift title="ViewController.swift" {10}
-import UIKit
-
-class ViewController: UIViewController {
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-
-    // ...
-
     lynxView.loadTemplate(fromURL: "main.lynx", initData: nil)
   }
 }
-
 ```
 
-</CodeFold>
 </Tab>
 </Tabs>
 
-Then you will see the following interface on the screen:
+The template name is `main.lynx`; the loader adds the `.bundle` extension. Run the Debug application on an iOS simulator and check that the page below appears without template or JavaScript errors in the Xcode console. Also build Release for an iOS device. A successful build or application launch alone does not verify rendering.
 
 <center>
   <img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/doc/hello-world-showcase-ios.png" width="200" />
 </center>
 
-</Steps>
-
-Congratulations, you have now completed all the work of integrating Lynx Engine!
-
-## 4. Now what?
-
-At this stage, you have successfully integrated Lynx into your App. Refer to our [developing](/guide/start/quick-start) and [debugging](/guide/devtool/panels) docs for in-depth insights on working with Lynx.
+If the page is blank, check the resource target membership of `main.lynx.bundle`, the data returned by the loader, and the controller currently displayed. After integration, continue with the [development](/guide/start/quick-start) and [debugging](/guide/devtool/panels) guides.

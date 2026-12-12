@@ -1,42 +1,25 @@
 import { CodeFold, Info } from "@lynx";
-import { Steps, Tab, Tabs } from "@theme";
+import { Tab, Tabs } from "@theme";
 
 ### 将 Lynx 集成到 iOS 平台
 
-
-{/* cspell:ignore CPLUSPLUSFLAGS */}
+{/* cspell:ignore CPLUSPLUSFLAGS xcodeproj xcworkspace */}
 
 <Info title="Lynx for iOS">
   - 本文假设你已熟悉原生 iOS 应用开发的基本概念。
   - 可以参考 [integrating-lynx-demo-projects](https://github.com/lynx-family/integrating-lynx-demo-projects) 了解集成实现；依赖版本请以本指南为准。
 </Info>
 
-## 1. 依赖配置
+## 1. 安装 Lynx SDK
 
-使用 [Cocoapods](https://cocoapods.org/) 可以方便的将 Lynx 集成到你的应用中
+选择一种依赖方式完成安装，再继续初始化和渲染步骤。CocoaPods 已支持集成；SPM 预编译 XCFramework 的正式支持计划随 Lynx 4.3 发布，当前可用 `4.3.0-rc.1` 预发布包验证。
 
-<Info title="推荐版本">
+<Tabs groupId="ios-dependency-manager">
+<Tab label="CocoaPods">
 
-- Cocoapods: >= 1.11.3
-- Ruby: >= 2.6.10
+建议使用 CocoaPods 1.11.3 及以上、Ruby 2.6.10 及以上。在 `Podfile` 中添加 Lynx 核心和 PrimJS，将 `YourTarget` 替换为应用 target 名称：
 
-</Info>
-
-<Steps>
-
-### 配置依赖
-
-1. **Lynx**
-
-[Lynx Engine](/guide/spec.html#engine) 核心能力，包含了解析 [Bundle](/guide/spec.html#lynx-bundle-or-bundle)、样式解析、排版以及渲染视图等基础能力。
-
-从 Cocoapods 中获取 Lynx 的最新版本。然后将 Lynx 添加到你的 Podfile 中：
-
-Lynx 的 pod 发布在 [`lynx-family` Specs 仓库](https://github.com/lynx-family/Specs)，因此 Podfile 中需要额外声明该源。PrimJS 和第三方 pod 仍然来自 CocoaPods CDN。
-
-<CodeFold height={360} toggle>
-
-```ruby title="Podfile" {1-2,7-9,11}
+```ruby title="Podfile"
 source 'https://cdn.cocoapods.org/'
 source 'https://github.com/lynx-family/Specs.git'
 
@@ -51,95 +34,28 @@ target 'YourTarget' do
 end
 ```
 
-</CodeFold>
+Lynx pod 来自 [`lynx-family` Specs 仓库](https://github.com/lynx-family/Specs)；PrimJS 和第三方 pod 来自 CocoaPods CDN，因此需要保留两个 `source`。
 
-2. **Lynx Service**
+运行 `pod install`，打开生成的 `.xcworkspace`，在应用 target 的 **Build Settings > User Script Sandboxing** 中设置 **NO**。
 
-Lynx Service 包括 `LynxImageService`、`LynxLogService` 等，旨在提供一些宿主应用特性强相关的能力，允许宿主应用在运行时注入自定义实现 Image Service 默认是使用 [SDWebImage](https://github.com/SDWebImage/SDWebImage) 图片库实现，在没有集成 SDWebImage 组件的宿主应用上则可以依赖其他图片库。
-Lynx 提供了标准的原生 Image、Log、Http 服务的能力，接入方可以快速接入并使用;
+<details>
+<summary>按需添加默认服务和扩展元素</summary>
 
-从 Cocoapods 中获取 Lynx Service 的最新版本。然后将 Lynx Service 添加到你的 Podfile 中：
+需要默认的图片、日志、HTTP 服务时添加 `LynxService`；需要扩展元素时添加 `XElement`。将所需依赖放入上方同一个 `target` 块：
 
-<CodeFold height={360} toggle>
-
-```ruby title="Podfile" {14-18}
-source 'https://cdn.cocoapods.org/'
-source 'https://github.com/lynx-family/Specs.git'
-
-platform :ios, '10.0'
-
-target 'YourTarget' do
-  pod 'Lynx', '{{version:LYNX}}', :subspecs => [
-    'Framework',
-  ]
-
-  pod 'PrimJS', '{{version:PRIMJS}}', :subspecs => ['quickjs', 'napi']
-
-  # integrate image-service, log-service, and http-service
-  pod 'LynxService', '{{version:LYNX}}', :subspecs => [
-      'Image',
-      'Log',
-      'Http',
-  ]
-
-end
+```ruby title="Podfile"
+pod 'LynxService', '{{version:LYNX}}', :subspecs => ['Image', 'Log', 'Http']
+pod 'XElement', '{{version:LYNX}}'
 ```
 
-</CodeFold>
+默认图片服务使用 [SDWebImage](https://github.com/SDWebImage/SDWebImage)，宿主也可以注入自定义服务实现。
 
-3. **More Elements**
+</details>
 
-XElement 是 Lynx 团队维护的客户端扩展元件集合，提供更丰富的元件能力，帮助 Lynx 更快地应用于生产环境，并提升 Lynx 生态的活力。
+<details>
+<summary>Xcode 26.x 将 warning 当作 error 时</summary>
 
-从 Cocoapods 中获取 XElement 的最新版本。然后将 XElement 添加到你的 Podfile 中：
-
-<CodeFold height={360} toggle>
-
-```ruby title="Podfile" {20}
-source 'https://cdn.cocoapods.org/'
-source 'https://github.com/lynx-family/Specs.git'
-
-platform :ios, '10.0'
-
-target 'YourTarget' do
-  pod 'Lynx', '{{version:LYNX}}', :subspecs => [
-    'Framework',
-  ]
-
-  pod 'PrimJS', '{{version:PRIMJS}}', :subspecs => ['quickjs', 'napi']
-
-  # integrate image-service, log-service, and http-service
-  pod 'LynxService', '{{version:LYNX}}', :subspecs => [
-      'Image',
-      'Log',
-      'Http',
-  ]
-
-  pod 'XElement', '{{version:LYNX}}'
-end
-```
-
-</CodeFold>
-
-
-### 安装依赖
-
-运行 `pod install` 安装依赖，然后打开你的 XCode 工程，同时需要确保关闭 Sandbox Scripting 能力。
-
-:::note
-
-为了关闭 **Sandbox Scripting** 能力，在 XCode 中点击应用，切换至 **Build Settings**。过滤 **script** 关键字，并且将 **User Script Sandboxing** 置为 **NO**。
-
-<img
-  height="180px"
-  width="640px"
-  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/doc/integration_ios_warning.png"
-/>
-:::
-
-:::tip
-
-如果你使用 Xcode 26.x 构建，并且 Lynx pod 因为 warning 被当作 error 而编译失败，可以在 Podfile 中添加 `post_install` hook，将相关 warning 降级：
+如果 Lynx pod 因 warning 被当作 error 而编译失败，在 `Podfile` 中添加以下 hook 后重新运行 `pod install`：
 
 ```ruby title="Podfile"
 post_install do |installer|
@@ -159,26 +75,62 @@ post_install do |installer|
 end
 ```
 
-:::
+</details>
 
-</Steps>
+</Tab>
+<Tab label="Swift Package Manager">
 
-## 2. Lynx 环境初始化
+要求 iOS 12.0 及以上、Swift tools 5.9 及以上（Xcode 15 及以上）。
 
-<Steps>
+1. 在 Xcode 中选择 **File > Add Package Dependencies**，输入包地址：
 
-### LynxEnv 初始化
+   ```text
+   https://github.com/lynx-family/lynx-spm.git
+   ```
 
-LynxEnv 提供了 Lynx Engine 的全局初始化接口。请保证 LynxEnv 的初始化发生在 Lynx Engine 的任何接口调用之前；例如可以在 AppDelegate 中完成初始化
+2. 选择与你的 Lynx SDK 版本一致的 tag。复现参考 demo 时选择 **Exact Version > 4.3.0-rc.1**；正式版本发布后可选 4.3 及以上的正式 tag。
+3. 为应用 target 添加 **Lynx-Framework** product，其中已包含 PrimJS。需要默认 Image、HTTP、Log 服务时添加 **LynxService**，需要扩展元素时添加 **XElement**。
 
-<Tabs groupId='integrating-lynx-with-existing-app-ios'>
+   如果添加包时未关联 product：在左侧 Project Navigator 点击工程 → **TARGETS > 应用 target > General > Frameworks, Libraries, and Embedded Content > +** → 选择 product → **Add**。
+
+4. 在应用 target 的 **Build Settings > Other Linker Flags** 中保留 `$(inherited)`，为 Debug 和 Release 添加 **`-ObjC`**。此项必需：缺失时可能编译成功，但运行时因 Objective-C category 未链接而崩溃。
+
+Xcode 会解析依赖并下载预编译产物。SDK 资源由 SPM 自动打包、由 SDK 自动加载，无需手动复制 `LynxResources.bundle`；应用自己的 `main.lynx.bundle` 在第 3 步添加。
+
+<details>
+<summary>检查现有工程的运行配置</summary>
+
+- **Runpath Search Paths**：Debug 和 Release 应包含 `@executable_path/Frameworks`，并保留已有配置和 `$(inherited)`。新建工程通常已包含此路径，缺失时才补充。
+- **Always Embed Swift Standard Libraries**：SPM 资源支持 target 含 Swift 代码。Objective-C 应用可设为 **YES**，以兼容需要嵌入 Swift 标准库的系统版本；若保持关闭，应在应用最低支持的 iOS 版本验证运行。Swift 应用按第 2 步配置桥接头。
+
+</details>
+
+<details>
+<summary>参考 SPM 工程与产物来源</summary>
+
+参考 [Swift 和 Objective-C SPM demo](https://github.com/lynx-family/integrating-lynx-demo-projects/tree/main/ios)：打开 `ios/HelloLynxSwiftSPM/Hello-Lynx.xcodeproj` 或 `ios/HelloLynxObjcSPM/Hello-Lynx-OC.xcodeproj`。它们固定使用 `4.3.0-rc.1`、部署目标为 iOS 17.4，并复用相邻 CocoaPods demo 的源码和应用资源，请保留这些目录。
+
+包清单位于 [`lynx-family/lynx-spm`](https://github.com/lynx-family/lynx-spm.git)，版本 tag 与 Lynx SDK 发布 tag 一致，二进制产物托管在 [Lynx GitHub Releases](https://github.com/lynx-family/lynx/releases)。SDK 资源通过 `Lynx_LynxPackageSupport.bundle` 提供。
+
+</details>
+
+</Tab>
+</Tabs>
+
+先构建应用，确认依赖解析和链接成功，再继续下面两步。
+
+## 2. 初始化 Lynx 环境
+
+在调用任何 Lynx API 前初始化 `LynxEnv`，通常放在 `AppDelegate` 的启动回调中。如果已实现该回调，在返回前补充初始化调用并保留原有逻辑和返回值；如果尚未实现，添加下面的完整方法。保留现有应用入口、scene 和窗口管理代码。
+
+<Tabs groupId="integrating-lynx-with-existing-app-ios">
 <Tab label="Objective-C">
 
-```objective-c title=AppDelegate.m {6}
-#import <Lynx/LynxEnv.h>
-#import <Lynx/LynxView.h>
+在 `AppDelegate.m` 中导入 `LynxEnv.h`，将启动方法放在现有 `@implementation AppDelegate` 内：
 
-@implementation AppDelegate
+```objective-c title="AppDelegate.m"
+#import <Lynx/LynxEnv.h>
+
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
   [LynxEnv sharedInstance];
   return YES;
@@ -188,61 +140,42 @@ LynxEnv 提供了 Lynx Engine 的全局初始化接口。请保证 LynxEnv 的�
 </Tab>
 <Tab label="Swift">
 
-```swift title=AppDelegate.swift {8}
-import UIKit
+本指南的 Swift 示例通过[桥接头](https://developer.apple.com/documentation/swift/importing-objective-c-into-swift)访问 Lynx API，与参考 demo 一致。在应用源码目录创建 `YourTarget-Bridging-Header.h`：
 
-@UIApplicationMain
-class AppDelegate: UIResponder, UIApplicationDelegate {
-  var window: UIWindow?
+```objective-c title="YourTarget-Bridging-Header.h"
+#import <Lynx/LynxConfig.h>
+#import <Lynx/LynxEnv.h>
+#import <Lynx/LynxTemplateProvider.h>
+#import <Lynx/LynxView.h>
+```
 
-  func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-    LynxEnv.sharedInstance()
-    return true
-  }
+在应用 target 的 **Build Settings > Swift Compiler - General > Objective-C Bridging Header**（部分 Xcode 版本显示为 **Bridging Header**）中，为 Debug 和 Release 填写相对工程目录的路径，例如 `YourTarget/YourTarget-Bridging-Header.h`。请替换成实际目录和文件名。
+
+然后在 `AppDelegate.swift` 的现有 `AppDelegate` 类内添加初始化调用：
+
+```swift title="AppDelegate.swift"
+func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+  LynxEnv.sharedInstance()
+  return true
 }
-
 ```
 
 </Tab>
 </Tabs>
 
-</Steps>
+## 3. 加载 Bundle 并渲染页面
 
-## 3. 渲染 LynxView
+`LynxView` 是一个原生 `UIView`。下面使用应用内置的 Bundle：先添加资源和加载器，再在一个 `viewDidLoad` 方法中完成创建视图、添加视图和加载模板。
 
-LynxView 是 Lynx Engine 提供的渲染基本单元，LynxView 是一个继承自 iOS 原生 [UIView](https://developer.apple.com/documentation/uikit/uiview) 的实现，你可以快速的构造一个 LynxView，并将其添加到 [ViewController](https://developer.apple.com/documentation/uikit/uitab/viewcontroller/) 的视图上。
+### 添加应用 Bundle
 
-<Steps>
+使用[快速上手](/guide/start/quick-start)生成的 Bundle，或下载 [`main.lynx.bundle`](https://unpkg.com/@lynx-example/hello-world/dist/main.lynx.bundle)。将文件加入 Xcode 工程，勾选应用 target，然后在 **TARGETS > 应用 target > Build Phases > Copy Bundle Resources** 中确认文件已加入；缺失时点击 **+** 添加。
 
-### 创建 Bundle 加载器
+### 实现 Bundle 加载器
 
-Lynx Engine 自身并没有资源加载的能力，因此需要在初始化 LynxEnv，或者构造 [LynxView](/guide/spec.html#lynxview) 时传入 `LynxTemplateProvider` 协议的具体实现，Lynx 会采用注入的资源加载器来获取真实的 Bundle 内容
+Lynx 通过 `LynxTemplateProvider` 获取 Bundle 数据。创建以下加载器文件并加入应用 target，确认实现文件出现在 **Build Phases > Compile Sources** 中。
 
-你可以使用多种方式获取 Bundle 的资源内容，在这里我们选择将 Bundle 的内容内置在应用中:
-
-1. 首先请将[快速上手](/guide/start/quick-start)阶段生成的 Bundle 文件或者将下面的文件下载到本机上，然后按照如下步骤将文件内置：
-
-:::note
-
-Bundle 示例:
-**https://unpkg.com/@lynx-example/hello-world/dist/main.lynx.bundle**
-
-:::
-
-
-:::note
-
-内置文件步骤：
-- 在项目的目标设置中，选择目标 Target;
-- 选择 Build Phases 选项卡;
-- 在 Copy Bundle Resources 部分，点击加号按钮（+）以添加文件;
-
-:::
-
-
-2. 实现 Bundle 加载器
-
-<Tabs groupId='integrating-lynx-with-existing-app-ios'>
+<Tabs groupId="integrating-lynx-with-existing-app-ios">
 <Tab label="Objective-C">
 
 ```objective-c title="DemoLynxProvider.h"
@@ -258,29 +191,6 @@ NS_ASSUME_NONNULL_BEGIN
 NS_ASSUME_NONNULL_END
 ```
 
-</Tab>
-<Tab label="Swift">
-
-:::tip
-
-Lynx 是使用 Objective-C 构建的项目，如果你使用的是 Swift 工程，请使用 [Bridging Header](https://developer.apple.com/documentation/swift/importing-objective-c-into-swift) 引入所需的 Lynx 头文件。
-
-:::
-
-``` objective-c title="YourTarget-Bridging-Header.h"
-#import <Lynx/LynxConfig.h>
-#import <Lynx/LynxEnv.h>
-#import <Lynx/LynxTemplateProvider.h>
-#import <Lynx/LynxView.h>
-```
-
-</Tab>
-</Tabs>
-
-<div style={{ marginBottom: 20 }} />
-
-<Tabs groupId='integrating-lynx-with-existing-app-ios'>
-<Tab label="Objective-C">
 <CodeFold height={360} toggle>
 
 ```objective-c title="DemoLynxProvider.m"
@@ -314,8 +224,10 @@ Lynx 是使用 Objective-C 构建的项目，如果你使用的是 Swift 工程�
 
 </CodeFold>
 </Tab>
-
 <Tab label="Swift">
+
+第 2 步的桥接头提供下面用到的 Lynx 类型。
+
 <CodeFold height={360} toggle>
 
 ```swift title="DemoLynxProvider.swift"
@@ -343,17 +255,14 @@ class DemoLynxProvider: NSObject, LynxTemplateProvider {
 </Tab>
 </Tabs>
 
-<div style={{ marginBottom: 30 }} />
+### 创建并显示 LynxView
 
-### 构造基础 LynxView
+将以下完整示例放入应用会显示的 `ViewController`，保留其他已有逻辑。确认窗口或 storyboard 的入口指向这个控制器。
 
-按照如下的方式构造一个最基础的 LynxView 实例：
-
-<Tabs groupId='integrating-lynx-with-existing-app-ios'>
+<Tabs groupId="integrating-lynx-with-existing-app-ios">
 <Tab label="Objective-C">
-<CodeFold height={360} toggle>
 
-```objective-c title="ViewController.m" {9-17}
+```objective-c title="ViewController.m"
 #import <Lynx/LynxView.h>
 #import "ViewController.h"
 #import "DemoLynxProvider.h"
@@ -371,16 +280,18 @@ class DemoLynxProvider: NSObject, LynxTemplateProvider {
     lynxView.preferredLayoutHeight = self.view.frame.size.height;
     lynxView.layoutWidthMode = LynxViewSizeModeExact;
     lynxView.layoutHeightMode = LynxViewSizeModeExact;
+    lynxView.frame = self.view.bounds;
+    lynxView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.view addSubview:lynxView];
+    [lynxView loadTemplateFromURL:@"main.lynx" initData:nil];
 }
 @end
 ```
 
-</CodeFold>
 </Tab>
 <Tab label="Swift">
-<CodeFold height={360} toggle>
 
-```swift title=ViewController.swift {8-17}
+```swift title=ViewController.swift
 import UIKit
 
 class ViewController: UIViewController {
@@ -398,133 +309,22 @@ class ViewController: UIViewController {
     lynxView.preferredLayoutHeight = self.view.frame.size.height
     lynxView.layoutWidthMode = .exact
     lynxView.layoutHeightMode = .exact
-  }
-}
-
-```
-
-</CodeFold>
-</Tab>
-</Tabs>
-
-<div style={{ marginBottom: 30 }} />
-
-### 将 LynxView 添加到视图
-
-然后将 LynxView 添加到应用视图中：
-
-<Tabs groupId='integrating-lynx-with-existing-app-ios'>
-<Tab label="Objective-C">
-<CodeFold height={360} toggle>
-
-```objective-c title="ViewController.m" {13}
-#import <Lynx/LynxView.h>
-
-#import "ViewController.h"
-#import "DemoLynxProvider.h"
-
-@implementation ViewController
-
-- (void)viewDidLoad {
-  [super viewDidLoad];
-
-  // ...
-
-  [self.view addSubview:lynxView];
-}
-
-@end
-```
-
-</CodeFold>
-</Tab>
-<Tab label="Swift">
-<CodeFold height={360} toggle>
-
-```swift title="ViewController.swift" {10}
-import UIKit
-
-class ViewController: UIViewController {
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-
-    // ...
-
+    lynxView.frame = self.view.bounds
+    lynxView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     self.view.addSubview(lynxView)
-  }
-}
-
-```
-
-</CodeFold>
-</Tab>
-</Tabs>
-
-<div style={{ marginBottom: 30 }} />
-
-### 渲染视图
-
-当你完成以上步骤之后，你就已经完成了 LynxView 初始化的全部工作，调用 `lynxView.loadTemplateFromURL` 方法，即可将对应的 Bundle 渲染到 LynxView 视图上，
-
-<Tabs groupId='integrating-lynx-with-existing-app-ios'>
-<Tab label="Objective-C">
-<CodeFold height={360} toggle>
-
-```objective-c title="ViewController.m" {13}
-#import <Lynx/LynxView.h>
-
-#import "ViewController.h"
-#import "DemoLynxProvider.h"
-
-@implementation ViewController
-
-- (void)viewDidLoad {
-  [super viewDidLoad];
-
-  // ...
-
-  [lynxView loadTemplateFromURL:@"main.lynx" initData:nil];
-}
-
-@end
-```
-
-</CodeFold>
-</Tab>
-<Tab label="Swift">
-<CodeFold height={360} toggle>
-
-```swift title="ViewController.swift" {10}
-import UIKit
-
-class ViewController: UIViewController {
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-
-    // ...
-
     lynxView.loadTemplate(fromURL: "main.lynx", initData: nil)
   }
 }
 
 ```
 
-</CodeFold>
 </Tab>
 </Tabs>
 
-然后你将在屏幕上看到如下内容：
+传入的模板名是 `main.lynx`，加载器会补上 `.bundle` 扩展名。运行 Debug 模拟器应用，应看到下面的页面，且 Xcode 控制台没有模板或 JavaScript 错误；再构建 iOS 真机架构的 Release 配置。仅构建成功或应用启动成功，还不能证明页面已渲染。
 
 <center>
   <img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/doc/hello-world-showcase-ios.png" width="200" />
 </center>
 
-</Steps>
-
-恭喜你，现在你现在已经完成了 Lynx Engine 集成的全部工作！
-
-## 4. 进入 Lynx 世界
-
-现在你已经将 Lynx 集成到你的应用中了。请参考[开发](/guide/start/quick-start)和[调试](/guide/devtool/panels)文档进一步在 Lynx 的世界里遨游吧！
+如果页面空白，先检查 `main.lynx.bundle` 的资源归属、加载器返回的数据，以及当前显示的控制器。接入完成后，可继续阅读[开发](/guide/start/quick-start)和[调试](/guide/devtool/panels)文档。
