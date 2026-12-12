@@ -1,17 +1,13 @@
-// TODO: Match the parser's CR/LF/CRLF line counting in offsetAt and pointAt;
-// standalone CR currently maps diagnostics to the wrong line.
 function offsetAt(text, line, column) {
-  let offset = 0;
+  const newline = /\r\n|[\r\n]/g;
   for (let current = 1; current < line; current++) {
-    const newline = text.indexOf('\n', offset);
-    if (newline < 0) return text.length;
-    offset = newline + 1;
+    if (!newline.test(text)) return text.length;
   }
-  return Math.min(offset + column - 1, text.length);
+  return Math.min(newline.lastIndex + column - 1, text.length);
 }
 
 export function pointAt(text, offset) {
-  const lines = text.slice(0, offset).split('\n');
+  const lines = text.slice(0, offset).split(/\r\n|[\r\n]/);
   return { line: lines.length, column: lines.at(-1).length + 1 };
 }
 
