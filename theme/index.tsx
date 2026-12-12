@@ -342,5 +342,6 @@ const Link = forwardRef<HTMLAnchorElement, BaseLinkProps>((props, ref) => {
 
 export { Link }; // override Link from @rspress/core/theme-original
 export { EditLink } from './EditLink';
+export { Steps } from './Steps';
 
 export * from '@rspress/core/theme-original';
