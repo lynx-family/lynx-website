@@ -76,7 +76,6 @@ jobs:
           python-version: '3.13'
 
       - name: Setup Node and PNPM
-        id: setup
         uses: ./.github/actions/setup-node-pnpm
 
       - name: Case Check
@@ -92,13 +91,6 @@ jobs:
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Save pnpm Store
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.setup.outputs.cache-hit != 'true'
-        uses: lynx-infra/cache/save@5c6160a6a4c7fca80a2f3057bb9dfc9513fcb732
-        with:
-          path: ${{ steps.setup.outputs.store-path }}
-          key: ${{ steps.setup.outputs.cache-key }}
 
       - name: Skills Package Integration Test
         run: node --test scripts/sync-skills-docs.test.mjs

@@ -1,16 +1,5 @@
 name: Setup Node and PNPM
-description: Set up repository-pinned Node and PNPM with a shared store cache.
-
-outputs:
-  store-path:
-    description: pnpm store directory for the cache writer
-    value: ${{ steps.store.outputs.path }}
-  cache-key:
-    description: Key to save after a cache miss
-    value: ${{ steps.store.outputs.key }}
-  cache-hit:
-    description: Whether the exact store cache was restored
-    value: ${{ steps.restore.outputs.cache-hit }}
+description: Set up repository-pinned Node and PNPM.
 
 runs:
   using: composite
@@ -23,21 +12,6 @@ runs:
       with:
         node-version-file: '.node-version'
         package-manager-cache: false
-
-    - name: Locate pnpm Store
-      id: store
-      shell: bash
-      run: |
-        store_path="$(pnpm store path)"
-        echo "path=$store_path" >> "$GITHUB_OUTPUT"
-        echo "key=website-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package.json', 'pnpm-lock.yaml') }}" >> "$GITHUB_OUTPUT"
-
-    - name: Restore pnpm Store
-      id: restore
-      uses: lynx-infra/cache/restore@5c6160a6a4c7fca80a2f3057bb9dfc9513fcb732
-      with:
-        path: ${{ steps.store.outputs.path }}
-        key: ${{ steps.store.outputs.key }}
 
 # Checkout must happen before this local action. Each caller installs its own
 # dependencies explicitly and chooses whether lifecycle scripts should run.
