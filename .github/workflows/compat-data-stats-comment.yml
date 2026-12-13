@@ -9,17 +9,18 @@ on:
 jobs:
   post-comment:
     name: Post Comment
-    runs-on: lynx-ubuntu-26.04-medium
+    runs-on: ubuntu-latest
     if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' }}
     permissions:
       pull-requests: write
 
     steps:
       - name: Download Artifact
-        uses: lynx-infra/download-artifact@dc0e183cc7050dff1fedf646a76bbcc33e2847ac
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: compat-data-stats-comment-attempt-${{ github.event.workflow_run.run_attempt }}
+          name: compat-data-stats-comment
           run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Post PR Comment
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
