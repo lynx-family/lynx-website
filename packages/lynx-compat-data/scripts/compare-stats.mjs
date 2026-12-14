@@ -103,7 +103,7 @@ function fmtDeltaPct(before, after) {
 }
 
 let md = '<!-- lynx-compat-data-stats -->\n';
-md += '## Lynx Compat Data Stats\n\n';
+md += '## Lynx API Compatibility Stats\n\n';
 
 // Platform API total (used for coverage denominator)
 const baseTotal =
