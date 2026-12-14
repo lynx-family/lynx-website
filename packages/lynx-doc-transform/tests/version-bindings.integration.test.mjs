@@ -5,6 +5,7 @@ import {
   mkdir,
   readdir,
   readFile,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -191,6 +192,14 @@ test(
   },
 );
 
+// Publish each test state in one step so a rebuild cannot read an empty
+// file between creation (or truncation) and the write.
+async function writeWatchedFile(file, content) {
+  const temporary = `${file}.tmp`;
+  await writeFile(temporary, content);
+  await rename(temporary, file);
+}
+
 for (const mode of ['build', 'dev']) {
   for (const { input, initial } of [
     ...['valid', 'invalid', 'missing'].map((initial) => ({
@@ -226,7 +235,7 @@ for (const mode of ['build', 'dev']) {
           '`{{version:LYNX}} {{version:LYNX_DEV}} {{version:PRIMJS}} {versionJson.LYNX_VERSION}`',
         );
         const writeVersion = (version) =>
-          writeFile(
+          writeWatchedFile(
             versionFile,
             JSON.stringify({
               LYNX_VERSION: version,
@@ -235,7 +244,7 @@ for (const mode of ['build', 'dev']) {
           );
         const writeInput = (value) =>
           dependencyVersionsFile
-            ? writeFile(
+            ? writeWatchedFile(
                 dependencyVersionsFile,
                 JSON.stringify({
                   LYNX: { from: 'LYNX_VERSION' },
@@ -247,7 +256,7 @@ for (const mode of ['build', 'dev']) {
         if (dependencyVersionsFile) await writeVersion('4.2.0');
         if (initial === 'valid') await writeInput('4.2.0');
         else if (initial === 'invalid')
-          await writeFile(watchedInput, '{invalid json');
+          await writeWatchedFile(watchedInput, '{invalid json');
         const seen = new Map();
         const compiled = new Map();
         let cycle = Promise.withResolvers();
@@ -357,7 +366,7 @@ for (const mode of ['build', 'dev']) {
         await waitForCycle(initial !== 'valid', '4.2.0');
         await writeInput('5.1.0');
         await waitForCycle(false, '5.1.0');
-        await writeFile(watchedInput, '{invalid json');
+        await writeWatchedFile(watchedInput, '{invalid json');
         await waitForCycle(true);
         await writeInput('6.0.0');
         await waitForCycle(false, '6.0.0');
