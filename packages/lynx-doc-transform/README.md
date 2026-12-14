@@ -12,7 +12,7 @@ site can install it from its pinned website submodule:
 {
   "devDependencies": {
     "@lynx-js/lynx-doc-transform": "file:./path/to/website/packages/lynx-doc-transform",
-    "@rsbuild/core": "2.3.3"
+    "@rsbuild/core": "2.3.9"
   }
 }
 ```
@@ -183,7 +183,7 @@ contracts and running the listed parser, binding, and integration tests.
 
 Edits validate their original substring and cannot overlap. MagicString emits
 a high-resolution map from transformed Markdown to original Markdown.
-**Rspress 2.1.5's MDX loader discards incoming source maps**; this plugin cannot
+**Rspress 2.2.0's MDX loader discards incoming source maps**; this plugin cannot
 provide an end-to-end JavaScript-to-original-MDX map until that upstream
 loader supports map composition. CI's existing source-line semantics remain
 unchanged.

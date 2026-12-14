@@ -123,6 +123,9 @@ function postprocessLLMs(
     base = base.startsWith('/') ? base : `/${base}`;
   }
 
+  const toAbsoluteUrl = (url: string) =>
+    url.startsWith('/') && !url.startsWith('//') ? `${prefix}${url}` : url;
+
   const root = fromMarkdown(markdown);
 
   let segments = segmentByH2(root);
@@ -147,7 +150,7 @@ Below is a full list of available APIs of Lynx:
 
       // to abs path
       forEachType('link', root, (link) => {
-        link.url = `${prefix}${link.url}`;
+        link.url = toAbsoluteUrl(link.url);
       });
 
       llmsTxtByPath['/api/llms.txt'] = toMarkdown(
@@ -180,8 +183,11 @@ Below is a full list of available APIs of Lynx:
 
   // filter unwanted links
   forEachType('link', appendixSectionAst, (link, parent) => {
+    const path = link.url.startsWith(`${prefix}/`)
+      ? link.url.slice(prefix.length)
+      : link.url;
     // Normalize: “/3.4/x/y.md” -> “/x/y.md”
-    const url = link.url.replace(/^\/(?:next|\d+(?:\.\d+)*)?/, '');
+    const url = path.replace(/^\/(?:next|\d+(?:\.\d+)*)?/, '');
     if (
       parent &&
       (linksRefedInAgentsMD.has(url) ||
@@ -200,7 +206,7 @@ Below is a full list of available APIs of Lynx:
 
   // add prefix (e.g. https://lynxjs.org)
   forEachType('link', appendixSectionAst, (link) => {
-    link.url = `${prefix}${link.url}`;
+    link.url = toAbsoluteUrl(link.url);
   });
 
   // filter "empty" list item or list item without any link

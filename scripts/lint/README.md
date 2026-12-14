@@ -34,8 +34,8 @@ each module dependency.
 
 ## MDX parser adapter
 
-The MDX config uses `eslint-plugin-mdx`'s flat parser configuration with only
-the consolidation rule enabled. `remark.mjs` loads GFM and CJK syntax from
+The MDX config uses `eslint-plugin-mdx`'s flat parser configuration with
+`no-duplicate-imports` enabled. `remark.mjs` loads GFM and CJK syntax from
 `@lynx-js/lynx-doc-transform/parser`'s `documentationRemarkPlugins` export.
 `mdx-processor.mjs` reuses that package's `prepareDocumentation` to remove
 frontmatter and escape Rspress heading IDs, then maps diagnostics through its
@@ -54,6 +54,19 @@ Use `{{version:LYNX}}`, `{{version:LYNX_DEV}}`, or `{{version:PRIMJS}}` instead.
 This authoring gate shares the MDX ownership scope above and leaves frontmatter,
 JSX/ESM, and fence metadata alone. The packaged compiler retains legacy support
 for downstream consumers.
+
+### Leading style blocks
+
+`lynx/no-leading-style` reports each top-level `<style>` element (including
+`<style jsx>`) before the first body content. The shared parser removes
+frontmatter. Whitespace, imports, exports, empty or comment-only MDX
+expressions, and link and footnote definitions do not start the body.
+A heading, prose, code example, nonempty expression, or other JSX element
+starts the body. The check also handles single-line styles parsed as JSX
+inside a leading paragraph.
+
+The check stops at that boundary. It leaves inline and fenced code, JSX
+attributes such as `style={{ ... }}`, nested elements, and later styles alone.
 
 ## MDX component prop type check
 

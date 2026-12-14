@@ -15,6 +15,11 @@ import {
   Experimental,
   Required,
   Columns,
+  Table,
+  Figure,
+  Caption,
+  InlineIcon,
+  CopyButton,
   Mermaid,
   YouTubeIframe,
   VideoList,
@@ -162,19 +167,23 @@ Organize content by platform.
 
 ### Columns
 
-Split content into columns. Pass `titles` prop for column headers.
+Use `Columns` for side-by-side comparisons. Each rendered direct child becomes one column; wrap several paragraphs or components in a `div` to keep them together. Labels in `titles` follow the same order as the columns.
+
+Columns share the available width and wrap when they no longer fit. The default preferred width is `20rem` per column, with a `1rem` gap. On a narrower container, a column shrinks to fit. Use `minWidth` and `gap` to adjust the layout; numeric values are pixels.
 
 ```tsx
-<Columns titles={['Left Column', 'Right Column']}>
+<Columns titles={['Left Column', 'Right Column']} minWidth={240} gap={16}>
   <div>Content for the left column.</div>
   <div>Content for the right column.</div>
 </Columns>
 ```
 
-<Columns titles={['Left Column', 'Right Column']}>
+<Columns titles={['Left Column', 'Right Column']} minWidth={240} gap={16}>
   <div>Content for the left column.</div>
   <div>Content for the right column.</div>
 </Columns>
+
+`className`, `style`, and native `div` attributes target the outer container. Column content keeps its authored order when wrapping. Use `Columns` for visual grouping and Markdown tables for facts that need row/column relationships. `ResponsiveDualColumn` remains available for existing partitioned layouts.
 
 ### Responsive Dual Column
 
@@ -234,7 +243,199 @@ console.log('Hidden code');
 
 </CodeFold>
 
+## Tables
+
+### Markdown Tables
+
+Prefer Markdown for simple text, links, and inline code. The theme supplies table styling and horizontal scrolling when the table is wider than its container.
+
+```markdown
+| Task                      | Component    |
+| ------------------------- | ------------ |
+| Screenshot with a caption | `Figure`     |
+| Icon beside text          | `InlineIcon` |
+| Side-by-side content      | `Columns`    |
+```
+
+| Task                      | Component    |
+| ------------------------- | ------------ |
+| Screenshot with a caption | `Figure`     |
+| Icon beside text          | `InlineIcon` |
+| Side-by-side content      | `Columns`    |
+
+### Table
+
+Start with a Markdown table. When its syntax cannot express the layout you need, use `Table` from `@lynx` to write native table markup with the same Rspress styling and horizontal scrolling. In the example below, the “Media” header spans two rows. Other reasons to use `Table` include a cell that spans columns or contains a list or multiple paragraphs.
+
+To give the table a visible name, put an optional native `<caption>` first, before `<thead>`. Use `scope` on header cells to identify the rows or columns they describe.
+
+Body rows highlight on hover by default. Set `rowHover={false}` on `Table` to disable the highlight, for example when the table only arranges images side by side.
+
+```tsx
+<Table>
+  <caption>Documentation component choices</caption>
+  <thead>
+    <tr>
+      <th scope="col">Content</th>
+      <th scope="col">Component</th>
+      <th scope="col">Usage</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="rowgroup" rowSpan={2}>
+        Media
+      </th>
+      <td>
+        <code>Figure</code>
+      </td>
+      <td>
+        <p>A screenshot with an optional caption.</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <code>InlineIcon</code>
+      </td>
+      <td>An icon within a sentence.</td>
+    </tr>
+  </tbody>
+</Table>
+```
+
+<Table>
+  <caption>Documentation component choices</caption>
+  <thead>
+    <tr>
+      <th scope="col">Content</th>
+      <th scope="col">Component</th>
+      <th scope="col">Usage</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="rowgroup" rowSpan={2}>
+        Media
+      </th>
+      <td>
+        <code>Figure</code>
+      </td>
+      <td>
+        <p>A screenshot with an optional caption.</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <code>InlineIcon</code>
+      </td>
+      <td>An icon within a sentence.</td>
+    </tr>
+  </tbody>
+</Table>
+
+`className`, `style`, and `ref` on `Table` target the native `<table>` inside the scroll container. To style only the caption, set its own `className` or `style`, for example `<caption style={{ textAlign: 'center' }}>…</caption>`. Use [API Tables](#api-tables) for generated API compatibility data.
+
 ## Media & Embeds
+
+### Figure
+
+Use `Figure` for a screenshot with space around it. Pass `src` and `alt` for a single image. The optional `caption` renders a native `<figcaption>` below the content.
+
+```tsx
+<Figure
+  src={screenshot}
+  alt="Matching source files in DevTools"
+  mode="wide"
+  maxHeight={400}
+  caption="Search results"
+/>
+```
+
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/sources/search-panel.png"
+  alt="DevTools Search panel showing matching source files"
+  mode="wide"
+  maxHeight={400}
+  caption="Search results in the DevTools Sources panel."
+/>
+
+Use `Image` on its own for a block image without figure spacing. To style the image or pass native image attributes such as `loading`, compose it inside the figure instead of passing `src` to `Figure`:
+
+```tsx
+import { Caption, Figure, Image } from '@lynx';
+
+<Figure>
+  <Image
+    src={foldingGif}
+    alt="The page adapts as the window narrows"
+    width={480}
+    height={360}
+    mode="full"
+    loading="lazy"
+    style={{ borderRadius: 12 }}
+  />
+  <Caption as="figcaption" tone="primary">
+    Folding
+  </Caption>
+</Figure>;
+```
+
+`className`, `style` and `ref` target the native element: `<figure>` on `Figure` and `<img>` on `Image`. A figure has `16px` vertical margins plus `12px` vertical padding. If the parent supplies all spacing, set `style={{ margin: 0, paddingBlock: 0 }}` on `Figure`.
+
+`Figure` centers direct `Image` children and its `caption` by default. Use `align="start"` to align them with the start of the surrounding text, for example in a sequence of steps. Use `align="end"` for the opposite edge. A `Caption` written as a child takes its own `align` prop.
+
+Choose a display preset with `mode`:
+
+| Mode                   | Display width                                         |
+| ---------------------- | ----------------------------------------------------- |
+| `default` (or omitted) | Keep the image's own width; shrink to fit the column. |
+| `compact`              | Same as `default`, with a 500px limit.                |
+| `wide`                 | Same as `default`, with an 800px limit.               |
+| `full`                 | Fill the column, even if the image is smaller.        |
+
+Use `maxWidth={750}` for an exact pixel cap. It replaces the preset's limit without exceeding the column width. For example, `mode="full" maxWidth={750}` fills the column up to 750px.
+
+On both `Image` and the single-image `Figure`, `width` and `height` are native pixel dimensions that can reserve the aspect ratio before loading. Use `maxHeight` for a display height limit (a pixel number or CSS length). On `Image`, explicit image styles take precedence.
+
+In a Markdown list, leave a blank line before a block image and indent the entire JSX block to the item's content column. Components follow the same MDX nesting rules as native elements.
+
+### Caption
+
+Use `Caption` for an independent visible label, for example below a video. It defaults to a `<div>` with centered `14px` secondary text and a `12px` top margin. For a figure caption, use `as="figcaption"` as the first or last direct child of `Figure`. Supply either this child or the `caption` prop.
+
+```tsx
+<Caption align="left" size={14} tone="secondary">
+  Recorded on an Android device.
+</Caption>
+```
+
+<Caption align="left" size={14} tone="secondary">
+  Recorded on an Android device.
+</Caption>
+
+Defaults are centered text, `14px` font size, secondary text color, and `12px` top spacing. `className`, `style`, and native `div` attributes target the caption element.
+
+### InlineIcon
+
+Use `InlineIcon` for an image within a sentence. `size` sets its height in pixels, defaulting to `24`; the width keeps the image's proportions unless `width` is supplied. The default horizontal margin is `4px` on each side and the default `verticalAlign` is `middle`.
+
+```tsx
+Open <InlineIcon
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/sources/more-options.png"
+  alt=""
+  size={20}
+  margin={4}
+/> **More options** to find additional actions.
+```
+
+Open <InlineIcon
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/sources/more-options.png"
+  alt=""
+  size={20}
+  margin={4}
+/> **More options** to find additional actions.
+
+`src` and `alt` are required. Use `alt=""` when adjacent text already names the icon; otherwise supply its meaning. `className`, `style`, and other image attributes target the `img`. Use `width` only when an independent width is needed, because it can change the image's proportions.
 
 ### YouTube
 
@@ -312,6 +513,18 @@ See [Documenting APIs](./api) for details on `<APITable>` and `<APISummary>`.
 ```
 
 ## Documentation Utilities
+
+### CopyButton
+
+Copy plain text with localized feedback beside the button. Supply the text and, optionally, a `contentName` such as `JSON`; the button supplies the copy action in the current page language.
+
+```tsx
+<CopyButton text='{"enabled":true}' contentName="JSON" />
+```
+
+<CopyButton text='{"enabled":true}' contentName="JSON" />
+
+Success or failure appears at the control and is announced to assistive technology. Feedback resets after two seconds. `label`, `copiedLabel`, and `errorLabel` override the translated labels; `disabled` prevents copying. `className` and `style` target the native button. Keep clipboard callbacks in this component rather than adding event handlers to MDX.
 
 ### Edit This
 

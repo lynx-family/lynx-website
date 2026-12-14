@@ -140,6 +140,70 @@ test('representative integration pages keep mixed alias and fragment preludes va
   }
 });
 
+test('style diagnostics count CR, LF, and CRLF as single line breaks', async () => {
+  for (const newline of ['\r', '\n', '\r\n']) {
+    const result = await lint(
+      ['{/* comment */}', '', '  <style jsx />'].join(newline),
+    );
+    assert.deepEqual(
+      result.messages.map(({ ruleId, line, column }) => [ruleId, line, column]),
+      [['lynx/no-leading-style', 3, 3]],
+    );
+  }
+});
+
+test('leading style blocks retain source positions across the MDX prelude', async () => {
+  const result = await lint(
+    [
+      '---',
+      'title: "示例"',
+      '---',
+      "import A from 'pkg';",
+      '',
+      'export const label = "Example";',
+      '',
+      '[link]: /example',
+      '',
+      '{/* comment */}',
+      '<style jsx>{`p { color: red; }`}</style>',
+      '',
+      '{/* more */} <style>p</style>',
+      '',
+      '# Body',
+      '<style />',
+    ].join('\r\n'),
+  );
+  assert.deepEqual(
+    result.messages.map(({ ruleId, severity, line, column }) => [
+      ruleId,
+      severity,
+      line,
+      column,
+    ]),
+    [
+      ['lynx/no-leading-style', 2, 11, 1],
+      ['lynx/no-leading-style', 2, 13, 14],
+    ],
+  );
+});
+
+test('only executable styles before body content fail admission', async () => {
+  for (const body of [
+    '# Heading',
+    'Prose <style>p</style>',
+    '`<style jsx />`',
+    '~~~mdx\n<style />\n~~~',
+    '<div style={{ color: "red" }} />',
+    '<Card><style /></Card>',
+    '{label}',
+  ]) {
+    const result = await lint(
+      'export const label = "<style />";\n\n' + body + '\n\n<style jsx />',
+    );
+    assert.deepEqual(result.messages, [], body);
+  }
+});
+
 test('legacy version authoring diagnostics apply only to maintained MDX code regions', async () => {
   const source = [
     '---',
@@ -293,7 +357,7 @@ test('CLI audits tracked MDX and explicit paths with the shared ownership policy
   const file = 'docs/en/路径 example.mdx';
   const intro = 'sharedDocs/introDocs/component/Introduction.mdx';
   write(file, duplicate);
-  write(intro, duplicate);
+  write(intro, duplicate + '\n\n<style>\np\n</style>');
   write('docs/en/prose.md', duplicate + '\n\n<Unclosed>');
   write('docs/en/lynxtron/generated.mdx', '<Unclosed>');
   write('docs/en/api/build/generated.mdx', '<Unclosed>');
@@ -313,6 +377,7 @@ test('CLI audits tracked MDX and explicit paths with the shared ownership policy
   const failed = run();
   assert.equal(failed.status, 1, failed.stderr);
   assert.match(failed.stderr, /no-duplicate-imports/);
+  assert.match(failed.stderr, /lynx\/no-leading-style/);
   assert.match(failed.stderr, /introDocs\/component\/Introduction\.mdx/);
   assert.doesNotMatch(
     failed.stderr,
@@ -322,6 +387,7 @@ test('CLI audits tracked MDX and explicit paths with the shared ownership policy
   const introduction = run([intro]);
   assert.equal(introduction.status, 1, introduction.stderr);
   assert.match(introduction.stderr, /no-duplicate-imports/);
+  assert.match(introduction.stderr, /lynx\/no-leading-style/);
   write(file, "import { A, B } from 'pkg';");
   write(intro, "import { A, B } from 'pkg';");
   const passed = run();
