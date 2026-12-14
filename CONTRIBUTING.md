@@ -203,6 +203,13 @@ check limits.
 
 ### Writing Style
 
+Give each Markdown/MDX page using the `doc` (default) or `doc-wide` layout
+one nonempty H1 in both HTML and exported Markdown. Home and custom layouts
+own their heading structure. Prefer `# Title` for a hand-written guide.
+A frontmatter `title` rendered by the layout or a title supplied by imported
+content works equally well. Shared fragments do not need their own H1.
+**Validate** checks the [built pages and explicit exceptions](./scripts/ci/README.md#published-page-headings).
+
 Keep English and Chinese document headings consistent in count, order, and
 level. Heading text should follow the language of each page.
 
