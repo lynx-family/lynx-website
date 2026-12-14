@@ -106,6 +106,31 @@ such as `[--icon-size:20px]` is valid in scanned source, but document MDX is not
 part of the hosts' normal content globs. Documentation must not rely on a new
 utility class being emitted.
 
+### Steps Heading Hierarchy
+
+Within each `Steps`, the shallowest direct heading level (H2–H6) defines
+the primary steps. Use that level for every primary step. Deeper headings
+such as global and local registration remain unnumbered subsections.
+Write primary headings directly inside `Steps`. Imported fragments can
+own complete procedures or supply body content.
+
+Each independent procedure starts at 1. Nest `Steps` only for an ordered
+subprocedure and use deeper headings for its steps. HTML keeps Rspress's
+local counters (1, 2) in each group. `theme/steps.scss` uses `:has()` to
+suppress markers on subsections. Browsers without `:has()` retain the
+original Rspress numbering. The original HTML component receives unchanged
+children, preserving both explicit anchors and generated heading IDs.
+
+Page Markdown, Copy Markdown and `llms-full.txt` use parent prefixes
+(`1.1.`, `1.2.`) to express nesting without the HTML layout. Rspress 2.2.0
+passes Markdown strings interleaved with JSX to the SSG-MD branch of
+`theme/Steps.tsx`. Parsing these together keeps inline JSX in its heading
+and excludes headings inside quotes, lists and code blocks.
+
+Run `node --test scripts/steps-markdown.integration.test.mjs` to check
+HTML heading targets, Markdown hierarchy, body content and agreement
+between page Markdown and `llms-full.txt` in a production build.
+
 ## React Component Style
 
 - Prefer function components and Hooks for new or updated React components.
