@@ -52,7 +52,7 @@
 | Build, generators, or downstream interfaces   | [Deployment Portability](./CONTRIBUTING.md#deployment-portability), [Downstream Compatibility](./CONTRIBUTING.md#downstream-compatibility)                                                                 |
 | Resolver aliases and import checks            | [Alias Contract Guide](./scripts/alias-contracts/README.md), [Host-Root Imports](./CONTRIBUTING.md#host-root-imports)                                                                                      |
 | Compatibility data or API documentation links | [Compatibility Data](./CONTRIBUTING.md#compatibility-data), [Site-specific Statistics](./packages/lynx-compat-data/README.md#site-specific-statistics)                                                     |
-| lynx-ui source pin, docs, and examples        | [lynx-ui update skill](./.agents/skills/lynx-ui-docs-update/SKILL.md)                                                                                                                                      |
+| lynx-ui guide writing and source pins         | [lynx-ui documentation skill](./.agents/skills/lynx-ui-docs-update/SKILL.md)                                                                                                                               |
 
 ## Automated Review
 

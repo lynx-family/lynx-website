@@ -1,9 +1,51 @@
 ---
 name: lynx-ui-docs-update
-description: Refresh the lynx-ui source pin, published examples, generated docs, and Go highlights. Use when asked to update lynx-ui.version or synchronize lynx-ui documentation and examples.
+description: Write and review lynx-ui component guides, or refresh the lynx-ui source pin, published examples, generated docs, and Go highlights.
 ---
 
 # lynx-ui documentation update
+
+## Write or review a component guide
+
+Read the existing page, a comparable component guide, and the runnable
+example source before drafting. For a writing-only change, use this section
+with the [writing](../../../CONTRIBUTING.md#writing-style) and
+[Go](../../../CONTRIBUTING.md#go-components) checks. Use the refresh workflow
+below when the source pin or published examples need to change.
+
+1. Start with a small task a first-time reader can run. Name the action and
+   what should happen, then explain the smallest piece of code that makes it
+   work. Introduce prerequisites and optional concepts where a reader first
+   needs them.
+2. Add concrete use cases under **Examples**. Show the first practical
+   opt-in on the main page, including what changes from the basic example.
+   For Sheet, open a simple panel first, then show how to expand it and scroll
+   a long list. Link from that example to specific follow-on tasks such as
+   pinning a footer or changing when a swipe collapses the panel.
+3. Use a separate tab for a multi-step integration when it needs its own
+   explanation. Follow [Swiper's pattern](../../../sharedDocs/introDocs/lynx-ui-swiper/Introduction.mdx)
+   of linking to advanced usage from the relevant main-page example. Name
+   tabs for the reader's task. When readers must choose among layout
+   strategies, illustrate what moves or stays in each state, explain when
+   to choose each strategy, then pair it with a runnable example and show
+   how to wire it into an app.
+4. Follow the neighboring component pages for section order and heading
+   depth. For the Swiper-style introduction, place **Structure** after
+   **Examples** and show alternative public compositions when they change
+   the component tree. Keep English and Chinese headings and example intent
+   aligned.
+
+Edit website-owned guides in `sharedDocs/introDocs/`. For API descriptions
+and supporting-type selection, edit the source in lynx-ui and regenerate
+before synchronizing. Review the rendered guide and generated API in both
+languages, including links to specific examples and API sections.
+
+Open every affected **Web** and **Preview** tab on the rendered page. Try the
+documented controls and play the recording from its published URL. For a
+gesture that Web handles differently, describe what readers can do in Web
+and show the native interaction in Preview. Label any simulated host
+behavior. When using a hosted PR preview, confirm it serves the updated
+example and recording before sharing the link.
 
 ## Establish the baseline
 
@@ -90,8 +132,9 @@ Do not remove an exception merely because a commit claims to fix it.
 
 Retain these documentation contracts:
 
-- API fragments own H2 `API`, top-level entities use H3, and nested groups
-  use H4. Do not reintroduce duplicate API headings in introductions.
+- TypeDoc owns the `Component API` and optional `Supporting Types` H2
+  sections. Entities use H3. Keep the generated anchors and let those
+  fragments supply the API headings.
 - Chinese package READMEs continue sharing `APIReference.mdx` until a full
   localized API body exists; do not create title-only Chinese copies.
 - Newly synchronized package docs do not automatically become public routes.
