@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { parseExampleData } = require('./lynx-example.js');
 
-const revision = 'f1ca0606dec447992fc89b54c7e021c4e01f8817';
+const revision = '216132e41906dbe0845b275a472796ef846880f6';
 const repository = 'https://github.com/lynx-family/lynx-ui';
 const output = path.resolve('.lynx-ui-source/packages/lynx-ui-tooltip');
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'tooltip-preview-'));
