@@ -269,6 +269,7 @@ const Search = () => {
 
 export { default as BeforeDocContent } from './BeforeDocContent';
 export { default as Layout } from './Layout';
+export { FallbackHeading } from './FallbackHeading';
 export { HomeLayout, Search };
 
 type BaseLinkProps = Parameters<typeof BaseLink>[0];
