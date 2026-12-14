@@ -26,6 +26,11 @@ export type SiteI18nText = Record<
   | 'all_versions'
   | 'rspeedy.migration.notice'
   | 'rspeedy.migration.action'
+  | 'sdk.since.released'
+  | 'sdk.since.tooltip'
+  | 'sdk.since.ahead'
+  | 'sdk.since.description'
+  | 'sdk.since.releases'
   | 'learn.gallery'
   | 'learn.product-detail',
   Record<string, string>

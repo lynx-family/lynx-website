@@ -16,6 +16,7 @@
   `release/*`. Follow the documented backport direction and eligibility rules.
 - Preserve downstream interfaces and coordinate compatibility changes with
   consumers. Keep internal-only content and behavior in the in-house repository.
+- Import shared modules through their [stable entries](./src/README.md#ownership-and-naming).
 - Choose imports by what moves together downstream. Within one relocation
   unit, prefer relative paths; across units, use an entry the
   [import contract](./scripts/alias-contracts/README.md) permits for that
