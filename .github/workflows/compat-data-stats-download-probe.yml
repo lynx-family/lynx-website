@@ -1,0 +1,47 @@
+name: Compat Data Stats Download Probe
+
+# workflow_run uses the default branch's configuration. Edit the experiment
+# PR description after Generate Stats succeeds to test the branch's download.
+on:
+  pull_request:
+    types: [edited]
+    branches: [feat/compat-stats-lynx-runners]
+
+jobs:
+  download:
+    name: Probe Cross-Run Download
+    if: ${{ github.event.changes.body && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: lynx-ubuntu-26.04-medium
+    timeout-minutes: 5
+    permissions:
+      actions: read
+
+    steps:
+      - name: Find Successful Stats Run
+        id: producer
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { head } = context.payload.pull_request;
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              ...context.repo,
+              workflow_id: 'compat-data-stats.yml',
+              event: 'pull_request',
+              branch: head.ref,
+              head_sha: head.sha,
+              status: 'success',
+              per_page: 1,
+            });
+            const [run] = data.workflow_runs;
+            if (!run) {
+              throw new Error('Generate Stats has not succeeded for this PR head.');
+            }
+            core.info(`Downloading from ${run.html_url} (attempt ${run.run_attempt})`);
+            core.setOutput('run-id', String(run.id));
+            core.setOutput('run-attempt', String(run.run_attempt));
+
+      - name: Download Artifact
+        uses: lynx-infra/download-artifact@dc0e183cc7050dff1fedf646a76bbcc33e2847ac
+        with:
+          name: compat-data-stats-comment-attempt-${{ steps.producer.outputs.run-attempt }}
+          run-id: ${{ steps.producer.outputs.run-id }}
