@@ -8,6 +8,37 @@ import {
   pointAt,
 } from '../documentation-source-map.mjs';
 
+function* leadingStyles(tree) {
+  for (const block of tree.children) {
+    // MDX can wrap a single-line JSX pair in a Markdown paragraph.
+    const nodes = block.type === 'paragraph' ? block.children : [block];
+    for (const node of nodes) {
+      // Skip prelude nodes that do not start the document body.
+      if (
+        node.type === 'mdxjsEsm' ||
+        node.type === 'definition' ||
+        node.type === 'footnoteDefinition' ||
+        (node.type === 'text' && !node.value.trim()) ||
+        ((node.type === 'mdxFlowExpression' ||
+          node.type === 'mdxTextExpression') &&
+          node.data.estree.body.length === 0)
+      ) {
+        continue;
+      }
+      // Report each leading style block until the first body node.
+      if (
+        (node.type === 'mdxJsxFlowElement' ||
+          node.type === 'mdxJsxTextElement') &&
+        node.name === 'style'
+      ) {
+        yield node.position.start;
+        continue;
+      }
+      return;
+    }
+  }
+}
+
 /** Adapt Rspress input to ESLint without offering edits to prepared text. */
 export function createMdxProcessor() {
   const inputs = new Map();
@@ -49,11 +80,25 @@ export function createMdxProcessor() {
       });
       // Authoring policy belongs to the site; the shared compiler retains
       // legacy support for consuming sites that have not migrated yet.
+      const hasLegacyBinding = source.includes('{versionJson.');
       if (
-        source.includes('{versionJson.') &&
-        !messages.some(({ fatal }) => fatal)
+        messages.some(({ fatal }) => fatal) ||
+        (!hasLegacyBinding && !source.includes('<style'))
       ) {
-        const { ranges } = parseDocumentationCode(filename, source);
+        return mappedMessages;
+      }
+
+      const { tree, ranges } = parseDocumentationCode(filename, source);
+      for (const { line, column } of leadingStyles(tree)) {
+        mappedMessages.push({
+          ruleId: 'lynx/no-leading-style',
+          severity: 2,
+          message:
+            'Remove the leading <style> block. Use shared MDX components or move styles into a component stylesheet.',
+          ...originalPoint(line, column),
+        });
+      }
+      if (hasLegacyBinding) {
         for (const { start, end } of ranges) {
           for (const match of source
             .slice(start, end)

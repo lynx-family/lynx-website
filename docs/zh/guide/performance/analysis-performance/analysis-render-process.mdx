@@ -1,11 +1,4 @@
-import { NextSteps } from '@lynx';
-
-<style>{`
-  .full_image {
-    width: 750px;
-    margin: 20px;
-  }
-`}</style>
+import { NextSteps, Figure } from '@lynx';
 
 # 渲染耗时分析
 
@@ -17,11 +10,17 @@ import { NextSteps } from '@lynx';
 
 Lynx 页面的渲染整体上分为首帧渲染和更新渲染两种类型，Lynx SDK 内部会分别生成 [LoadBundleEntry](/api/lynx-api/performance-api/performance-entry/load-bundle-entry) 和 [PipelineEntry](/api/lynx-api/performance-api/performance-entry/pipeline-entry) 描述渲染流程的阶段耗时。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/timing_demo_trace_overview.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/timing_demo_trace_overview.png"
+  alt="Timing 轨道中的渲染流水线标记"
+/>
 
 当点击某个气泡时，详情面板中会展示此次渲染流程的各个子阶段执行时序图以及各个子阶段的耗时。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/timing_demo_trace_detail_panel.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/timing_demo_trace_detail_panel.png"
+  alt="Timing 详情面板中的渲染阶段与耗时"
+/>
 
 下面将详细介绍两种渲染类型的各个组成阶段及对应的 Trace 事件名称，便于后续通过 Trace 事件进行问题定位和排查。
 
@@ -29,7 +28,10 @@ Lynx 页面的渲染整体上分为首帧渲染和更新渲染两种类型，Lyn
 
 首帧渲染耗时如下，主要包含 LoadBundle 和 Paint 两部分。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/timing_demo_trace_load_bundle.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/timing_demo_trace_load_bundle.png"
+  alt="首帧渲染的 LoadBundle 与 Paint 阶段"
+/>
 
 ### LoadBundle
 
@@ -67,7 +69,10 @@ Lynx 页面的渲染整体上分为首帧渲染和更新渲染两种类型，Lyn
 
 更新渲染主要由后台线程驱动 UI 树的更新和绘制，与首帧渲染的主要区别在于 [Framework Rendering](/guide/spec#framework-rendering) 部分。下面以 ReactLynx 3 为例，重点描述差异部分的执行。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/timing_demo_trace_pipeline_entry.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/timing_demo_trace_pipeline_entry.png"
+  alt="Trace 中更新渲染流水线的各阶段"
+/>
 
 ### Diff Changes
 

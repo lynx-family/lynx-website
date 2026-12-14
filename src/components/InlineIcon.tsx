@@ -1,5 +1,15 @@
+import classNames from 'classnames';
 import type { CSSProperties, ImgHTMLAttributes } from 'react';
+import styles from './InlineIcon.module.scss';
 
+type InlineIconStyle = CSSProperties & {
+  '--inline-icon-size'?: string;
+  '--inline-icon-width'?: string;
+  '--inline-icon-margin'?: string;
+  '--inline-icon-align'?: CSSProperties['verticalAlign'];
+};
+
+/** An image within a sentence. Other native image attributes target the `img`. */
 export interface InlineIconProps extends Omit<
   ImgHTMLAttributes<HTMLImageElement>,
   'height' | 'width'
@@ -8,38 +18,48 @@ export interface InlineIconProps extends Omit<
   src: string;
   /** Alt text for accessibility — required */
   alt: string;
-  /** Icon size in pixels. Applied to both width and height unless `width` is set separately. Defaults to `20`. */
+  /**
+   * Display height in pixels (default: `24`). Unless `width` is set, the browser
+   * scales the width proportionally to preserve the image's aspect ratio.
+   */
   size?: number;
-  /** Override width independently from `size`. */
+  /** Override the display width in pixels. This can change the image's proportions. */
   width?: number;
   /** Horizontal margin in pixels around the icon. Defaults to `4`. */
   margin?: number;
-  /** Vertical alignment relative to surrounding text. Defaults to `'middle'`. */
+  /** CSS vertical alignment relative to surrounding text; numbers are pixels. Defaults to `'middle'`. */
   verticalAlign?: CSSProperties['verticalAlign'];
+  /** Additional classes on the `img`, merged with its default class. */
+  className?: string;
+  /** Inline styles on the `img`; can override its defaults and explicit size, width, margin, or alignment. */
+  style?: CSSProperties;
 }
 
 export const InlineIcon = ({
   src,
   alt,
-  size = 24,
+  size,
   width,
-  margin = 4,
-  verticalAlign = 'middle',
+  margin,
+  verticalAlign,
+  className,
   style,
   ...rest
 }: InlineIconProps) => {
+  const iconStyle: InlineIconStyle = {
+    '--inline-icon-size': size === undefined ? undefined : `${size}px`,
+    '--inline-icon-width': width === undefined ? undefined : `${width}px`,
+    '--inline-icon-margin': margin === undefined ? undefined : `${margin}px`,
+    '--inline-icon-align':
+      typeof verticalAlign === 'number' ? `${verticalAlign}px` : verticalAlign,
+    ...style,
+  };
   return (
     <img
       src={src}
       alt={alt}
-      style={{
-        display: 'inline-block',
-        verticalAlign,
-        height: size,
-        width: width ?? 'auto',
-        margin: `0 ${margin}px`,
-        ...style,
-      }}
+      className={classNames(styles.icon, className)}
+      style={iconStyle}
       {...rest}
     />
   );

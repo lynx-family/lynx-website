@@ -1,9 +1,4 @@
-<style>{`
-  .full_image {
-    width: 750px;
-    margin: 20px;
-  }
-`}</style>
+import { Figure } from '@lynx';
 
 # ReactLynx Rendering Pipeline
 
@@ -13,10 +8,10 @@ This article uses the [hello-world](https://github.com/lynx-family/lynx-examples
 - Understand the event distribution and timing relationships of each key stage in the Trace view
 - Learn how to use the Trace tool to accurately locate performance bottlenecks in the rendering process
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/reactlynx-overview-trace.png"
   alt="Trace Render Pipeline"
-  className="full_image"
+  maxWidth={750}
 />
 
 ## First-frame Rendering
@@ -27,58 +22,58 @@ This article uses the [hello-world](https://github.com/lynx-family/lynx-examples
 
 After the page starts, it first [downloads](/guide/spec.html#load) the Bundle。
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/download_lynx_bundle_trace.png"
   alt="Trace Render Pipeline"
-  className="full_image"
+  maxWidth={750}
 />
 
 ### Load Bundle
 
 Once the bundle is downloaded, it enters the loading stage.
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/first-screen-render-pipeline-in-trace-latest.png"
   alt="Trace Render Pipeline"
-  className="full_image"
+  maxWidth={750}
 />
 
 #### Parse Bundle
 
 During the bundle loading stage, the content of the bundle—such as CSS stylesheets, scripts, and page configurations—is first [parsed](/guide/spec.html#parse)
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/decode-lynx-bundle-trace.png"
   alt="Trace Render Pipeline"
-  className="full_image"
+  maxWidth={750}
 />
 
 #### Execute MTS
 
 After parsing the bundle, the [Engine thread](/guide/spec.html#engine-thread-historically-known-as-tasm-thread) virtual machine executes the [MTS](/guide/spec.html#main-thread-script-or-mts).
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/execute-main-scripts-latest.png"
   alt="Trace Render Pipeline"
-  className="full_image"
+  maxWidth={750}
 />
 
 #### Execute BTS
 
 Meanwhile, the [background thread](/guide/spec.html#background-scripting-thread-historically-known-as-js-thread) virtual machine loads, parses, and executes the [BTS](/guide/spec.html#background-thread-script-or-bts).
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/backgound-script-execute-latest.png"
   alt="Execute Background Script"
-  className="full_image"
+  maxWidth={750}
 />
 
 During BTS execution, you can observe the creation process of components.
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/background-thread-create-component-thread-latest.png"
   alt="Background Thread Create Component"
-  className="full_image"
+  maxWidth={750}
 />
 
 :::tip
@@ -117,10 +112,10 @@ Taking the [hello-world](https://github.com/lynx-family/lynx-examples/blob/main/
 
 In Trace, you can observe the complete process of creating Elements and setting their Events, Classes, and other attributes.
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/construct-element-tree-trace.jpeg"
   alt="Trace Render Pipeline"
-  className="full_image"
+  maxWidth={750}
 />
 
 #### Resolve
@@ -128,30 +123,30 @@ In Trace, you can observe the complete process of creating Elements and setting 
 During the [Resolve](/guide/spec.html#resolve) stage, the Element’s className, inline styles, and other attributes are parsed to determine the Element’s style, and the [layout node tree](/guide/spec.html#layout-node-tree) is created.
 As shown below, the Resolve stage covers the complete execution flow and the parsing of styles for `<view className="Background" />`.
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/resolve-in-trace.png"
   alt="Trace Render Pipeline"
-  className="full_image"
+  maxWidth={750}
 />
 
 #### Layout
 
 The [layout](/guide/spec.html#layout) stage measures and lays out the layout nodes. The following example shows the layout process of the `<text>Tap the logo and have fun!</text>` node.
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/layout-in-trace.png"
   alt="Trace Render Pipeline"
-  className="full_image"
+  maxWidth={750}
 />
 
 #### Flush
 
 After the layout is complete, [platform UIs](/guide/spec.html#platform-ui) are created, with various attributes and layout information set.
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/create-platform-ui-trace.png"
   alt="Create Platform UI"
-  className="full_image"
+  maxWidth={750}
 />
 
 :::tip
@@ -183,20 +178,20 @@ In the [hello-world](https://github.com/lynx-family/lynx-examples/blob/main/exam
 
 When the system’s rendering callback occurs, the platform UI completes its first-screen drawing.
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/draw-in-trace.png"
   alt="Draw Platform UI"
-  className="full_image"
+  maxWidth={750}
 />
 
 ## Update Rendering Process
 
 Taking the [hello-world](https://github.com/lynx-family/lynx-examples/blob/main/examples/hello-world/) project as an example, clicking the Logo triggers an update, which demonstrates the component update rendering flow.
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/reactlynx-re-rendering-trace.png"
   alt="Draw Platform UI"
-  className="full_image"
+  maxWidth={750}
 />
 
 ### Trigger the Click Event
@@ -214,10 +209,10 @@ const onTap = useCallback(() => {
 }, [alterLogo]);
 ```
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/touch-event-trace.png"
   alt="Touch Event Process"
-  className="full_image"
+  maxWidth={750}
 />
 
 The App component updates the state of alterLogo in the click event callback.
@@ -235,38 +230,38 @@ After updating the component state, the component diff process is triggered, and
 
 The following image shows the diff process for the App component:
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/component-diff-process.png"
   alt="Component Diff Process"
-  className="full_image"
+  maxWidth={750}
 />
 
 ### Component Update Synchronization
 
 After the component diff is complete, the update information is synchronized to the Engine thread, driving subsequent UI changes. In Trace, clicking the `CallLepusMethod` event allows you to see the UI update process after component diff is complete.
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/sync-change-to-ui-thread-latest.png"
   alt="Sync Diff To UI Thread"
-  className="full_image"
+  maxWidth={750}
 />
 
 ### UI Update
 
 The Engine thread shows the update process of the Element tree. As shown below, the Element tree removes one element and adds a new image element.
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/element-update-process.png"
   alt="Sync Diff To UI Thread"
-  className="full_image"
+  maxWidth={750}
 />
 
 After the Element update is complete, the layout and UI are updated again.
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/ui-update-process.png"
   alt="Sync Diff To UI Thread"
-  className="full_image"
+  maxWidth={750}
 />
 
 ### Trigger useEffect Callback
@@ -287,8 +282,8 @@ useEffect(() => {
 }, [alterLogo]);
 ```
 
-<img
+<Figure
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/useeffect-callback-trace.png"
   alt="useEffect Callback"
-  className="full_image"
+  maxWidth={750}
 />

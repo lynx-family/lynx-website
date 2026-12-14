@@ -15,6 +15,11 @@ import {
   Experimental,
   Required,
   Columns,
+  Table,
+  Figure,
+  Caption,
+  InlineIcon,
+  CopyButton,
   Mermaid,
   YouTubeIframe,
   VideoList,
@@ -162,19 +167,23 @@ import {
 
 ### 列 (Columns)
 
-将内容分为多列。传递 `titles` 属性以设置列标题。
+使用 `Columns` 并排展示需要对比的内容。每个实际渲染的直接子元素对应一列；将多个段落或组件包在同一个 `div` 中，可让它们留在同一列。`titles` 中的标签与各列顺序一致。
+
+各列共享可用宽度，放不下时自动换行。每列默认期望宽度为 `20rem`，列间距为 `1rem`；容器更窄时，列会缩小以适应容器。使用 `minWidth` 和 `gap` 调整布局，数值的单位为像素。
 
 ```tsx
-<Columns titles={['左列', '右列']}>
+<Columns titles={['左列', '右列']} minWidth={240} gap={16}>
   <div>左列内容。</div>
   <div>右列内容。</div>
 </Columns>
 ```
 
-<Columns titles={['左列', '右列']}>
+<Columns titles={['左列', '右列']} minWidth={240} gap={16}>
   <div>左列内容。</div>
   <div>右列内容。</div>
 </Columns>
+
+`className`、`style` 和原生 `div` 属性作用于外层容器。换行后内容仍按编写顺序排列。`Columns` 适合视觉分组，需要表达行列关系的数据应使用 Markdown 表格。现有的分区布局仍可使用 `ResponsiveDualColumn`。
 
 ### 响应式双列 (Responsive Dual Column)
 
@@ -234,7 +243,199 @@ console.log('隐藏代码');
 
 </CodeFold>
 
+## 表格 (Tables)
+
+### Markdown 表格 (Markdown Tables)
+
+简单的文本、链接和行内代码优先使用 Markdown 表格。主题提供表格样式；表格比容器宽时，可横向滚动。
+
+```markdown
+| 内容         | 组件         |
+| ------------ | ------------ |
+| 带图注的截图 | `Figure`     |
+| 文字旁的图标 | `InlineIcon` |
+| 并排内容     | `Columns`    |
+```
+
+| 内容         | 组件         |
+| ------------ | ------------ |
+| 带图注的截图 | `Figure`     |
+| 文字旁的图标 | `InlineIcon` |
+| 并排内容     | `Columns`    |
+
+### 表格组件 (Table)
+
+优先写 Markdown 表格。需要的结构用 Markdown 表格语法表达不了时，再用 `@lynx` 的 `Table`：行和单元格用原生 HTML 标签编写，仍然沿用 Rspress 默认表格的样式和横向滚动。例如，下表的“媒体”表头横跨两行；需要合并列，或在单元格里放列表、多段文字时，也适合用 `Table`。
+
+需要表格标题时，把原生 `<caption>` 写在 `<Table>` 内的最前面，放在 `<thead>` 之前。表头上的 `scope` 用来标明它描述哪些行或列。
+
+鼠标悬停时，表体行默认会高亮。如果表格只用于并排展示图片，可以在 `Table` 上设置 `rowHover={false}` 关闭高亮。
+
+```tsx
+<Table>
+  <caption>文档组件选择</caption>
+  <thead>
+    <tr>
+      <th scope="col">内容</th>
+      <th scope="col">组件</th>
+      <th scope="col">用法</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="rowgroup" rowSpan={2}>
+        媒体
+      </th>
+      <td>
+        <code>Figure</code>
+      </td>
+      <td>
+        <p>截图，可附带图注。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <code>InlineIcon</code>
+      </td>
+      <td>句子中的图标。</td>
+    </tr>
+  </tbody>
+</Table>
+```
+
+<Table>
+  <caption>文档组件选择</caption>
+  <thead>
+    <tr>
+      <th scope="col">内容</th>
+      <th scope="col">组件</th>
+      <th scope="col">用法</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="rowgroup" rowSpan={2}>
+        媒体
+      </th>
+      <td>
+        <code>Figure</code>
+      </td>
+      <td>
+        <p>截图，可附带图注。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <code>InlineIcon</code>
+      </td>
+      <td>句子中的图标。</td>
+    </tr>
+  </tbody>
+</Table>
+
+`Table` 上的 `className`、`style` 和 `ref` 作用于滚动容器内的原生 `<table>`。如果只想调整表格标题，在 `<caption>` 上设置 `className` 或 `style` 即可，例如 `<caption style={{ textAlign: 'center' }}>…</caption>`。生成的 API 兼容性数据使用 [API 表格](#api-表格-api-tables)。
+
 ## 媒体与嵌入 (Media & Embeds)
+
+### 图片与图注 (Figure)
+
+需要在截图与正文之间留白时，使用 `Figure`。单张图片只需传入 `src` 和 `alt`；可选的 `caption` 会在内容下方渲染原生 `<figcaption>`。
+
+```tsx
+<Figure
+  src={screenshot}
+  alt="DevTools 中匹配到的源文件"
+  mode="wide"
+  maxHeight={400}
+  caption="搜索结果"
+/>
+```
+
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/sources/search-panel.png"
+  alt="DevTools 搜索面板中匹配到的源文件"
+  mode="wide"
+  maxHeight={400}
+  caption="DevTools Sources 面板中的搜索结果。"
+/>
+
+不需要 `Figure` 留白的块级图片可以单独使用 `Image`。需要设置图片样式或 `loading` 等原生图片属性时，将 `Image` 放进 `Figure`，不在 `Figure` 上传 `src`：
+
+```tsx
+import { Caption, Figure, Image } from '@lynx';
+
+<Figure>
+  <Image
+    src={foldingGif}
+    alt="窗口变窄时页面随之调整"
+    width={480}
+    height={360}
+    mode="full"
+    loading="lazy"
+    style={{ borderRadius: 12 }}
+  />
+  <Caption as="figcaption" tone="primary">
+    折叠
+  </Caption>
+</Figure>;
+```
+
+`className`、`style` 和 `ref` 均作用于组件自己的原生元素：`Figure` 对应 `<figure>`，`Image` 对应 `<img>`。`Figure` 容器上下各有 `16px` 外边距和 `12px` 内边距。若外层布局已提供间距，在 `Figure` 上设置 `style={{ margin: 0, paddingBlock: 0 }}`。
+
+`Figure` 默认将直接放在其中的 `Image` 和 `caption` 属性生成的图注居中。编写操作步骤等内容时，可用 `align="start"` 让它们与正文起始侧对齐；用 `align="end"` 则对齐到另一侧。手动写在 `Figure` 内的 `Caption` 可通过自己的 `align` 属性独立设置。
+
+用 `mode` 选择图片的展示方式：
+
+| 模式                | 显示宽度                                 |
+| ------------------- | ---------------------------------------- |
+| `default`（或省略） | 保留图片自身宽度，超过所在栏宽度时缩小。 |
+| `compact`           | 与 `default` 相同，另设 500px 上限。     |
+| `wide`              | 与 `default` 相同，另设 800px 上限。     |
+| `full`              | 铺满所在栏，即使需要放大小图。           |
+
+需要精确上限时，使用 `maxWidth={750}`。它替换预设上限，但不会让图片超过栏宽。例如 `mode="full" maxWidth={750}` 会填满所在栏，最多 750px。
+
+`Image` 和单图 `Figure` 的 `width`、`height` 都是原生像素尺寸，可在加载前预留宽高比。用 `maxHeight` 设置显示高度上限，可传像素数值或 CSS 长度。`Image` 上显式设置的图片样式优先。
+
+在 Markdown 列表中插入块级图片时，在图片前留一个空行，并将整个 JSX 块缩进到列表项正文的位置。组件与原生元素遵循相同的 MDX 嵌套规则。
+
+### 图注 (Caption)
+
+用 `Caption` 为视频等内容添加独立说明。它默认渲染为 `<div>`，居中显示，字号 `14px`，使用次要文字颜色，上方间距 `12px`。作为图注时，使用 `as="figcaption"`，并把它放在 `Figure` 的第一个或最后一个直接子元素位置。图注子元素与 `caption` 属性二选一。
+
+```tsx
+<Caption align="left" size={14} tone="secondary">
+  在 Android 设备上录制。
+</Caption>
+```
+
+<Caption align="left" size={14} tone="secondary">
+  在 Android 设备上录制。
+</Caption>
+
+默认居中、字号为 `14px`、使用次要文字颜色，上方间距为 `12px`。`className`、`style` 和原生 `div` 属性作用于图注元素。
+
+### 行内图标 (InlineIcon)
+
+使用 `InlineIcon` 在句子中插入图片。`size` 设置像素高度，默认为 `24`；未设置 `width` 时，宽度保持图片比例。默认两侧各有 `4px` 间距，`verticalAlign` 默认为 `middle`。
+
+```tsx
+打开 <InlineIcon
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/sources/more-options.png"
+  alt=""
+  size={20}
+  margin={4}
+/> **更多选项**，查看其他操作。
+```
+
+打开 <InlineIcon
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/sources/more-options.png"
+  alt=""
+  size={20}
+  margin={4}
+/> **更多选项**，查看其他操作。
+
+`src` 和 `alt` 必填。相邻文字已说明图标名称时，使用 `alt=""`；否则提供图标含义。`className`、`style` 和其他图片属性作用于 `img`。只有需要独立宽度时才设置 `width`，因为它可能改变图片比例。
 
 ### YouTube
 
@@ -312,6 +513,18 @@ console.log('隐藏代码');
 ```
 
 ## 文档实用工具 (Documentation Utilities)
+
+### 复制按钮 (CopyButton)
+
+复制纯文本，并在按钮旁显示本地化反馈。提供文本，可选地用 `contentName` 指定内容名称（如 `JSON`）；按钮会按当前页面语言补上复制动作。
+
+```tsx
+<CopyButton text='{"enabled":true}' contentName="JSON" />
+```
+
+<CopyButton text='{"enabled":true}' contentName="JSON" />
+
+成功或失败信息显示在控件处，并通过辅助技术播报，两秒后恢复。`label`、`copiedLabel` 和 `errorLabel` 可覆盖翻译后的标签；`disabled` 禁止复制。`className` 和 `style` 作用于原生按钮。复制回调由此组件处理，MDX 不应添加事件处理器。
 
 ### 编辑此页 (Edit This)
 

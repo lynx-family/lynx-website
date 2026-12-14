@@ -2,12 +2,7 @@
 since: '3.2'
 ---
 
-<style>{`
-  .full_image {
-    width: 750px;
-    margin: 20px;
-  }
-`}</style>
+import { Figure } from '@lynx';
 
 # 原生模块性能分析
 
@@ -17,13 +12,19 @@ NativeModule 是 JavaScript 与原生应用之间的核心通信桥梁，通过�
 
 自 Lynx 3.2 版本起，Trace 页面新增了一个 NativeModule 的 Track，用于集中展示所有 NativeModule 调用记录。每个条目的长度是一次 NativeModule 发起请求至请求完成的整体耗时。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-track.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-track.png"
+  alt="Trace 轨道中汇总的 NativeModule 调用"
+/>
 
 **基础展示：** 点击 NativeModule Track 中的具体条目，可通过五种颜色标识直观呈现该次调用各阶段的粗略耗时。
 
 **详情面板：** 详细展示调用名称、入参信息及各阶段的精确耗时数据（包括参数转换、平台逻辑、线程切换等关键节点耗时）。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-timing-stage.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-timing-stage.png"
+  alt="NativeModule 调用详情与各阶段耗时"
+/>
 
 ## NativeModule 调用细节拆分
 
@@ -48,14 +49,20 @@ NativeModules.bridge.call(
 
 ### Trace 执行分析
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-normal.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-normal.jpeg"
+  alt="Trace 中 NativeModule 调用的五个阶段"
+/>
 NativeModule 调用可以划分为以下五个主要阶段：
 
 #### 1. 数据转换
 
 该阶段对应 Trace 中 `JSValueToPubValue` 时间段，主要将 JS 数据（示例代码中的第4-7行）转换成 Native 类型数据。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-1.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-1.png"
+  alt="Trace 中的 NativeModule 参数转换阶段"
+/>
 
 #### 2. 平台层功能实现
 
@@ -63,23 +70,35 @@ NativeModule 调用可以划分为以下五个主要阶段：
 
 其中，`CallPlatformImplemention` 发生在[后台线程](/guide/spec.html#background-scripting-thread-historically-known-as-js-thread)上，而 `CallPlatformImplemention` Trace 事件与 `NativeModule::PlatformCallbackStart` 之间的逻辑，通常是在其他线程中完成的。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-2.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-2.png"
+  alt="Trace 中的 NativeModule 平台实现阶段"
+/>
 
 #### 3. 等待后台线程执行 Callback
 
 该阶段对应 Trace 中从 `NativeModule::PlatformCallbackStart` 到 `NativeModule::Callback` 开始的时间段。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-3.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-3.jpeg"
+  alt="NativeModule 回调等待后台线程执行"
+/>
 #### 4. 返回结果类型转换
 
 该阶段对应 Trace 中 `PubValueToJSValue` 时间段，将平台层返回的数据转换为 JS 类型参数。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-4.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-4.png"
+  alt="Trace 中的 NativeModule 结果转换阶段"
+/>
 #### 5. Callback 执行
 
 该阶段对应 Trace 中 `InvokeCallback` 时间段，完成 JS 代码逻辑的执行（示例代码中的第10行）。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-5.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-5.png"
+  alt="Trace 中的 NativeModule JavaScript 回调执行"
+/>
 
 ## 特殊 NativeModule 调用
 
@@ -105,34 +124,52 @@ NativeModules.bridge.call(
 
 这类特殊的 NativeModule 调用可分为5个主要阶段。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special.jpeg"
+  alt="直接回调的 NativeModule 调用阶段"
+/>
 
 #### 1. 数据转换
 
 该阶段对应 Trace 中 `JSValueToPubValue` 时间段，主要将 JS 数据（示例代码中的第4-6行）转换成 Native 类型数据。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-1.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-1.jpeg"
+  alt="Trace 中直接回调调用的参数转换"
+/>
 
 #### 2. 平台层功能实现
 
 该阶段对应 Trace 中从 `CallPlatformImplementation` 到 `NativeModule::Callback`开始的时间段，Native 方法执行具体功能并返回平台层数据。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-2.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-2.jpeg"
+  alt="Trace 中直接回调调用的平台实现"
+/>
 
 #### 3. 返回结果类型转换
 
 该阶段对应 Trace 中 `PubValueToJSValue` 时间段，将平台层返回的数据转换为 JS 类型参数。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-3.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-3.jpeg"
+  alt="Trace 中直接回调调用的结果转换"
+/>
 
 #### 4. Callback 执行
 
 该阶段对应 Trace 中 `InvokeCallback` 时间段，完成 JS 代码逻辑的执行（示例代码中的第9行）。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-4.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-4.jpeg"
+  alt="Trace 中的直接回调执行"
+/>
 
 #### 5. 清理工作
 
 该阶段对应 Trace 中从 `InvokeCallback`结束到 `NativeModule::Invoke`结束的时间段，完成平台层的清理操作，并通知外部注册方 NativeModule 执行结束。
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-5.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-5.jpeg"
+  alt="直接回调后的 NativeModule 清理阶段"
+/>

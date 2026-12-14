@@ -93,8 +93,8 @@ their own contracts.
 `lint` runs both ESLint gates. `lint:react` covers duplicate imports, Hooks
 correctness, and the React authoring rules in the
 [theme and component guide](./src/README.md) for `src` and `theme`.
-`lint:mdx` checks duplicate imports and legacy version bindings in tracked,
-site-owned documentation.
+`lint:mdx` checks tracked, site-owned documentation for duplicate imports,
+legacy version bindings, and leading style blocks.
 See the [ESLint guide](./scripts/lint/README.md) for scope and parser contracts.
 
 ### Asset References
@@ -493,6 +493,25 @@ As with lynx-stack, synchronization makes these links site-relative only when
 the target page exists in this checkout. The website build checks the resulting
 internal links; the package's standalone preview checks its own pages and
 anchors. The generated edit links point to the original files in skills.
+
+## Basic MDX Components
+
+Do not put `<style>` or `<style jsx>` blocks before the document body.
+(Frontmatter, imports, exports, and MDX comments do not count as body content.)
+Keep custom styles in the component's stylesheet.
+
+Prefer Markdown for simple content. When a page needs layout or media styling,
+use the shared components from `@lynx` instead of repeating long HTML blocks
+and inline styles:
+
+- Use `Figure` for a screenshot with an optional caption, `Image` for a
+  standalone block image, `Caption` for a media label, and `InlineIcon` for an
+  icon within a sentence.
+- Use `Columns` for content that should sit side by side and wrap on narrow
+  screens. Use `Table` when cells need block content or span rows or columns.
+
+See the MDX component reference in [English](./docs/en/help/components.mdx)
+or [Chinese](./docs/zh/help/components.mdx) for examples.
 
 ## Theme and Component Design
 

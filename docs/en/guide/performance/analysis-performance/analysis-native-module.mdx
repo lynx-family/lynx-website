@@ -2,12 +2,7 @@
 since: '3.2'
 ---
 
-<style>{`
-  .full_image {
-    width: 750px;
-    margin: 20px;
-  }
-`}</style>
+import { Figure } from '@lynx';
 
 # NativeModule Invocation
 
@@ -17,13 +12,19 @@ NativeModule is the core communication bridge between JavaScript and native appl
 
 Since Lynx 3.2, the Trace page includes a NativeModule Track that aggregates all NativeModule invocations. Each item’s length reflects the overall duration from request initiation to completion.
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-track.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-track.png"
+  alt="NativeModule calls aggregated on a Trace track"
+/>
 
 Basic display: click an item in the NativeModule Track to view a color-coded breakdown of rough durations for each stage of the invocation.
 
 Details panel: shows the method name, input parameters, and precise per-stage durations (including parameter conversion, platform logic, thread switches, and other key nodes).
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-timing-stage.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-timing-stage.png"
+  alt="NativeModule call details and stage durations"
+/>
 
 ## Breakdown of NativeModule invocation details
 
@@ -48,14 +49,20 @@ NativeModules.bridge.call(
 
 ### Trace execution analysis
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-normal.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-normal.jpeg"
+  alt="Five stages of a NativeModule call in Trace"
+/>
 A NativeModule call can be divided into five main stages:
 
 #### 1. Parameter conversion
 
 This stage corresponds to `JSValueToPubValue` in Trace, where JS data (lines 4–7 in the code sample) is converted into native types.
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-1.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-1.png"
+  alt="NativeModule parameter conversion in Trace"
+/>
 
 #### 2. Platform-layer implementation
 
@@ -63,25 +70,37 @@ This stage corresponds to the time period in the Trace from the start of `CallPl
 
 Among them, the `CallPlatformImplemention` occurs on the [background thread](/guide/spec.html#background-scripting-thread-historically-known-as-js-thread), while the logic between the `CallPlatformImplementation` event and `NativeModule::PlatformCallbackStart` usually runs on other threads.
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-2.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-2.png"
+  alt="NativeModule platform implementation in Trace"
+/>
 
 #### 3. Waiting for the background thread to execute the callback
 
 This stage corresponds to `NativeModule::PlatformCallbackStart` and `NativeModule::Callback` in Trace.
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-3.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-3.jpeg"
+  alt="NativeModule callback waiting on the background thread"
+/>
 
 #### 4. Result conversion
 
 This stage corresponds to `PubValueToJSValue` in Trace, where platform-layer return data is converted into JS arguments.
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-4.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-4.png"
+  alt="NativeModule result conversion in Trace"
+/>
 
 #### 5. Callback execution
 
 This stage corresponds to `InvokeCallback` in Trace, which executes JS code logic (line 10 in the sample).
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-5.png" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-stage-5.png"
+  alt="NativeModule JavaScript callback execution in Trace"
+/>
 
 ## Special NativeModule calls
 
@@ -107,34 +126,52 @@ NativeModules.bridge.call(
 
 These special NativeModule calls can be divided into five main stages.
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special.jpeg"
+  alt="Stages of a NativeModule call with a direct callback"
+/>
 
 #### 1. Parameter conversion
 
 This stage corresponds to `JSValueToPubValue` in Trace, where JS data (lines 4–6 in the sample) is converted into native types.
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-1.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-1.jpeg"
+  alt="Direct callback call parameter conversion in Trace"
+/>
 
 #### 2. Platform-layer implementation
 
 This stage corresponds to the time period in the Trace from `CallPlatformImplementation` to the start of `NativeModule::Callback`, where the native method executes the specific functionality and returns platform-layer data.
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-2.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-2.jpeg"
+  alt="Direct callback call platform implementation in Trace"
+/>
 
 #### 3. Result conversion
 
 This stage corresponds to `PubValueToJSValue` in Trace, where platform-layer return data is converted into JS arguments.
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-3.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-3.jpeg"
+  alt="Direct callback call result conversion in Trace"
+/>
 
 #### 4. Callback execution
 
 This stage corresponds to `InvokeCallback` in Trace, which executes JS code logic (line 9 in the sample).
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-4.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-4.jpeg"
+  alt="Direct callback execution in Trace"
+/>
 
 #### 5. Cleanup
 
 This stage corresponds to the time period in the Trace from the end of `InvokeCallback` to the end of `NativeModule::Invoke`, where platform-layer cleanup is performed and external registrants are notified that the NativeModule call has completed.
 
-<img src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-5.jpeg" />
+<Figure
+  src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/nativemodule-invoke-special-stage-5.jpeg"
+  alt="NativeModule cleanup after a direct callback"
+/>
