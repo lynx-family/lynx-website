@@ -1,5 +1,33 @@
 # CI Checks
 
+## Published page headings
+
+Run the production build once and check its HTML and Markdown exports:
+
+```bash
+routes=$(mktemp)
+LYNX_PAGE_ROUTES_FILE="$routes" pnpm run build
+pnpm run check:page-headings "$routes"
+```
+
+The optional manifest records the real Rspress routes, languages, source
+paths and page types, including pages excluded from search. Keep it
+outside the published site. Pass the build output directory as the checker's
+second argument if it differs from `doc_build`. Normal builds do not write a
+manifest unless requested.
+
+Only Markdown/MDX pages using `doc` (the default) or `doc-wide` are checked.
+Home, custom, blank and 404 layouts, non-routed fragments and copied static assets
+are outside the document title contract. A document at an index URL is still checked.
+The checker accepts a nonempty title in page content, including an imported
+heading or a layout's frontmatter fallback. Notices may precede the H1.
+The exact-route allowlist permits a missing H1 on the English and Chinese
+Living Spec hosts (`/guide/spec`) and three existing empty placeholders:
+`/guide/interaction/storage`, `/ui/faqs`, and `/ui/troubleshooting`. Remove
+each placeholder exception when the page gains content or is retired. Empty
+or duplicate headings and missing output files still fail on these routes.
+Locale heading parity remains a separate source check.
+
 ## Asset References
 
 ```bash

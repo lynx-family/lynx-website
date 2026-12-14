@@ -291,6 +291,24 @@ export default defineConfig({
 function pluginValidateAndSanitizeGeneratedHtml(): RspressPlugin {
   return {
     name: 'validate-and-sanitize-generated-html',
+    async modifySearchIndexData(pages, isProd) {
+      // Rspress supplies all routes with parsed frontmatter here, before
+      // excluding homepages and search-disabled documents from its index.
+      const manifest = process.env.LYNX_PAGE_ROUTES_FILE;
+      if (isProd && manifest) {
+        await fs.writeFile(
+          manifest,
+          JSON.stringify(
+            pages.map(({ routePath, _relativePath, lang, frontmatter }) => ({
+              routePath,
+              relativePath: _relativePath,
+              lang,
+              pageType: frontmatter.pageType || 'doc',
+            })),
+          ),
+        );
+      }
+    },
     async afterBuild(config, isProd) {
       if (!isProd) {
         return;
