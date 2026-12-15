@@ -6,6 +6,8 @@ import { Moon } from './moon';
 import { WriteOnceRunAllPlatform } from './write-once-run-all-platform';
 import cls from 'classnames';
 import { useLang } from '@rspress/core/runtime';
+import { Link } from '@rspress/core/theme-original';
+import { getLangPrefix } from '@route-config';
 import { BorderBeam } from '../border-beam';
 import { ActionBtn } from './action-btn';
 import { FeatureItem } from './feature-item';
@@ -33,8 +35,7 @@ export interface FeatureCardItem {
    * Render the card's action buttons as a full-width vertical stack
    * (one button per row) instead of the default horizontal wrap with
    * fixed 191/390px widths. Use for cards whose actions are the focal
-   * content — e.g. the platform picker on Write Once, Render Anywhere
-   * or the framework picker on Framework Agnostic.
+   * content, such as the platform picker on Write Once, Render Anywhere.
    */
   stackedActions?: boolean;
   iconClass?: string;
@@ -42,6 +43,10 @@ export interface FeatureCardItem {
     text: string | React.ReactNode;
     link?: string;
     size: string;
+  }[];
+  linkGroups?: {
+    label?: { en: string; zh: string };
+    links: { label: string; href: string; icon: React.ComponentType }[];
   }[];
   customRender?: ReactNode;
 }
@@ -136,65 +141,42 @@ const featuresConfig: Record<FeaturesConfigKey, FeatureCardItem[]> = {
       customRender: <Moon />,
     },
     {
-      stackedActions: true,
       title: {
         en: 'Framework Agnostic',
         zh: '不止于一个框架',
       },
       desc: {
-        en: 'Lynx is a platform for frameworks. ReactLynx (official), Vue, Angular, Octane, and Miso all integrate through the same standardized APIs. All frameworks welcome.',
-        zh: 'Lynx 是一个面向框架的平台。ReactLynx（官方）、Vue、Angular、Octane 与 Miso 都通过同一套标准化 API 接入。欢迎所有框架加入。',
+        en: 'Build Lynx apps with your choice of framework and a shared set of platform APIs.',
+        zh: '选择你熟悉的框架，使用同一套 Lynx 平台 API 构建应用。',
       },
-      actions: [
+      linkGroups: [
         {
-          text: (
-            <Space>
-              <IconReactLynx />
-              React
-            </Space>
-          ),
-          size: 'large',
-          link: '/react/',
+          links: [{ label: 'ReactLynx', href: '/react/', icon: IconReactLynx }],
         },
         {
-          text: (
-            <Space>
-              <IconVueLynx />
-              Vue
-            </Space>
-          ),
-          size: 'large',
-          link: 'https://vue.lynxjs.org/',
-        },
-        {
-          text: (
-            <Space>
-              <IconAngularLynx />
-              Angular
-            </Space>
-          ),
-          size: 'large',
-          link: 'https://angularlynx.js.org/',
-        },
-        {
-          text: (
-            <Space>
-              <IconOctaneLynx />
-              Octane
-            </Space>
-          ),
-          size: 'large',
-          link: 'https://octanejs.dev',
-        },
-        {
-          text: (
-            <Space>
-              <IconMisoLynx />
-              Miso
-            </Space>
-          ),
-          size: 'large',
-          link: 'https://haskell-miso.org/',
+          label: { en: 'Community', zh: '社区维护' },
+          links: [
+            {
+              label: 'Vue Lynx',
+              href: 'https://vue.lynxjs.org/',
+              icon: IconVueLynx,
+            },
+            {
+              label: 'AngularLynx',
+              href: 'https://angularlynx.js.org/',
+              icon: IconAngularLynx,
+            },
+            {
+              label: 'Octane',
+              href: 'https://octanejs.dev',
+              icon: IconOctaneLynx,
+            },
+            {
+              label: 'Miso',
+              href: 'https://haskell-miso.org/',
+              icon: IconMisoLynx,
+            },
+          ],
         },
       ],
     },
@@ -344,6 +326,7 @@ const Features = ({
               styles['list-item'],
               !!item.isRowSet && styles['row-set'],
               item.stackedActions && styles['stacked-actions'],
+              item.linkGroups && styles['grouped-links'],
             )}
             key={index}
             id="hover-feature-item"
@@ -363,6 +346,41 @@ const Features = ({
             <div className={cls(styles['title'])}>{item.title[lang]}</div>
             <div className={cls(styles['desc'])}>{item.desc[lang]}</div>
             {item.customRender !== undefined && item.customRender}
+            {item.linkGroups?.map(({ label, links }, groupIndex) => (
+              <div
+                key={groupIndex}
+                className={styles['link-group']}
+                role={label && 'group'}
+                aria-label={label?.[lang]}
+              >
+                {label && (
+                  <div className={styles['group-label']} aria-hidden="true">
+                    {label[lang]}
+                  </div>
+                )}
+                <div className={styles['action-frame']}>
+                  {links.map(({ label, href, icon: Icon }) => (
+                    <Link
+                      key={href}
+                      href={
+                        href.startsWith('/')
+                          ? `${getLangPrefix(lang)}${href}`
+                          : href
+                      }
+                      className={styles['action-btn-frame']}
+                    >
+                      <span
+                        className={styles['framework-icon']}
+                        aria-hidden="true"
+                      >
+                        <Icon />
+                      </span>
+                      {label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ))}
             {!!item.actions?.length && (
               <div className={styles['action-frame']}>
                 {item.actions.map((action, actionIndex) => (
