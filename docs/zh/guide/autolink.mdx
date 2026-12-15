@@ -796,3 +796,86 @@ Autolink 在构建期运行。它会扫描 `node_modules` 中每个 npm 包的 `
 - **Lynxtron**：运行在宿主侧 Rspack 构建中，收集匹配到的原生包，把加载代码注入宿主 bundle，并让已加载库里的 Lynx 静态注册提供对应的原生模块和元件。
 
 Android、iOS 和 HarmonyOS 都只会在初始化阶段加载一次生成的 registry，因此宿主代码中不需要任何逐库的接入逻辑。
+
+## Node-API addon 原生库
+
+将 Node-API addon 打包为 Lynx 原生库时，需要使用支持 `nodeApiAddons` 清单字段的工具链。SDK、Autolink 插件与 addon 使用的 Weak Node-API 头文件应互相兼容。上文的工具可用性说明及平台支持表仍然适用，包括当前 HarmonyOS 的发布状态。
+
+### Android 源码构建与预编译 addon
+
+Android 原生库可以提供源码工程，由其 Gradle 构建打包 addon 共享库：
+
+```json
+{
+  "platforms": {
+    "android": {
+      "sourceDir": "android",
+      "providerClassName": null,
+      "nodeApiAddons": [
+        { "name": "DemoModule", "libraryName": "demo_module", "required": true }
+      ]
+    }
+  }
+}
+```
+
+`providerClassName: null` 表示仅含 addon、没有 Java library provider 的包。省略 `jniLibsDir` 时，Autolink 插件不会为该条目复制预编译二进制；应由 Android 源码工程自身的原生构建生成并打包。分发预编译库时，可增加 `jniLibsDir`，指向 npm 包内包含 `arm64-v8a/libdemo_module.so` 等 ABI 子目录的路径。
+
+`libraryName` 使用不含 `lib` 前缀和 `.so` 后缀的基本名称。应用配置的 ABI 应与实际打包的库匹配。addon 名称和库名允许字母、数字、下划线、点或连字符，不得包含 `..`。
+
+### iOS 静态注册
+
+```json
+{
+  "platforms": {
+    "ios": {
+      "sourceDir": "ios",
+      "podspecPath": "ios/DemoModule.podspec",
+      "nodeApiAddons": [
+        {
+          "name": "DemoModule",
+          "podName": "DemoModule",
+          "addonUseHeader": "addon_use.h"
+        }
+      ]
+    }
+  }
+}
+```
+
+podspec 需要包含 addon 的预编译或源码构建库，并导出生成的 `addon_use.h`。生成的 registry 通过该头文件保留静态 addon 注册符号。当前 CocoaPods Autolink 会先初始化 PrimJS/Weak Node-API bridge，再注册 addon；使用该生成路径时，应用不需要再次手动注册 addon。
+
+通过 CocoaPods 同时接入 `PrimJS` 和 `LynxWeakNodeAPI` 时，使用多个 pod project 隔离两者同名的 Node-API 头文件：
+
+```ruby
+install! 'cocoapods',
+         :generate_multiple_pod_projects => true,
+         :incremental_installation => true
+```
+
+### HarmonyOS 仅含 addon 的 HAR
+
+```json
+{
+  "platforms": {
+    "harmony": {
+      "packageDir": "harmony",
+      "providerExportName": null,
+      "nodeApiAddons": [
+        {
+          "name": "DemoModule",
+          "libraryName": "demo_module",
+          "initializerExportName": "initializeNodeApiAddon",
+          "required": true
+        }
+      ]
+    }
+  }
+}
+```
+
+HAR 必须导出 `initializerExportName` 指定的 ArkTS 函数。生成的 AppStartup registry 在全局 provider setup 前调用 addon initializer。required initializer 失败会使 AppStartup 失败；optional initializer 失败只记录日志，后续继续 setup provider。`providerExportName: null` 表示仅含 addon 的 HAR；省略该字段时，使用默认的 `LynxLibraryProviderImpl` 导出。
+
+### 验证消费应用
+
+安装 npm 库，执行平台常规依赖安装和构建步骤，检查生成的 registry 及打包后的原生库。从全新应用进程启动，通过宿主支持的 Node-API 接入调用一个 addon 导出方法。应覆盖 clean build 和每个支持的 ABI。Autolink 负责发现和注册打包的 addon，本身不定义新的应用层 JavaScript loader API。
