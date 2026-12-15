@@ -97,6 +97,27 @@ The following attributes can be applied to the above tags:
 | x, y                | Position coordinates.                                    |
 | x1, y1, x2, y2      | Line endpoints.                                          |
 
+## Color SVG content with currentColor
+
+On Android, iOS, and HarmonyOS, SVG content that uses `currentColor` can take its color from the Lynx element's CSS `color`. In SDK 4.3, CSS color is used as the fallback when the `current-color` attribute is not declared.
+
+```tsx
+const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16v16H4z"/></svg>';
+
+<svg content={icon} style="width: 24px; height: 24px; color: #dc2626;" />
+<svg
+  content={icon}
+  current-color="#2563eb"
+  style="width: 24px; height: 24px; color: #dc2626;"
+/>
+```
+
+The first icon uses CSS red; the second uses the explicit blue `current-color`. The SVG's own `fill="currentColor"` or `stroke="currentColor"` is necessary: an SVG path with a fixed fill is not recolored by this fallback.
+
+### Update and reset
+
+An explicitly declared `current-color` takes precedence even when CSS color changes. Remove that attribute to resume using the latest CSS color. An explicitly empty string still counts as a declaration, so it does not request CSS fallback. Test CSS updates while an override is present, removal of the override, and reuse of the same SVG element to check that the old color is not retained.
+
 <APIReference />
 
 ## Compatibility
