@@ -1,5 +1,4 @@
 import { AndroidOnly, IOSOnly, HarmonyOnly, VersionBadge } from '@lynx';
-import BindInputPaste from './bindinput-API.mdx';
 
 ## Attributes
 
@@ -201,7 +200,31 @@ bindinput = (e: InputInputEvent) => {};
 
 Input content changed
 
-<BindInputPaste />
+#### Detect a paste
+
+To detect a paste in `<input>`, check `event.detail.inputType` in the `bindinput` handler. This optional field is available on Android, iOS, and HarmonyOS starting with Lynx SDK 4.3.
+
+| Value | Meaning |
+| --- | --- |
+| `'paste'` | The platform detected a paste action. |
+| `'normal'` | The platform did not mark the change as a paste. |
+| `undefined` | The event omitted the field, for example on an older SDK. |
+
+If the field is absent, continue handling the input as usual. Lynx uses different values from the Web `InputEvent.inputType` property.
+
+```tsx
+function onInput(event: {
+  detail: { value: string; inputType?: 'paste' | 'normal' };
+}) {
+  console.log(event.detail.inputType ?? 'unavailable');
+}
+
+export function PasteExample() {
+  return <input bindinput={onInput} />;
+}
+```
+
+Type some text, then paste using the system text menu and compare the logged classifications. Avoid logging `detail.value` because it contains the user's text.
 
 
 ### `bindselection`
