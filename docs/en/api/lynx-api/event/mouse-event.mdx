@@ -39,6 +39,8 @@ After `alignMouseEventWithW3C` is enabled, when a mouse event is triggered, if a
 | 0     | primary mouse button   |
 | 1     | middle mouse button    |
 | 2     | secondary mouse button |
+| 3     | Back button            |
+| 4     | Forward button         |
 
 ### buttons
 
@@ -131,6 +133,19 @@ Indicates that the mouse pointer is moved onto the [`target`](./event#target) or
 Indicates that the mouse moves out of the activation area of [`target`](./event#target) for the first time. [`target`](./event#target) is the same as previous [`mouseenter`](#mouseenter)'s [`target`](./event#target).
 
 Note: the `mouseleave` event does not bubble, and it can't be captured by using [`capture-`](../../../guide/interaction/event-handling/event-propagation.mdx#event-handler-property) API.
+
+## Clay button compatibility
+
+On SDK 4.3, Clay reports `button` using W3C numbering when `alignMouseEventWithW3C` is enabled. For example, pressing the primary button reports `button === 0`; this does not mean that no button is held. Read `buttons` for the pressed-button bit field. The `buttons` field keeps its bit-field representation.
+
+```ts
+function inspectMouse(event: { button: number; buttons: number }) {
+  console.log('changed button', event.button);
+  console.log('pressed buttons', event.buttons);
+}
+```
+
+Use the callback with `mousedown` and `mouseup`, and compare primary, middle, secondary, and available side buttons. With `alignMouseEventWithW3C` disabled, Clay retains its legacy changed-button mask. Applications that previously treated `button` as a mask should update that interpretation when enabling W3C alignment.
 
 ## Compatibility
 

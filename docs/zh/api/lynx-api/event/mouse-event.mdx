@@ -39,6 +39,8 @@ button: number;
 | 0   | 主键（通常是左键） |
 | 1   | 中键               |
 | 2   | 次键（通常是右键） |
+| 3   | 后退键             |
+| 4   | 前进键             |
 
 ### buttons
 
@@ -131,6 +133,19 @@ clientY: number;
 表示鼠标首次移出 [`target`](./event#target) 的激活区域内，[`target`](./event#target) 是鼠标指针刚离开的 `element`。
 
 注意: `mouseleave` 事件不会冒泡，也无法使用 [`capture-`](../../../guide/interaction/event-handling/event-propagation.mdx#事件处理器属性) API捕获。
+
+## Clay 按键兼容行为
+
+在 SDK 4.3 上，开启 `alignMouseEventWithW3C` 后，Clay 使用 W3C 编号报告 `button`。例如按下主键时 `button === 0`，这不表示没有按住按键。需要读取已按住的按键集合时，应使用 `buttons`；其位掩码表示保持不变。
+
+```ts
+function inspectMouse(event: { button: number; buttons: number }) {
+  console.log('changed button', event.button);
+  console.log('pressed buttons', event.buttons);
+}
+```
+
+在 `mousedown` 和 `mouseup` 中使用该回调，对比主键、中键、次键及可用的侧键。关闭 `alignMouseEventWithW3C` 时，Clay 保留旧的变化按键掩码。此前将 `button` 当作位掩码的应用，开启 W3C 对齐时需要调整其解释方式。
 
 ## 兼容性
 
