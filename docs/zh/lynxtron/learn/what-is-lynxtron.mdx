@@ -55,6 +55,8 @@ UI 层就是标准的 Lynx。你可以使用 Lynx 支持的运行时 DSL（如 R
 
 Lynxtron 在单进程内，把主控能力和 Lynx 主线程能力放在主线程，把应用业务逻辑放在 Lynx 后台线程。Lynx 后台线程直接运行在 Node.js 上，但每个窗口的 BTS context 是隔离 context，不是 Node.js 全局环境，不能直接使用 Node.js 接口。多个窗口可以共享同一个后台线程，也可以为窗口分配独立后台线程；无论哪种方式，各窗口的 BTS context 仍然相互隔离；BTS 只能通过 `NativeModules.bridge` 或 [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx#使用-preload-scripts) 暴露的白名单能力访问 Node.js。
 
+所有窗口共用一个主线程是一种取舍。Electron 通常为每个窗口分配独立的渲染进程，各窗口并行渲染，某个页面繁忙或崩溃时其他窗口不受影响。Lynxtron 则由同一个 Lynx 引擎在主线程上渲染所有窗口，与主进程代码共用这个线程。换来的是：输入从操作系统经主线程脚本直到上屏，全程不跨进程，应用也只需要一个进程。代价是同时更新的多个窗口要分享主线程的帧预算，任何崩溃都会让整个应用退出。因此，请避免在主进程代码中执行耗时的同步任务，并把应用业务逻辑留在 Lynx 后台线程。
+
 ## Lynxtron 中的关键差异
 
 以下机制用于连接 Electron-like 主进程模型和 Lynx 运行时，是 Lynxtron 相比 Electron 或纯 Lynx 需要额外理解的部分：
