@@ -2,7 +2,7 @@
 description: 'Observing node visibility changes with the exposure capability in Lynx.'
 ---
 
-import { Go } from '@lynx';
+import { Go, Details } from '@lynx';
 
 # Exposure Ability
 
@@ -89,12 +89,73 @@ The event parameter `e.detail` contains the node information.
 
 ## Control exposure detection
 
-Lynx also provides some properties and methods to control the execution of exposure detection tasks.
+Lynx provides attributes for setting exposure bounds and area thresholds, along with methods to pause, resume, or adjust the frequency of detection.
 
-For example, developers can use the following methods to control whether the exposure detection task is started, stopped, and the execution frequency.
+For example, a product card scrolls with its host page. The host has a fixed top bar, the card has blank space at the bottom, and its parent clips content outside the preview area. The card should record exposure when at least half of its content area is visible.
 
-- [`lynx.stopExposure [BTS]`](../../../api/lynx-api/lynx/lynx-stop-exposure) or [`lynx.stopExposure [MTS]`](../../../api/lynx-api/main-thread/lynx-stop-exposure): Called in the main thread or background thread to stop exposure detection, that is, no longer detect the visibility of the target node, and no exposure/anti-exposure events will be triggered later.
-- [`lynx.resumeExposure [BTS]`](../../../api/lynx-api/lynx/lynx-resume-exposure) or [`lynx.resumeExposure [MTS]`](../../../api/lynx-api/main-thread/lynx-resume-exposure): Called in the main thread or background thread to start exposure detection, that is, restart the visibility detection of the target node, and then trigger the exposure/anti-exposure events normally.
-- [`lynx.setObserverFrameRate`](../../../api/lynx-api/lynx/lynx-set-observer-frame-rate): used to set the frequency of exposure detection.
+### Set exposure criteria for the card
 
-In addition, developers can also control the exposure detection logic of the node by setting exposure-related properties on the node, such as [`exposure-screen-margin-*`](../../../api/elements/built-in/view.mdx#exposure-screen-margin-), [`exposure-ui-margin-*`](../../../api/elements/built-in/view.mdx#exposure-ui-margin-), [`exposure-area`](../../../api/elements/built-in/view.mdx#exposure-area), etc.
+When the top bar covers the top `64px` of the window, set [`exposure-screen-margin-top="-64px"`](../../../api/elements/built-in/view.mdx#exposure-screen-margin-) on the card so the window's detection area starts below the bar.
+
+Use [`exposure-ui-margin-bottom="-16px"`](../../../api/elements/built-in/view.mdx#exposure-ui-margin-) to exclude the `16px` of blank space at the bottom of the card. The Android and iOS native UI renderers require [`enable-exposure-ui-margin`](../../../api/elements/built-in/view.mdx#enable-exposure-ui-margin) or the corresponding page option. If the parent clips the card, set [`enable-exposure-ui-clip`](../../../api/elements/built-in/view.mdx#enable-exposure-ui-clip) on the parent to include its viewport in detection.
+
+Set [`exposure-area`](../../../api/elements/built-in/view.mdx#exposure-area) to `"50%"` so that the intersection with each viewport used for detection must cover at least half of the card's detection area. Use `exposure-id` to identify the card in exposure events.
+
+```tsx
+<view
+  enable-exposure-ui-clip={true}
+  style={{ height: '96px', overflow: 'hidden' }}
+>
+  <view
+    exposure-id="product-card"
+    exposure-screen-margin-top="-64px"
+    enable-exposure-ui-margin={true}
+    exposure-ui-margin-bottom="-16px"
+    exposure-area="50%"
+    style={{
+      boxSizing: 'border-box',
+      height: '120px',
+      paddingBottom: '16px',
+    }}
+  >
+    <text>Product card</text>
+  </view>
+</view>
+```
+
+<Details title="How do node margins work?">
+
+In the Android and iOS native UI renderers, the `enableExposureUIMargin` page option can also enable node margins. The node setting takes precedence. Positive screen margins expand the window's detection area when node margins are enabled and expand the node's detection area when they are disabled. HarmonyOS applies node margins directly.
+
+A positive node margin can expand the detection area of a rendered card for earlier preloading.
+
+</Details>
+
+### Detect changes in the card's position
+
+When the card scrolls with the host, call [`lynx.setObserverFrameRate`](../../../api/lynx-api/lynx/lynx-set-observer-frame-rate). Use `forPageRect` for the `LynxView` position check rate and `forExposureCheck` for the node visibility check rate, both in `fps`.
+
+```js
+lynx.setObserverFrameRate({ forPageRect: 20, forExposureCheck: 20 });
+```
+
+If the `LynxView` stays in a fixed position, set `forPageRect` to `0` to disable position polling.
+
+### Pause and resume exposure detection
+
+When a tab switch hides the card's `LynxView`, call [`lynx.stopExposure` (BTS)](../../../api/lynx-api/lynx/lynx-stop-exposure) or its [MTS API](../../../api/lynx-api/main-thread/lynx-stop-exposure). Pass `{ sendEvent: true }` to send disexposure events for nodes found visible in the previous check and clear that record. Pass `{ sendEvent: false }` to keep the record.
+
+When the host shows the `LynxView` again, call [`lynx.resumeExposure` (BTS)](../../../api/lynx-api/lynx/lynx-resume-exposure) or its [MTS API](../../../api/lynx-api/main-thread/lynx-resume-exposure). If pausing cleared the record, the card triggers exposure again when it meets the criteria.
+
+For example, the host can send show and hide events through [`GlobalEventEmitter`](../event-handling/event-propagation.mdx#globaleventemitter), and the background thread can subscribe to them.
+
+```js
+const emitter = lynx.getJSModule('GlobalEventEmitter');
+
+emitter.addListener('viewDisappeared', () => {
+  lynx.stopExposure({ sendEvent: true });
+});
+emitter.addListener('viewAppeared', () => {
+  lynx.resumeExposure();
+});
+```

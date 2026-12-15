@@ -2,7 +2,7 @@
 description: '观察节点可见性变化并触发曝光事件。'
 ---
 
-import { Go } from '@lynx';
+import { Go, Details } from '@lynx';
 
 # 曝光能力
 
@@ -89,12 +89,73 @@ import { Go } from '@lynx';
 
 ## 控制曝光检测
 
-Lynx 还提供了一些属性和方法来控制曝光检测任务的执行。
+Lynx 提供了控制曝光检测的属性和方法，开发者可以设置检测范围和面积阈值，也可以暂停、恢复检测或调整检查频率。
 
-例如，开发者可以通过以下方法来控制曝光检测任务是否开启、停止和执行频率。
+例如，商品卡片随宿主页面滚动。宿主有固定顶栏，卡片底部有留白，父容器会裁剪超出预览区的内容。开发者希望卡片内容区至少露出一半时才记录曝光。
 
-- [`lynx.stopExposure [BTS]`](../../../api/lynx-api/lynx/lynx-stop-exposure) 或 [`lynx.stopExposure [MTS]`](../../../api/lynx-api/main-thread/lynx-stop-exposure)：在主线程或后台线程调用，用来停止曝光检测，即不再检测目标节点的可见性，后续不会再触发曝光/反曝光事件。
-- [`lynx.resumeExposure [BTS]`](../../../api/lynx-api/lynx/lynx-resume-exposure) 或 [`lynx.resumeExposure [MTS]`](../../../api/lynx-api/main-thread/lynx-resume-exposure)：在主线程或后台线程调用，用来开启曝光检测，即重新开始检测目标节点的可见性，后续正常触发曝光/反曝光事件。
-- [`lynx.setObserverFrameRate`](../../../api/lynx-api/lynx/lynx-set-observer-frame-rate)：用来设置曝光检测的频率。
+### 设置卡片的曝光条件
 
-除此之外，开发者还可以通过设置节点上的曝光相关属性来控制节点的曝光检测逻辑，比如 [`exposure-screen-margin-*`](../../../api/elements/built-in/view.mdx#exposure-screen-margin-)、[`exposure-ui-margin-*`](../../../api/elements/built-in/view.mdx#exposure-ui-margin-)、[`exposure-area`](../../../api/elements/built-in/view.mdx#exposure-area) 等。
+当固定顶栏遮住窗口顶部 `64px` 时，可以在卡片上设置 [`exposure-screen-margin-top="-64px"`](../../../api/elements/built-in/view.mdx#exposure-screen-margin-)，让窗口检测范围从顶栏下方开始。
+
+卡片底部的 `16px` 留白可以通过 [`exposure-ui-margin-bottom="-16px"`](../../../api/elements/built-in/view.mdx#exposure-ui-margin-) 扣除。Android 和 iOS 的原生 UI 渲染需要启用 [`enable-exposure-ui-margin`](../../../api/elements/built-in/view.mdx#enable-exposure-ui-margin) 或相应的页面配置。如果父容器裁剪卡片，可以在父容器上设置 [`enable-exposure-ui-clip`](../../../api/elements/built-in/view.mdx#enable-exposure-ui-clip)，将它的视口纳入检测。
+
+将 [`exposure-area`](../../../api/elements/built-in/view.mdx#exposure-area) 设为 `"50%"`，要求卡片检测区域与每个参与检测的视口相交的面积均达到卡片检测区域的一半。可以通过 `exposure-id` 在曝光事件中识别这张卡片。
+
+```tsx
+<view
+  enable-exposure-ui-clip={true}
+  style={{ height: '96px', overflow: 'hidden' }}
+>
+  <view
+    exposure-id="product-card"
+    exposure-screen-margin-top="-64px"
+    enable-exposure-ui-margin={true}
+    exposure-ui-margin-bottom="-16px"
+    exposure-area="50%"
+    style={{
+      boxSizing: 'border-box',
+      height: '120px',
+      paddingBottom: '16px',
+    }}
+  >
+    <text>商品卡片</text>
+  </view>
+</view>
+```
+
+<Details title="节点边距如何生效？">
+
+在 Android 和 iOS 的原生 UI 渲染中，页面配置 `enableExposureUIMargin` 也可以开启节点边距，节点设置优先。开启时，正的屏幕边距扩大窗口检测范围。关闭时，正值扩大节点检测区域。HarmonyOS 直接应用节点边距。
+
+如果需要提前预加载，可以用正的节点边距扩大已渲染卡片的检测区域。
+
+</Details>
+
+### 检测卡片的位置变化
+
+当卡片随宿主滚动时，可以调用 [`lynx.setObserverFrameRate`](../../../api/lynx-api/lynx/lynx-set-observer-frame-rate)。`forPageRect` 设置 `LynxView` 的位置检查频率，`forExposureCheck` 设置节点可见性检查频率，单位均为 `fps`。
+
+```js
+lynx.setObserverFrameRate({ forPageRect: 20, forExposureCheck: 20 });
+```
+
+如果 `LynxView` 的位置固定，可以将 `forPageRect` 设为 `0` 来关闭位置轮询。
+
+### 暂停和恢复曝光检测
+
+当宿主切换 Tab 并隐藏卡片所在的 `LynxView` 时，可以调用 [`lynx.stopExposure`（BTS）](../../../api/lynx-api/lynx/lynx-stop-exposure) 或 [MTS API](../../../api/lynx-api/main-thread/lynx-stop-exposure)。传入 `{ sendEvent: true }` 会为上次检测判定可见的节点发送反曝光并清空记录。如果需要保留可见记录，可以传入 `{ sendEvent: false }`。
+
+当宿主再次显示 `LynxView` 时，调用 [`lynx.resumeExposure`（BTS）](../../../api/lynx-api/lynx/lynx-resume-exposure) 或 [MTS API](../../../api/lynx-api/main-thread/lynx-resume-exposure) 恢复检测。如果暂停时清空了可见记录，符合条件的卡片会重新曝光。
+
+例如，宿主可以通过 [`GlobalEventEmitter`](../event-handling/event-propagation.mdx#globaleventemitter) 发送显隐事件，开发者可以在后台线程订阅这些事件。
+
+```js
+const emitter = lynx.getJSModule('GlobalEventEmitter');
+
+emitter.addListener('viewDisappeared', () => {
+  lynx.stopExposure({ sendEvent: true });
+});
+emitter.addListener('viewAppeared', () => {
+  lynx.resumeExposure();
+});
+```
