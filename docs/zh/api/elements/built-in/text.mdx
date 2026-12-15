@@ -688,6 +688,26 @@ const handleTouchStart = (e) => {
 };
 ```
 
+## 桌面鼠标选区
+
+在 Clay 桌面端，通过 `text-selection={true}` 和 `flatten={false}` 开启内置选择行为。使用以下内置手势时，应保持 `custom-text-selection` 关闭：
+
+```tsx
+<text text-selection={true} flatten={false} style="width: 180px;">
+  A paragraph can wrap onto several visual lines.{'\n'}
+  This is a separate paragraph.
+</text>
+```
+
+| 鼠标操作 | 结果 |
+| --- | --- |
+| 单击 | 清除已有选区。 |
+| 双击 | 选中指针下的词。 |
+| 三击 | 选中指针下的段落。 |
+| 按住主键拖动 | 从锚点扩展选区。 |
+
+选段遵循真实段落边界，不会停在视觉折行处。验证时，将文本宽度缩小到第一段出现折行，再在后续视觉行上三击。还应覆盖双向拖选和中英混排、emoji 内容。设为 `custom-text-selection={true}` 时，应通过已有选区 API 实现手势，不依赖上述内置行为。
+
 ## 兼容性
 
 ### `<text>`
