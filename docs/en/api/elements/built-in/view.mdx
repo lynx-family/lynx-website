@@ -612,6 +612,20 @@ Specify whether to not grab focus when touching the target node. By default, the
 
 This property supports inheritance, that is, when `ignore-focus` is not set on a child node, it will inherit the `ignore-focus` value of the parent node.
 
+From SDK 4.3, Android and iOS Fragment Layer rendering also honors this property. In that renderer, inheritance stays within the same platform event root: an unset descendant can inherit from its parent in that root, but a root does not inherit from another event root. An explicit `false` on the child stops inheritance.
+
+```tsx
+<view ignore-focus={true}>
+  <text>Touching this inherited region should not take focus.</text>
+  <view ignore-focus={false}>
+    <text>This region explicitly uses normal focus handling.</text>
+  </view>
+</view>
+```
+
+Focus an input to show the keyboard, then touch each region. Repeat in the Fragment Layer renderer and across an independently rooted overlay. Verify focus and keyboard behavior; `ignore-focus` does not itself suppress the region's touch listeners.
+
+
 ### `ios-enable-simultaneous-touch` <IOSOnly />
 
 ```ts

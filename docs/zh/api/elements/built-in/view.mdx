@@ -612,6 +612,20 @@ ignore-focus?: boolean
 
 该属性支持继承，即子节点未设置 `ignore-focus` 时，会继承父节点的 `ignore-focus` 值。
 
+从 SDK 4.3 起，Android 和 iOS 的 Fragment Layer 渲染也支持该属性。在此渲染器中，继承仅限同一个平台事件根：未设置属性的后代可以继承该事件根中的父节点，但事件根不会从另一个事件根继承。子节点显式设置 `false` 会停止继承。
+
+```tsx
+<view ignore-focus={true}>
+  <text>Touching this inherited region should not take focus.</text>
+  <view ignore-focus={false}>
+    <text>This region explicitly uses normal focus handling.</text>
+  </view>
+</view>
+```
+
+先聚焦输入框并显示键盘，再触摸两个区域。在 Fragment Layer 渲染及独立事件根的 overlay 中分别验证焦点和键盘行为；`ignore-focus` 本身不会禁用区域的触摸监听器。
+
+
 ### `ios-enable-simultaneous-touch` <IOSOnly />
 
 ```ts
