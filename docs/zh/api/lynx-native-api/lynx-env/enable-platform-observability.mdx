@@ -31,13 +31,13 @@ if (BuildConfig.DEBUG) {
 }
 ```
 
-打开页面并使用 Android 平台 UI 自动化工具检查节点。在系统读屏关闭时，对比开关前后的节点发现情况。请为页面控件提供有意义的无障碍标签，使暴露的节点可被理解。
+开启该设置后，即使系统读屏处于关闭状态，Android 平台 UI 自动化工具也能检查 Lynx 虚拟节点树。请为页面控件提供有意义的无障碍标签，使暴露的节点易于识别。
 
 ## 无障碍行为
 
-页面级 `enableA11y` 优先级更高，会选择基于 View 的无障碍实现。其他情况下，该开关可以在系统无障碍关闭时暴露基于 delegate 的虚拟节点树。
+页面级 `enableA11y` 优先级更高，会选择基于 View 的无障碍实现，且该实现的初始化仍受系统无障碍状态门控。因此，在系统无障碍关闭时，配置了 `enableA11y: true` 的页面即使宿主开启了 `enablePlatformObservability(true)` 也不会暴露无障碍节点。其他页面下，该开关可以在系统无障碍关闭时暴露基于 delegate 的虚拟节点树。
 
-能发现节点不代表节点支持所有无障碍动作，应使用节点实际声明的动作。delegate 实现中，配置了 `accessibility-enable-tap={true}` 的节点才会声明 `ACTION_CLICK`。无障碍焦点和 hover 仍遵循系统无障碍状态。适当场景下，自动化工具也可以根据暴露的边界注入平台输入。
+能发现节点不代表节点支持所有无障碍动作，应使用节点实际声明的动作。delegate 实现中，同时配置了 `accessibility-enable-tap={true}` 且绑定了 `bindtap` 或 `bindclick` 事件的节点才会声明并响应 `ACTION_CLICK`。无障碍焦点和 hover 仍遵循系统无障碍状态。适当场景下，自动化工具也可以根据暴露的边界注入平台输入。
 
 本文只描述 Android API，不表示其他平台已经实现相同的宿主开关或动作约定。页面语义及读屏编写方式见[无障碍访问](/guide/inclusion/accessibility)。
 

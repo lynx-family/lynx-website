@@ -31,13 +31,13 @@ if (BuildConfig.DEBUG) {
 }
 ```
 
-Open a page and inspect it with an Android platform UI automation tool. Compare discovery with the setting disabled and enabled while the system screen reader is off. Add meaningful accessibility labels to the page's controls so the exposed nodes can be understood.
+With this setting enabled, Android UI automation tools can inspect the Lynx virtual node tree even when the system screen reader is turned off. Add meaningful accessibility labels to the page's controls so the exposed nodes are descriptive.
 
 ## Accessibility behavior
 
-Page-level `enableA11y` takes precedence and selects the View-based accessibility implementation. Otherwise, this switch can expose the delegate-based virtual node tree without requiring the system accessibility state to be enabled.
+Page-level `enableA11y` takes precedence and selects the View-based accessibility implementation, whose initialization remains gated by system accessibility state. As a result, when system accessibility is disabled, pages configured with `enableA11y: true` do not expose accessibility nodes even if `enablePlatformObservability(true)` is enabled on the host. For all other pages, this switch exposes the delegate-based virtual node tree without requiring system accessibility to be enabled.
 
-Discovering a node does not guarantee that every accessibility action is available. Use the actions advertised by the node. In the delegate implementation, `ACTION_CLICK` is advertised for nodes configured with `accessibility-enable-tap={true}`. Accessibility focus and hover still follow system accessibility state. Where appropriate, automation can use exposed bounds for platform input.
+Discovering a node does not guarantee that every accessibility action is available; use the actions advertised by the node. In the delegate implementation, `ACTION_CLICK` is advertised and dispatched for nodes configured with `accessibility-enable-tap={true}` and a `bindtap` or `bindclick` listener. Accessibility focus and hover still follow system accessibility state. Where appropriate, automation can also use exposed bounds for platform input.
 
 This page documents the Android API. It does not claim that the same host switch or action contract is implemented on other platforms. For page semantics and screen-reader authoring, see [Accessibility](/guide/inclusion/accessibility).
 
