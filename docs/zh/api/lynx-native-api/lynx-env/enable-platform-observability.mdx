@@ -1,0 +1,46 @@
+---
+api: lynx-native-api/lynx-env/enable-platform-observability
+---
+
+import { APISummary, APITable } from '@lynx';
+
+# enablePlatformObservability
+
+<APISummary />
+
+在 Android 上，通过基于 delegate 的虚拟无障碍节点，让平台原生工具能够发现 Lynx UI；系统无障碍关闭时也可以暴露节点。它是作用于后续创建的 Lynx view 的宿主级设置，默认值为 `false`。
+
+## 语法
+
+```java
+@AnyThread
+public void enablePlatformObservability(boolean enable);
+
+@AnyThread
+public boolean isPlatformObservabilityEnabled();
+```
+
+应在创建 LynxView 前设置。getter 返回宿主级开关值，不表示某个具体页面使用了哪种无障碍实现。
+
+## 示例
+
+```java
+// 在宿主调试初始化中调用，早于 LynxView 实例创建。
+if (BuildConfig.DEBUG) {
+  LynxEnv.inst().enablePlatformObservability(true);
+}
+```
+
+打开页面并使用 Android 平台 UI 自动化工具检查节点。在系统读屏关闭时，对比开关前后的节点发现情况。请为页面控件提供有意义的无障碍标签，使暴露的节点可被理解。
+
+## 无障碍行为
+
+页面级 `enableA11y` 优先级更高，会选择基于 View 的无障碍实现。其他情况下，该开关可以在系统无障碍关闭时暴露基于 delegate 的虚拟节点树。
+
+能发现节点不代表节点支持所有无障碍动作，应使用节点实际声明的动作。delegate 实现中，配置了 `accessibility-enable-tap={true}` 的节点才会声明 `ACTION_CLICK`。无障碍焦点和 hover 仍遵循系统无障碍状态。适当场景下，自动化工具也可以根据暴露的边界注入平台输入。
+
+本文只描述 Android API，不表示其他平台已经实现相同的宿主开关或动作约定。页面语义及读屏编写方式见[无障碍访问](/guide/inclusion/accessibility)。
+
+## 兼容性
+
+<APITable />
