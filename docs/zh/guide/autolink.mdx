@@ -799,7 +799,7 @@ Android、iOS 和 HarmonyOS 都只会在初始化阶段加载一次生成的 reg
 
 ## Node-API addon 原生库
 
-将 Node-API addon 打包为 Lynx 原生库时，需要使用支持 `nodeApiAddons` 清单字段的工具链。SDK、Autolink 插件与 addon 使用的 Weak Node-API 头文件应互相兼容。上文的工具可用性说明及平台支持表仍然适用，包括当前 HarmonyOS 的发布状态。
+使用 `nodeApiAddons` 打包源码构建或仅含 addon 的 Node-API 原生库时，Android Gradle 插件（`org.lynxsdk.lynx.library-settings` 与 `org.lynxsdk.lynx.library-build`）和 iOS `cocoapods-lynx-library` gem 需为 `4.2.0` 及以上版本，并搭配兼容版本的 HarmonyOS `@lynx-js/lynx-library-plugin` Hvigor 插件。请保持 Lynx SDK、Autolink 插件与 addon 使用的 Weak Node-API 头文件版本兼容；上文的工具可用性说明及平台支持表仍然适用。
 
 ### Android 源码构建与预编译 addon
 
@@ -809,6 +809,7 @@ Android 原生库可以提供源码工程，由其 Gradle 构建打包 addon 共
 {
   "platforms": {
     "android": {
+      "packageName": "com.example.demomodule",
       "sourceDir": "android",
       "providerClassName": null,
       "nodeApiAddons": [
@@ -819,9 +820,9 @@ Android 原生库可以提供源码工程，由其 Gradle 构建打包 addon 共
 }
 ```
 
-`providerClassName: null` 表示仅含 addon、没有 Java library provider 的包。省略 `jniLibsDir` 时，Autolink 插件不会为该条目复制预编译二进制；应由 Android 源码工程自身的原生构建生成并打包。分发预编译库时，可增加 `jniLibsDir`，指向 npm 包内包含 `arm64-v8a/libdemo_module.so` 等 ABI 子目录的路径。
+清单校验始终要求提供 `packageName`，即使 `providerClassName` 为 `null` 也不能省略。`providerClassName: null` 表示仅含 addon、不包含 Java library provider 的包。省略 `jniLibsDir` 时，Autolink 插件不会为该条目复制预编译二进制，需由 Android 源码工程自身的原生构建生成并打包；分发预编译库时可增加 `jniLibsDir`，指向 npm 包内包含 `arm64-v8a/libdemo_module.so` 等 ABI 子目录的路径。
 
-`libraryName` 使用不含 `lib` 前缀和 `.so` 后缀的基本名称。应用配置的 ABI 应与实际打包的库匹配。addon 名称和库名允许字母、数字、下划线、点或连字符，不得包含 `..`。
+`libraryName` 使用不含 `lib` 前缀和 `.so` 后缀的基本名称，应用配置的 ABI 应与实际打包的原生库一致。在 Android 和 HarmonyOS 上，addon 名称和库名允许字母、数字、下划线、点或连字符（`[A-Za-z0-9_.-]+`，且不得包含 `..`）；若同一个包还需支持 iOS，请将 `name` 限制为合法的 C 标识符（`[A-Za-z_][A-Za-z0-9_]*`，见下文）。
 
 ### iOS 静态注册
 
@@ -843,9 +844,11 @@ Android 原生库可以提供源码工程，由其 Gradle 构建打包 addon 共
 }
 ```
 
-podspec 需要包含 addon 的预编译或源码构建库，并导出生成的 `addon_use.h`。生成的 registry 通过该头文件保留静态 addon 注册符号。当前 CocoaPods Autolink 会先初始化 PrimJS/Weak Node-API bridge，再注册 addon；使用该生成路径时，应用不需要再次手动注册 addon。
+在 iOS 上，`name` 必须是匹配 `[A-Za-z_][A-Za-z0-9_]*` 的合法 C 标识符（不能包含连字符或点号），且必须与 C/C++ 代码中 `NAPI_MODULE` 注册的符号名一致。由于 iOS 在编译期静态链接 addon，`platforms.ios.nodeApiAddons` 不支持用于运行时可选加载的 `required` 字段。
 
-通过 CocoaPods 同时接入 `PrimJS` 和 `LynxWeakNodeAPI` 时，使用多个 pod project 隔离两者同名的 Node-API 头文件：
+`podspec` 需要包含预编译或源码构建的 addon 库，并将 `addon_use.h` 暴露在 `<PodName>/<addonUseHeader>` 头文件路径下（该接入路径下不要额外添加 `-force_load`）。生成的 registry 会通过该头文件保留静态注册符号，并在注册 addon 前自动初始化 `PrimJS`/Weak Node-API bridge，因此使用该生成路径的应用无需再次手动注册 addon。
+
+通过 CocoaPods 同时接入 `PrimJS` 和 `LynxWeakNodeAPI` 时，请在 `Podfile` 中开启多工程生成以隔离两者同名的 Node-API 头文件：
 
 ```ruby
 install! 'cocoapods',
@@ -874,8 +877,8 @@ install! 'cocoapods',
 }
 ```
 
-HAR 必须导出 `initializerExportName` 指定的 ArkTS 函数。生成的 AppStartup registry 在全局 provider setup 前调用 addon initializer。required initializer 失败会使 AppStartup 失败；optional initializer 失败只记录日志，后续继续 setup provider。`providerExportName: null` 表示仅含 addon 的 HAR；省略该字段时，使用默认的 `LynxLibraryProviderImpl` 导出。
+HAR 必须导出 `initializerExportName` 指定的 ArkTS 函数（`libraryName` 为可选字段，省略时默认与 `name` 相同）。生成的 `AppStartup` registry 会在全局 provider setup 之前调用 addon initializer：`required: true`（默认）初始化失败会使 `AppStartup` 失败，而 `required: false` 失败时仅记录日志并继续执行后续 provider setup。`providerExportName: null` 表示仅含 addon 的 HAR（当所有接入库均为仅含 addon 时，生成的 Registry HAR 不会引入对 `@lynx/lynx` 的依赖）；省略该字段时则使用默认的 `LynxLibraryProviderImpl` 导出。
 
-### 验证消费应用
+### 消费端接入提示
 
-安装 npm 库，执行平台常规依赖安装和构建步骤，检查生成的 registry 及打包后的原生库。从全新应用进程启动，通过宿主支持的 Node-API 接入调用一个 addon 导出方法。应覆盖 clean build 和每个支持的 ABI。Autolink 负责发现和注册打包的 addon，本身不定义新的应用层 JavaScript loader API。
+Autolink 负责在宿主初始化阶段发现并注册打包好的 Node-API addon，本身不定义新的应用层 JavaScript loader API。安装 addon 库并完成对应平台的依赖安装与构建后，可通过宿主支持的 Node-API 接入方式调用导出方法，确认目标 ABI 下的注册已生效。

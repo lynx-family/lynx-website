@@ -799,7 +799,7 @@ Android, iOS, and HarmonyOS load their generated registry once during initializa
 
 ## Node-API addon libraries
 
-Use a toolchain that supports the `nodeApiAddons` manifest entries when packaging a Node-API addon as a Lynx library. SDK code, Autolink plugins, and the addon-facing Weak Node-API headers must be compatible. The tool availability notes and platform support table above still apply, including the current HarmonyOS publication status.
+Packaging source-built or addon-only Node-API libraries with `nodeApiAddons` requires Lynx 4.2.0 or later for the Android Gradle plugins (`org.lynxsdk.lynx.library-settings` and `org.lynxsdk.lynx.library-build`), the iOS `cocoapods-lynx-library` gem, and a compatible `@lynx-js/lynx-library-plugin` Hvigor plugin. Keep the Lynx SDK, Autolink plugins, and addon-facing Weak Node-API headers on compatible versions. The tool availability notes and platform support table above still apply.
 
 ### Source-built and prebuilt Android addons
 
@@ -809,6 +809,7 @@ An Android library can supply a source project and let its Gradle build package 
 {
   "platforms": {
     "android": {
+      "packageName": "com.example.demomodule",
       "sourceDir": "android",
       "providerClassName": null,
       "nodeApiAddons": [
@@ -819,9 +820,9 @@ An Android library can supply a source project and let its Gradle build package 
 }
 ```
 
-`providerClassName: null` declares an addon-only package without a Java library provider. Omitting `jniLibsDir` means the Autolink plugin does not copy a prebuilt binary for this entry: the Android source project's own native build must produce and package it. For prebuilt libraries, add `jniLibsDir`, a directory inside the npm package containing ABI subdirectories such as `arm64-v8a/libdemo_module.so`.
+`packageName` is always required by manifest validation, even when `providerClassName` is `null`. Setting `providerClassName: null` declares an addon-only package without a Java library provider. Omitting `jniLibsDir` means the Autolink plugin does not copy a prebuilt binary for this entry: the Android source project's own native build must produce and package it. For prebuilt libraries, add `jniLibsDir`, pointing to a directory inside the npm package that contains ABI subdirectories such as `arm64-v8a/libdemo_module.so`.
 
-Keep `libraryName` as the basename without `lib` or `.so`. Match the app's configured ABIs to the libraries actually packaged. Addon names and library names use letters, digits, underscore, dot, or hyphen, and must not contain `..`.
+Keep `libraryName` as the basename without `lib` or `.so`, and match the app's configured ABIs to the packaged libraries. On Android and HarmonyOS, addon names and library names allow letters, digits, underscore, dot, or hyphen (`[A-Za-z0-9_.-]+`, without `..`); if the package also targets iOS, restrict `name` to a C identifier (`[A-Za-z_][A-Za-z0-9_]*`, see below).
 
 ### iOS static registration
 
@@ -843,9 +844,11 @@ Keep `libraryName` as the basename without `lib` or `.so`. Match the app's confi
 }
 ```
 
-The podspec must include the addon's built or source-built library and export its generated `addon_use.h` header. The generated registry retains the static addon registration symbol through that header. Current CocoaPods Autolink initializes the PrimJS/Weak Node-API bridge before registering addons; applications using this generated path do not manually register the addon a second time.
+On iOS, `name` must be a valid C identifier matching `[A-Za-z_][A-Za-z0-9_]*` (no hyphens or dots) and must match the addon's `NAPI_MODULE` registration symbol. Because addons are linked statically at build time, `platforms.ios.nodeApiAddons` does not support a `required` field for optional runtime loading.
 
-When integrating both `PrimJS` and `LynxWeakNodeAPI` through CocoaPods, keep their same-named Node-API headers isolated with multiple pod projects:
+The `podspec` must include the addon's built or source-built library and expose `addon_use.h` under `<PodName>/<addonUseHeader>` (do not add `-force_load` for this path). The generated registry retains the static addon registration symbol through that header and initializes the `PrimJS`/Weak Node-API bridge before registering addons, so applications using this generated path should not manually register the addon a second time.
+
+When integrating both `PrimJS` and `LynxWeakNodeAPI` through CocoaPods, isolate their same-named Node-API headers across multiple pod projects in `Podfile`:
 
 ```ruby
 install! 'cocoapods',
@@ -874,8 +877,8 @@ install! 'cocoapods',
 }
 ```
 
-The HAR must export the ArkTS function named by `initializerExportName`. The generated AppStartup registry calls addon initializers before global provider setup. A required initializer failure fails AppStartup; an optional failure is logged and provider setup continues. `providerExportName: null` declares an addon-only HAR; omitting the field selects the default `LynxLibraryProviderImpl` export.
+The HAR must export the ArkTS function named by `initializerExportName` (`libraryName` is optional and defaults to `name`). The generated `AppStartup` registry calls addon initializers before global provider setup: a `required: true` (default) initializer failure aborts `AppStartup`, whereas `required: false` logs the failure and continues provider setup. `providerExportName: null` declares an addon-only HAR (and avoids adding an `@lynx/lynx` dependency to the generated Registry HAR when all libraries are addon-only); omitting `providerExportName` selects the default `LynxLibraryProviderImpl` export.
 
-### Verify a consumer app
+### Consumer integration notes
 
-Install the npm library, run the platform's normal dependency/build steps, and inspect the generated registry and packaged native libraries. Start a fresh app process and call one exported addon method through the host's supported Node-API integration. Include a clean build and each supported ABI. Autolink discovers and registers the packaged addon; it does not by itself define a new application JavaScript loader API.
+Autolink discovers and registers packaged Node-API addons during host initialization; it does not define a separate application-level JavaScript loader API. After installing an addon library and running the platform's dependency and build steps, call an exported addon method through the host's supported Node-API integration to confirm registration across your configured ABIs.
