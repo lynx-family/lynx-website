@@ -413,7 +413,7 @@ export default function AfterNavTitle() {
           </HoverCardContent>
         </HoverCard>
       )}
-      <VersionIndicator />
+      <VersionIndicator isGuide={currentSubsite.value === 'guide'} />
     </div>
   );
 }
