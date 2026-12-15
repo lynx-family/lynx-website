@@ -77,6 +77,53 @@ By default, the only child of `<overlay>` uses the screen dimensions as its widt
   highlight="{19-72}"
 />
 
+## Android navigation bar and Fragment scope
+
+These properties apply to the Android native overlay dialog. They do not describe the Clay renderer or iOS and HarmonyOS overlays.
+
+### Navigation bar appearance
+
+```ts
+'android-navigation-bar-style'?: 'auto' | 'light' | 'dark' | 'transparent';
+```
+
+The default is `'auto'`, which inherits the host Activity navigation bar. `'light'` and `'dark'` choose the background and a contrasting system-control appearance. `'transparent'` requires `android-adapt-edge-to-edge={true}` as well. Navigation bar appearance is available from Android Lynx SDK 4.1; it is not a new 4.3-only property.
+
+```tsx
+<overlay
+  visible={true}
+  android-adapt-edge-to-edge={true}
+  android-navigation-bar-style="transparent"
+  style="position: fixed;"
+>
+  <view style="width: 100%; height: 100%;" />
+</overlay>
+```
+
+Check both gesture and button navigation on the Android versions supported by the host. The system and host edge-to-edge policy can affect the resulting appearance.
+
+### Follow the owning Fragment
+
+```ts
+'android-overlay-scope'?: 'global' | 'fragment';
+```
+
+The default is `'global'`. Starting with Android Lynx SDK 4.3, use `'fragment'` when the overlay should only appear while its owning Fragment is active:
+
+```tsx
+<overlay
+  visible={true}
+  android-overlay-scope="fragment"
+  style="position: fixed;"
+>
+  <view style="width: 100%; height: 100%;" />
+</overlay>
+```
+
+The LynxView must belong to an attached Fragment view. Fragment scope suspends presentation outside the active owner and restores it when the owner becomes active again while `visible` is still true. It also follows Fragment view destruction and recreation. If no owner can be found, it stays hidden instead of falling back to a global overlay.
+
+Test showing the overlay, navigating to another Fragment, returning, and destroying/recreating the owner view. For multiple or nested Fragments, test the host's primary-navigation and visibility behavior too. `visible` expresses the requested visibility; it is not a guarantee that an inactive Fragment's dialog is currently presented.
+
 <APIReference />
 
 ## Compatibility

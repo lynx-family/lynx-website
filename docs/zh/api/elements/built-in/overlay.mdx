@@ -78,6 +78,53 @@ import APIReference from './overlay-API.mdx';
   highlight="{19-72}"
 />
 
+## Android 导航栏与 Fragment 作用域
+
+以下属性适用于 Android 原生 overlay 对话框，不描述 Clay 渲染器或 iOS、HarmonyOS 的覆盖层。
+
+### 导航栏外观
+
+```ts
+'android-navigation-bar-style'?: 'auto' | 'light' | 'dark' | 'transparent';
+```
+
+默认值为 `'auto'`，继承宿主 Activity 的导航栏。`'light'` 和 `'dark'` 设置背景并选择与其对比的系统控件外观。使用 `'transparent'` 时，还需要设置 `android-adapt-edge-to-edge={true}`。导航栏外观从 Android Lynx SDK 4.1 起可用，不是 4.3 才新增的属性。
+
+```tsx
+<overlay
+  visible={true}
+  android-adapt-edge-to-edge={true}
+  android-navigation-bar-style="transparent"
+  style="position: fixed;"
+>
+  <view style="width: 100%; height: 100%;" />
+</overlay>
+```
+
+请在宿主支持的 Android 版本上分别检查手势导航和按键导航。系统及宿主的 edge-to-edge 策略会影响最终外观。
+
+### 跟随所属 Fragment
+
+```ts
+'android-overlay-scope'?: 'global' | 'fragment';
+```
+
+默认值为 `'global'`。从 Android Lynx SDK 4.3 起，如果覆盖层只应在所属 Fragment 活跃时显示，可以设置为 `'fragment'`：
+
+```tsx
+<overlay
+  visible={true}
+  android-overlay-scope="fragment"
+  style="position: fixed;"
+>
+  <view style="width: 100%; height: 100%;" />
+</overlay>
+```
+
+LynxView 必须属于已挂载的 Fragment 视图。所属 Fragment 不活跃时，覆盖层暂停展示；当所属 Fragment 再次活跃且 `visible` 仍为 true 时恢复。该作用域还会跟随 Fragment 视图的销毁与重建。找不到 owner 时，覆盖层保持隐藏，不会回退为全局覆盖层。
+
+请覆盖显示弹层、切换到其他 Fragment、返回，以及销毁/重建 owner 视图的过程。使用多个或嵌套 Fragment 时，还应检查宿主的主导航 Fragment 和可见性行为。`visible` 表示期望可见状态，不保证不活跃 Fragment 的对话框正在展示。
+
 <APIReference />
 
 ## 兼容性
