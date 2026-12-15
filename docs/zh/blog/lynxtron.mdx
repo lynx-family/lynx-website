@@ -9,7 +9,7 @@ blog_hidden: true
 description: '沿用 Electron 的主进程 API，用 Lynx 构建轻量桌面应用，并按需接入原生能力。'
 ---
 
-import { BlogHeader, Caption, Go } from '@lynx';
+import { BlogHeader, Caption, Go, LynxtronArchitecture } from '@lynx';
 
 <BlogHeader />
 
@@ -57,7 +57,11 @@ Lynxtron 沿用 [Electron 的主进程 API](/zh/lynxtron/learn/Migrating-From-El
 
 变化在窗口这一层。`BrowserWindow` 换成 `LynxWindow`，窗口的创建、尺寸、显隐和全屏等方法沿用 [`BaseWindow`](/zh/lynxtron/api/@lynx-js/lynxtron/Class.BaseWindow) 的命名与语义。它加载的是 Lynx bundle 而非 HTML，也不再提供 `webContents`。
 
-![在 Lynxtron 中，Node.js 宿主和 Lynx 渲染共用主线程，UI 业务逻辑运行在后台线程。](https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/lynxtron-architecture.png)
+<LynxtronArchitecture />
+
+<Caption>
+  Electron 与 Lynxtron 对照：哪些沿用，哪些改变，渲染进程的工作分别去了哪里。
+</Caption>
 
 Lynx 本身就围绕两个线程构建，正如 Electron 围绕两个进程构建：主线程负责渲染，后台线程在隔离的环境中运行应用代码。Lynxtron 把二者对应起来，让主进程代码运行在主线程上。整个应用因此只需要一个进程，这也是它保持轻量的重要原因。代价是所有窗口共用这一个主线程，某个窗口渲染繁重，或主进程代码长时间运行，都可能拖慢其他窗口。[什么是 Lynxtron](/zh/lynxtron/learn/what-is-lynxtron) 一文详细介绍了这套架构。
 

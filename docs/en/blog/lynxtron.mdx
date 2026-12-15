@@ -9,7 +9,7 @@ blog_hidden: true
 description: 'Build lightweight desktop apps with Electron-style main-process APIs, Lynx, and native extensions.'
 ---
 
-import { BlogHeader, Caption, Go } from '@lynx';
+import { BlogHeader, Caption, Go, LynxtronArchitecture } from '@lynx';
 
 <BlogHeader />
 
@@ -57,7 +57,12 @@ Lynxtron carries over [Electron's main-process API](/lynxtron/learn/Migrating-Fr
 
 The window is what changes. `BrowserWindow` becomes `LynxWindow`, which keeps [`BaseWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.BaseWindow)'s methods for creating, sizing, showing, and full-screening windows. It loads a Lynx bundle instead of HTML, and has no `webContents`.
 
-![Lynxtron runs the Node.js host and Lynx rendering on the main thread, with UI logic on a background thread.](https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/lynxtron-architecture-en.png)
+<LynxtronArchitecture />
+
+<Caption>
+  Electron vs Lynxtron: what carries over, what changes, and where the
+  renderer's work goes.
+</Caption>
 
 Lynx is already built around two threads, much as Electron is built around two processes: the main thread renders, and the background thread runs your application code in isolation. Lynxtron maps one onto the other and puts your main-process code on the main thread. The whole app then runs as one process, which is a large part of why it stays light. The trade-off is that every window shares that one main thread, so heavy rendering in one window, or long-running main-process code, can slow down the others. [What is Lynxtron](/lynxtron/learn/what-is-lynxtron) walks through the architecture in more detail.
 

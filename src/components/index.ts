@@ -128,6 +128,7 @@ export type { EmbedIframeProps } from './EmbedIframe';
 export { FoldableRenderFlow } from './foldable-render-flow';
 export type { FoldableRenderFlowProps } from './foldable-render-flow';
 export { HtmlViewer } from './html-viewer';
+export { LynxtronArchitecture } from './lynxtron-architecture';
 export type { HtmlViewerProps } from './html-viewer';
 export { ImageWall } from './ImageWall';
 export type { ImageWallItem, ImageWallProps } from './ImageWall';
