@@ -372,6 +372,19 @@ connect your app via USB to start debugging.
 
 </NextSteps.Root>
 
+## Prepare development defaults before initialization
+
+On Android and iOS SDKs that provide `prepareDevToolForDevelopmentBeforeInit`, call it before the Lynx environment is initialized. It requests the development bootstrap defaults and enables the requested DevTool sessions after the DevTool environment is initialized. Explicitly configured bootstrap values remain in effect.
+
+| Platform | Call order                                                                                                             |
+| -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Android  | Register the DevTool service, call `LynxEnv.inst().prepareDevToolForDevelopmentBeforeInit()`, then initialize LynxEnv. |
+| iOS      | Call `[LynxEnv prepareDevToolForDevelopmentBeforeInit]` before the Lynx environment is initialized.                    |
+
+Continue configuring the DevTool and LogBox switches as shown above; preparing defaults does not replace those integration steps. Keep this preparation in the host's development/debug initialization path. Use the SDK-provided preparation API rather than calling DevTool service implementation methods directly.
+
+To check the integration, start the app from a fresh process, open a Lynx page, and connect DevTool. Repeat with an explicit bootstrap override to confirm that the host's selected setting is retained. Calling the preparation method after initialization is not the documented startup sequence.
+
 ## Compatibility
 
 <APITable query="devtool/integration" />
