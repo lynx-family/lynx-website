@@ -1,0 +1,53 @@
+---
+api: elements/element-api/event-papi.__CreateEvent
+---
+
+import { APISummary, APITable } from '@lynx';
+
+# `__CreateEvent`
+
+<APISummary />
+
+## Purpose
+
+Creates an event reference for [`__DispatchEvent`](./__DispatchEvent.mdx).
+
+## Syntax
+
+```ts
+__CreateEvent(
+  type: ElementEventType,
+  name: string,
+  options: ElementEventOptions,
+  detail: Record<string, unknown>,
+): ElementEventRef;
+```
+
+- `type` selects the event category. For a framework-defined event, use `ElementEventType.CUSTOM` (`8`).
+- `name` is the event name used to match listeners.
+- `options` accepts `capture`, `bubbles`, `cancelable`, and `composed`. Omitted fields default to `false`. Set `capture` and `bubbles` to enable the corresponding dispatch phases for a custom event.
+- `detail` is the event data object. Pass `{}` when there are no data fields.
+
+## Example
+
+```ts
+__AddEventListener(
+  node,
+  'itemready',
+  (event) => {
+    console.log(event.itemId);
+  },
+  {},
+);
+const event = __CreateEvent(
+  8,
+  'itemready',
+  { bubbles: true },
+  { itemId: '42' },
+);
+__DispatchEvent(node, event);
+```
+
+## Compatibility
+
+<APITable />
