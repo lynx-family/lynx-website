@@ -337,6 +337,26 @@ The **Styles** pane will list properties in the `Inherited from <element-name>` 
   mode="wide"
 />
 
+## Edit CSS custom properties
+
+With SDK 4.3's CSS variable editing support, use **Styles** to inspect and edit custom property declarations. **Styles** keeps an authored expression such as `var(--accent)`, while **Computed** shows the resolved value of the property using it.
+
+```css
+.theme {
+  --accent: #dc2626;
+}
+
+.label {
+  color: var(--accent);
+}
+```
+
+Apply `theme` to a parent and `label` to a descendant text node. In **Elements**, select the parent, find `--accent` in **Styles**, and change it to `#2563eb`. The descendant's color should update. Select that descendant to compare the retained `var(--accent)` expression in **Styles** with the resolved color in **Computed**.
+
+An explicit custom property on a nearer ancestor or the descendant can override the parent's value. If the expected node does not change, inspect the matched declarations and inheritance chain before changing the variable again. Editing the `color` declaration directly changes that declaration rather than the shared variable.
+
+DevTool edits apply to the current inspected page; update the application source separately to persist the change. When verifying compatibility, use a matching SDK, compiler, and DevTool client and reload a newly built page before testing inherited custom property updates.
+
 ## Compatibility
 
 ### View and Edit
