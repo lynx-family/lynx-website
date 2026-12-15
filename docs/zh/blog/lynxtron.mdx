@@ -45,7 +45,7 @@ Lynxtron 已经在生产环境中运行。抖音 Windows 桌面端现已通过 L
 
 Lynxtron 沿用 [Electron 的主进程 API](/zh/lynxtron/learn/Migrating-From-Electron)，应用生命周期、菜单、托盘、对话框等保持同样的用法。npm 上的 [Node.js 原生模块](/zh/lynxtron/Native-Libraries/NodeJS-Native-Modules)同样可以沿用，需要按 ABI 重编时将 `@electron/rebuild` 换成 [`@lynx-js/lynxtron-rebuild`](/zh/lynxtron/api/@lynx-js/lynxtron-rebuild/) 即可。
 
-变化在窗口这一层。`BrowserWindow` 换成 `LynxWindow`，窗口的创建、尺寸、显隐和全屏等方法沿用 [`BaseWindow`](/zh/lynxtron/api/@lynx-js/lynxtron/Class.BaseWindow) 的命名与语义。它加载的是 Lynx bundle 而非 HTML，也不再提供 `webContents`。
+窗口使用 `LynxWindow`：创建、尺寸、显隐和全屏等方法沿用 [`BaseWindow`](/zh/lynxtron/api/@lynx-js/lynxtron/Class.BaseWindow) 的命名与语义，窗口内容是一个 Lynx bundle。
 
 <LynxtronArchitecture />
 
@@ -71,9 +71,9 @@ app.whenReady().then(() => {
 
 ### 在 Lynx 中直接调用 Node.js 对象
 
-Lynxtron 的 [preload script](/zh/lynxtron/learn/Communication-Between-Node-And-Lynx) 与 [Electron 的做法](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload)一致：在隔离的上下文中获得 Node.js 能力，再暴露给界面。区别在于宿主环境与界面之间能传递什么。Electron 的 [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) 会按自己的规则序列化、代理或拷贝跨上下文的值，页面拿不到 preload 上下文里的原始对象。Lynxtron 的 [`contextBridge.exposeInLynxBTS()`](/zh/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) 则把 JS 对象直接暴露给 Lynx 的[后台线程（BTS）](/guide/spec#background-thread-scripting)：对象上可以带函数，函数可以使用 preload 上下文中的闭包、接收其他函数作为参数，也可以返回 Promise。
+Lynxtron 的 [preload script](/zh/lynxtron/learn/Communication-Between-Node-And-Lynx) 与 [Electron 的 preload](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload) 用法相同：在隔离的上下文中获得 Node.js 能力，再把界面需要的部分暴露出去。[`contextBridge.exposeInLynxBTS()`](/zh/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) 会把 JS 对象原样交给 Lynx 的[后台线程（BTS）](/guide/spec#background-thread-scripting)。暴露的对象可以带函数，函数可以使用 preload 上下文中的闭包、接收其他函数作为参数，也可以返回 Promise。
 
-Electron 也提供 `nodeIntegration`，让页面直接使用 Node.js 能力，但开启后隔离性变差，通常不被推荐。Lynxtron 不需要这个取舍：preload script 在隔离的上下文中使用 Node.js，暴露出来的对象依然可以直接调用——支持多环境的 [Node.js 原生模块](/zh/lynxtron/Native-Libraries/NodeJS-Native-Modules)（例如 Node-API 模块）也同样适用。
+Node.js 留在 preload script 的隔离上下文中，Lynx 代码直接调用暴露出来的对象，支持多环境的 [Node.js 原生模块](/zh/lynxtron/Native-Libraries/NodeJS-Native-Modules)（例如 Node-API 模块）也可以这样调用。
 
 在下面的文件浏览器示例中，preload script 正是通过这种方式暴露文件读写能力，Lynx 代码经由 [`NativeModules.nodejs.exposed`](/zh/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs#exposed) 直接调用。
 
@@ -111,7 +111,7 @@ Electron 也提供 `nodeIntegration`，让页面直接使用 Node.js 能力，�
 
 ### 原生视图与 WebView
 
-任何原生视图都可以封装为 [Lynx 元素](/zh/guide/custom-native-component.html?platform=desktops)直接嵌入界面：无论是富文本编辑器、大数据量表格，还是地图控件。下面的示例演示了如何嵌入系统 WebView；如果应用需要随包携带 Chromium 内核，也可以改用我们提供的 [CEF WebView](/zh/lynxtron/Native-Libraries/Officially-Maintained-Libraries/cef-webview-getting-started)。
+任何原生视图都可以封装为 [Lynx 元素](/zh/guide/custom-native-component.html?platform=desktops)直接嵌入界面：无论是富文本编辑器、大数据量表格，还是地图控件。下面的示例用这种方式嵌入了系统 WebView。需要随包携带 Chromium 的应用，可以使用我们提供的 [CEF WebView](/zh/lynxtron/Native-Libraries/Officially-Maintained-Libraries/cef-webview-getting-started)。
 
 <Go
   example="system-webview"
@@ -126,7 +126,7 @@ Electron 也提供 `nodeIntegration`，让页面直接使用 Node.js 能力，�
 
 ### Lynx 中的 Node-API 模块
 
-Electron 的渲染进程不向网页直接暴露原生扩展 ABI，因此自定义原生代码通常只能放在 Node.js 主进程并通过 IPC 转发。Lynx 通过 [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api) 在 Lynx 运行时内直接支持 [Node-API](/zh/guide/use-native-modules.html?platform=node-api)：[Lynx 原生库](/zh/lynxtron/Native-Libraries/Lynx-Native-Libraries)可以直接将 C/C++ 或 Rust 编写的原生能力注册并注入到 [`NativeModules`](/guide/spec#native-module) 中，供应用代码直接调用，无需跨进程转发。由于这套接口属于 Lynx 自身而非绑定于桌面端 Node.js，我们也在为所有 Lynx 原生平台[引入 Node-API](https://github.com/lynx-family/lynx/discussions/845)，让同一套原生模块可以在桌面端与移动端复用。
+Lynx 运行时通过 [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api) 支持 [Node-API](/zh/guide/use-native-modules.html?platform=node-api)。[Lynx 原生库](/zh/lynxtron/Native-Libraries/Lynx-Native-Libraries)把 C/C++ 或 Rust 编写的原生能力注册到 [`NativeModules`](/guide/spec#native-module) 中，应用代码就地调用，不经过跨进程 IPC。Node-API 是 Lynx 自身的接口，我们也在为所有 Lynx 原生平台[引入 Node-API](https://github.com/lynx-family/lynx/discussions/845)，让同一套原生模块在桌面端与移动端复用。
 
 ## 立即试用
 

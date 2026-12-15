@@ -45,7 +45,7 @@ To measure on your own machine, run the Benchmark example below in [Lynxtron Go]
 
 Lynxtron carries over [Electron's main-process API](/lynxtron/learn/Migrating-From-Electron), so the app lifecycle, menus, trays, and dialogs work as before. [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) from npm carry over too; rebuild them with [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/) instead of `@electron/rebuild` when the ABI requires it.
 
-The window is what changes. `BrowserWindow` becomes `LynxWindow`, which keeps [`BaseWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.BaseWindow)'s methods for creating, sizing, showing, and full-screening windows. It loads a Lynx bundle instead of HTML, and has no `webContents`.
+Windows use `LynxWindow`, which keeps [`BaseWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.BaseWindow)'s methods for creating, sizing, showing, and full-screening windows, and loads a Lynx bundle as its content.
 
 <LynxtronArchitecture />
 
@@ -72,9 +72,9 @@ app.whenReady().then(() => {
 
 ### Call Node.js Objects Directly from Lynx
 
-Lynxtron's [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx) work the same way as [Electron's](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload): gain Node.js access in an isolated context, then expose what the UI needs. What differs is what can pass between the host environment and Lynx. Electron's [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) serializes, proxies, or copies values across contexts, so the page never receives the original objects from the preload context. Lynxtron's [`contextBridge.exposeInLynxBTS()`](/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) exposes JS objects directly to Lynx's [background thread (BTS)](/guide/spec#background-thread-scripting): the object can carry functions, and those functions can use closures from the preload context, take other functions as arguments, and return Promises.
+Lynxtron's [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx) work like [Electron's](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload): they get Node.js access in an isolated context and expose what the user interface needs. [`contextBridge.exposeInLynxBTS()`](/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) passes JS objects as they are to Lynx's [background thread (BTS)](/guide/spec#background-thread-scripting). An exposed object can carry functions, and those functions can use closures from the preload context, take other functions as arguments, and return Promises.
 
-Electron also offers `nodeIntegration`, which lets the page use Node.js directly, but it weakens isolation and is generally not recommended. Lynxtron doesn't need that trade-off: the preload script uses Node.js in an isolated context, and the exposed objects stay directly callable—including context-aware [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) such as Node-API addons.
+Node.js stays inside the preload script's isolated context, and Lynx code calls the exposed objects directly, including context-aware [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) such as Node-API addons.
 
 In the file explorer example below, the preload script exposes file APIs this way, and Lynx code calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs#exposed).
 
@@ -116,7 +116,7 @@ If your app already has a renderer, it can keep drawing. In the canvas example b
 
 ### Native Views and WebViews
 
-Any native view can be wrapped as a [Lynx element](/guide/custom-native-component.html?platform=desktops) and placed directly in the user interface: a rich text editor, a large data grid, or a map control. The example below embeds a system WebView the same way; if your app needs to ship Chromium, use the [CEF WebView](/lynxtron/Native-Libraries/Officially-Maintained-Libraries/cef-webview-getting-started) we provide instead.
+Any native view can be wrapped as a [Lynx element](/guide/custom-native-component.html?platform=desktops) and placed directly in the user interface: a rich text editor, a large data grid, or a map control. The example below embeds a system WebView this way. For apps that ship Chromium, we provide a [CEF WebView](/lynxtron/Native-Libraries/Officially-Maintained-Libraries/cef-webview-getting-started).
 
 <Go
   example="system-webview"
@@ -131,7 +131,7 @@ Any native view can be wrapped as a [Lynx element](/guide/custom-native-componen
 
 ### Node-API Modules in Lynx
 
-Electron's renderer process doesn't expose a native extension ABI directly to web pages, so custom native code typically lives in the Node.js main process behind IPC. Lynx supports [Node-API](/guide/use-native-modules.html?platform=node-api) directly in the Lynx runtime via [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api): a [Lynx native library](/lynxtron/Native-Libraries/Lynx-Native-Libraries) can register C/C++ or Rust capabilities into [`NativeModules`](/guide/spec#native-module) for application code to call without routing through a separate process. Because this interface belongs to Lynx rather than desktop Node.js, we're also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845) so the same native modules can be shared across desktop and mobile.
+The Lynx runtime supports [Node-API](/guide/use-native-modules.html?platform=node-api) through [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api). A [Lynx native library](/lynxtron/Native-Libraries/Lynx-Native-Libraries) registers C/C++ or Rust capabilities into [`NativeModules`](/guide/spec#native-module), and application code calls them in place, with no IPC to another process. Node-API is part of Lynx itself, and we're [bringing it to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845), so the same native modules can be shared across desktop and mobile.
 
 ## Try It Today
 
