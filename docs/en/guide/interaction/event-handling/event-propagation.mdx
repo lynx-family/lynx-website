@@ -230,3 +230,25 @@ In the following example, users can receive the [`onWindowResize`](../../../api/
   highlight="{6-8}"
   entry="src/event_emitter_listen"
 />
+
+## Inherit event-through from the page
+
+From SDK 4.3 on Android, iOS, and HarmonyOS, `enableEventThroughInheritFromPage` allows an unset descendant `event-through` value to inherit from the page node. The default is `false`.
+
+```ts
+import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin';
+
+pluginReactLynx({
+  enableEventThroughInheritFromPage: true,
+});
+```
+
+Assume the framework sets the page node's `event-through` to `true`, and there is no other configured ancestor between it and the hit node:
+
+| Hit node value   | Configuration disabled      | Configuration enabled      |
+| ---------------- | --------------------------- | -------------------------- |
+| Unset            | Does not inherit from page. | Inherits `true` from page. |
+| Explicit `false` | Remains `false`.            | Remains `false`.           |
+| Explicit `true`  | Remains `true`.             | Remains `true`.            |
+
+An explicit value on a nearer ancestor also takes precedence over the page value. Rebuild the page after changing its configuration. Test an unset descendant and an explicit `false` child separately. Event-through controls consumption of platform touch input; it does not disable Lynx event bubbling. Forwarding an unconsumed touch to another native view still requires the [host integration described by view](/api/elements/built-in/view#event-through).

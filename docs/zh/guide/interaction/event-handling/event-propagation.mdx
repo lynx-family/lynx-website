@@ -230,3 +230,25 @@ LynxContext.sendGlobalEvent('eventName', args);
   highlight="{6-8}"
   entry="src/event_emitter_listen"
 />
+
+## 从 page 继承 event-through
+
+从 SDK 4.3 起，Android、iOS 和 HarmonyOS 的 `enableEventThroughInheritFromPage` 允许未设置 `event-through` 的后代从 page 节点继承，默认值为 `false`。
+
+```ts
+import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin';
+
+pluginReactLynx({
+  enableEventThroughInheritFromPage: true,
+});
+```
+
+假设框架将 page 节点的 `event-through` 设为 `true`，且 page 与命中节点之间没有其他配置了该属性的祖先：
+
+| 命中节点的值 | 配置关闭       | 配置开启              |
+| ------------ | -------------- | --------------------- |
+| 未设置       | 不继承 page。  | 从 page 继承 `true`。 |
+| 显式 `false` | 保持 `false`。 | 保持 `false`。        |
+| 显式 `true`  | 保持 `true`。  | 保持 `true`。         |
+
+更近祖先的显式值也优先于 page。修改页面配置后应重新构建，并分别验证未设置属性的后代和显式 `false` 的子节点。event-through 控制平台触摸输入的消费，不关闭 Lynx 事件冒泡。将未消费的触摸传递给另一个原生视图，仍需完成 [view 文档中的宿主适配](/api/elements/built-in/view#event-through)。

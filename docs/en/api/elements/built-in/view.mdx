@@ -507,11 +507,11 @@ event-through?: boolean
 
 Specify whether Lynx consumes touch events from the platform layer when a touch is on the target node, allowing for effects similar to display-only, non-interactive displays.
 
-For non-`<page>` nodes, this property supports inheritance. If the hit-tested node does not set `event-through`, it inherits the `event-through` value from its ancestors, excluding the `event-through` value of the `<page>` node.
+For non-`<page>` nodes, this property supports inheritance. An explicit value on the hit node or the nearest configured ancestor takes precedence. By default, inheritance stops before `<page>`. From SDK 4.3, `enableEventThroughInheritFromPage: true` allows nodes without an explicit inherited value to also inherit the page node's `event-through` value. This page configuration defaults to `false` on Android, iOS, and HarmonyOS.
 
 For the `<page>` node, event pass-through is determined jointly by its `event-through` property and the page configuration [`Config.enableEventThrough`](/api/packages/config-rsbuild-plugin/interfaces/Config#enableeventthrough). When a touch hits the `<page>` node's area, Lynx does not consume the platform-level touch event if either value is `true`.
 
-The `event-through` result is based on the node hit by the touch. [`user-interaction-enabled`](#user-interaction-enabled) and [`pointer-events`](../../css/properties/pointer-events.mdx) affect hit testing and the resulting hit node, so they can indirectly affect whether `event-through` takes effect. After the hit node is determined, Lynx applies the `<page>` rules above if the hit node is `<page>`; otherwise, it evaluates the `event-through` values of the hit node and its non-`<page>` ancestors.
+The `event-through` result is based on the node hit by the touch. [`user-interaction-enabled`](#user-interaction-enabled) and [`pointer-events`](../../css/properties/pointer-events.mdx) affect hit testing and the resulting hit node, so they can indirectly affect whether `event-through` takes effect. After the hit node is determined, Lynx applies the `<page>` rules above if the hit node is `<page>`; otherwise, it evaluates inheritance using the hit node, its ancestors, and the page-inheritance configuration above.
 
 The active region of this property is affected by [`event-through-active-regions`](#event-through-active-regions). If not set, it defaults to the entire region of the target node.
 
