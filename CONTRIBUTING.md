@@ -279,7 +279,10 @@ package tarball without committing `css/properties/*.json` to git.
 - Optional scopes MUST use lowercase kebab-case in commit and pull request
   subjects.
 - Keep the commit subject on one line; prefer no more than 72 characters.
-- Use concise, direct English.
+- Write commit subjects and bodies in concise, direct English. PR lint rejects
+  characters in the Unicode Han script, including the ideographs used in
+  Chinese, Japanese, and Korean. Unicode punctuation, mathematical symbols,
+  and accented Latin characters are allowed.
 - Use the body to explain the final change and why it matters. Prefer one
   or two short paragraphs; include details only when they explain a material
   design choice, compatibility impact, or constraint.
@@ -287,8 +290,9 @@ package tarball without committing `css/properties/*.json` to git.
   abandoned approaches, and file-by-file or fix-by-fix inventories. When
   amending, rewrite the body around the final result instead of appending
   another progress update.
-- Wrap commit message body text at 72 characters where practical, except
-  where a URL or code sample cannot be wrapped clearly.
+- Wrap commit message body text at 72 characters where practical. PR lint
+  enforces a maximum of 80 characters per body line. Lines containing an
+  HTTP(S) URL and code blocks with an unindented opening fence are exempt.
 - Use optional footers in the following form:
 
 ```text
@@ -310,6 +314,7 @@ A label such as `go-web #94` still links to this repository's #94.
 - Base normal changes on `main`.
 - Work on a topic or development branch. Never push directly to `main` or
   any `release/*` branch.
+- Use only ASCII characters in your pull request's head branch name.
 - Format pull request titles as Conventional Commit subjects because they
   become commit subjects when squash-merged. Release backport titles may use
   the [documented backport format](#release-cherry-picks-and-backports) instead,
