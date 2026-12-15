@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
-import type LCD from '@lynx-js/lynx-compat-data';
-import { usePageData, withBase } from '@rspress/core/runtime';
+import type * as LCD from '@lynx-js/lynx-compat-data';
+import { usePage, withBase } from '@rspress/core/runtime';
 import React from 'react';
 import useSWR from 'swr';
 import { PLATFORM_CONFIG } from '../api-status/constants';
@@ -123,12 +123,16 @@ const SUMMARY_PLATFORMS: LCD.PlatformName[] = [
   'clay_windows',
 ];
 
-export function APISummary(props: APISummaryProps) {
+function APISummary(props: APISummaryProps) {
   if (import.meta.env.SSG_MD) {
     // TODO: support SSG-MD
     return <>{'APISummary'}</>;
   }
-  const { page } = usePageData();
+  return <APISummaryView {...props} />;
+}
+
+function APISummaryView(props: APISummaryProps) {
+  const { page } = usePage();
   const frontmatter = page.frontmatter;
 
   let query = props.query;
@@ -144,6 +148,10 @@ export function APISummary(props: APISummaryProps) {
     return null;
   }
 
+  return <APISummaryContent query={query} />;
+}
+
+function APISummaryContent({ query }: { query: string }) {
   const compatHash = `#compat-table-${query.replace(/[\/.]/g, '-')}`;
   const lcdBaseUrl = useLCDBaseUrl();
   const { module, accessor } = React.useMemo(() => parseQuery(query), [query]);
@@ -353,4 +361,5 @@ export function APISummary(props: APISummaryProps) {
   );
 }
 
-export default APISummary;
+export { APISummary };
+export type { APISummaryProps };

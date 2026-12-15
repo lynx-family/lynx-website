@@ -5,7 +5,7 @@ type BrowserContainerProps = {
   children: React.ReactNode;
 };
 
-const BrowserContainer: React.FC<BrowserContainerProps> = ({ children }) => {
+const BrowserContainer = ({ children }: BrowserContainerProps) => {
   return (
     <div className="lynx-doc-component-browser-container">
       <div className="lynx-doc-component-header">
@@ -20,4 +20,5 @@ const BrowserContainer: React.FC<BrowserContainerProps> = ({ children }) => {
   );
 };
 
-export default BrowserContainer;
+export { BrowserContainer };
+export type { BrowserContainerProps };

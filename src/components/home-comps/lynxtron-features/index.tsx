@@ -1,24 +1,24 @@
-import type { FC, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useLang } from '@rspress/core/runtime';
 import cls from 'classnames';
-import { MaskIcon, type MaskIconVariant } from './mask-icon';
+import { FeatureIcon, type FeatureIconVariant } from './FeatureIcon';
 import { ExtensibleWidget } from './extensible-widget';
 import styles from './index.module.less';
 
 const FEATURES: Array<{
-  iconVariant: MaskIconVariant;
+  iconVariant: FeatureIconVariant;
   title: { en: string; zh: string };
   desc: { en: string; zh: string };
 }> = [
   {
     iconVariant: 'lightning',
     title: {
-      en: 'Light-weight and Fast',
+      en: 'Lightweight and Fast',
       zh: '轻量且高速',
     },
     desc: {
-      en: 'Electron-like app framework with a light-weight UI renderer powered by Lynx',
-      zh: '类 Electron 的应用框架，内置 Lynx 轻量级 UI 渲染器',
+      en: 'Build desktop apps with an Electron-style application model and a lightweight Lynx renderer.',
+      zh: '使用类 Electron 的应用模型和轻量级 Lynx 渲染器构建桌面应用。',
     },
   },
   {
@@ -28,19 +28,19 @@ const FEATURES: Array<{
       zh: '多平台',
     },
     desc: {
-      en: 'With Lynx, your UI runs across platforms, including the Web, and can be ported to new hosts with minimal effort.',
-      zh: '借助 Lynx，UI 可跨平台运行（包含 Web），并能以极低成本移植到新的宿主环境。',
+      en: 'Share UI code built with Lynx across desktop, mobile, and the web, with adapters for platform-specific capabilities.',
+      zh: '在桌面、移动端和 Web 之间共享用 Lynx 编写的界面代码，通过适配层接入各平台的专属能力。',
     },
   },
   {
     iconVariant: 'extensible',
     title: {
-      en: 'Natively Extensible',
-      zh: '原生可扩展',
+      en: 'Extensible',
+      zh: '可扩展',
     },
     desc: {
-      en: "Extend the renderer's capabilities with custom native modules via UI/texture extension C-APIs and Node-API.",
-      zh: '通过 UI/纹理扩展 C-API 与 Node-API 编写自定义原生模块，扩展渲染器能力。',
+      en: 'Bring in existing renderers through external textures, embed views such as WebViews, and load Node-API modules.',
+      zh: '通过外部纹理接入已有渲染器，嵌入 WebView 等视图，并加载 Node-API 模块。',
     },
   },
 ];
@@ -48,19 +48,19 @@ const FEATURES: Array<{
 type CardContentProps = {
   title: ReactNode;
   desc: ReactNode;
-  iconVariant: MaskIconVariant;
+  iconVariant: FeatureIconVariant;
 };
 
-const SmallCard: FC<CardContentProps & { className?: string }> = ({
+const SmallCard = ({
   title,
   desc,
   iconVariant,
   className,
-}) => {
+}: CardContentProps & { className?: string }) => {
   return (
     <div className={cls(styles['ah-card'], styles['ah-small'], className)}>
       <div className={styles['ah-icon']}>
-        <MaskIcon variant={iconVariant} />
+        <FeatureIcon variant={iconVariant} className={styles['feature-icon']} />
       </div>
       <div className={styles['ah-content']}>
         <div className={styles['ah-title']}>{title}</div>
@@ -70,12 +70,12 @@ const SmallCard: FC<CardContentProps & { className?: string }> = ({
   );
 };
 
-const LargeCard: FC<CardContentProps & { children?: ReactNode }> = ({
+const LargeCard = ({
   title,
   desc,
   iconVariant,
   children,
-}) => {
+}: CardContentProps & { children?: ReactNode }) => {
   return (
     <div className={cls(styles['ah-card'], styles['ah-large'])}>
       <SmallCard title={title} desc={desc} iconVariant={iconVariant} />
@@ -86,9 +86,9 @@ const LargeCard: FC<CardContentProps & { children?: ReactNode }> = ({
 
 /**
  * The feature-card row on the Lynxtron home: two small cards plus a
- * double-width card hosting the ExtensibleWidget artwork.
+ * double-width card hosting the ExtensibleWidget illustration.
  */
-export const LynxtronFeatures: FC = () => {
+export const LynxtronFeatures = () => {
   const lang = useLang() === 'zh' ? 'zh' : 'en';
   const [light, multi, extensible] = FEATURES;
   return (

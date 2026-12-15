@@ -1,8 +1,10 @@
 import { cn } from '@/lib/utils';
 import { BorderBeam } from '@/components/home-comps/border-beam';
-import React, { useCallback, useEffect, useState } from 'react';
-import { PlatformSvg } from '../platform-navigation/PlatformIcon';
-import type { PlatformName } from '@lynx-js/lynx-compat-data';
+import { useQueryState } from 'nuqs';
+import { enableHistorySync, NuqsAdapter } from 'nuqs/adapters/react';
+import React, { useEffect, useState } from 'react';
+import { PlatformIcon } from '../platform/PlatformIcon';
+import type * as LCD from '@lynx-js/lynx-compat-data';
 import '../shared-tabs.scss';
 
 type Platform =
@@ -20,7 +22,11 @@ type Platform =
   | 'macos-intel'
   | 'reactlynx';
 
-type IconRef = PlatformName | string;
+// Descendants mounted after an ancestor initializes are tab changes, rather
+// than the page's initial anchor navigation.
+const InitializedTabsContext = React.createContext(false);
+
+type IconRef = LCD.PlatformName | string;
 const PLATFORM_OPTIONS: Array<{
   id: Platform;
   label: string;
@@ -75,17 +81,17 @@ const PLATFORM_OPTIONS: Array<{
   {
     id: 'macos',
     label: 'macOS',
-    iconName: 'macos' as PlatformName,
+    iconName: 'macos' as LCD.PlatformName,
   },
   {
     id: 'macos-arm64',
     label: 'macOS (arm64)',
-    iconName: 'macos' as PlatformName,
+    iconName: 'macos' as LCD.PlatformName,
   },
   {
     id: 'macos-intel',
     label: 'macOS (x86_64)',
-    iconName: 'macos' as PlatformName,
+    iconName: 'macos' as LCD.PlatformName,
   },
   {
     id: 'reactlynx',
@@ -136,7 +142,7 @@ const OptionSelector = React.forwardRef<
   {
     options: typeof PLATFORM_OPTIONS;
     selected: Platform;
-    onSelect: (id: Platform) => void;
+    onSelect?: (id: Platform) => void;
     activeCardRef?: React.Ref<HTMLButtonElement>;
   }
 >(({ options, selected, onSelect, activeCardRef }, ref) => {
@@ -153,13 +159,13 @@ const OptionSelector = React.forwardRef<
               'shared-tabs__card',
               isActive && 'shared-tabs__card--active',
             )}
-            onClick={() => onSelect(option.id)}
+            onClick={() => onSelect?.(option.id)}
           >
             {isActive && <BorderBeam duration={3} size={2} />}
             {Array.isArray(option.iconName) ? (
               <div className="shared-tabs__card-icons">
                 {option.iconName.map((icon, i) => (
-                  <PlatformSvg
+                  <PlatformIcon
                     key={`${option.id}-${i}`}
                     platformName={icon}
                     className="shared-tabs__card-icon"
@@ -167,7 +173,7 @@ const OptionSelector = React.forwardRef<
                 ))}
               </div>
             ) : (
-              <PlatformSvg
+              <PlatformIcon
                 platformName={option.iconName}
                 className="shared-tabs__card-icon"
               />
@@ -179,9 +185,6 @@ const OptionSelector = React.forwardRef<
     </div>
   );
 });
-
-//  FIXME: this is a hack for hook Rspress update the TOC */
-let renderCountForTocUpdate = 0;
 
 /**
  * A radio group interface for showing platform-specific content for iOS, Android and Web.
@@ -202,76 +205,76 @@ let renderCountForTocUpdate = 0;
  * </PlatformTabs>
  * ```
  */
-export const PlatformTabs = ({
+const PlatformTabs = (props: PlatformTabsProps) => {
+  if (import.meta.env.SSG_MD) {
+    // Rspress's Markdown renderer runs effects without a browser.
+    return <PlatformTabsContent {...props} />;
+  }
+  return (
+    <NuqsAdapter>
+      <PlatformTabsWithQuery {...props} />
+    </NuqsAdapter>
+  );
+};
+
+const PlatformTabsWithQuery = (props: PlatformTabsProps) => {
+  const [platformFromQuery, setPlatformFromQuery] = useQueryState(
+    props.queryKey,
+  );
+  const [initialized, setInitialized] = useState(false);
+
+  useEffect(() => {
+    // Pick up Rspress client navigations that change the query string.
+    enableHistorySync();
+    setInitialized(true);
+  }, []);
+
+  return (
+    <PlatformTabsContent
+      {...props}
+      initialized={initialized}
+      platformFromQuery={platformFromQuery}
+      onSelect={(platform) => void setPlatformFromQuery(platform)}
+    />
+  );
+};
+
+const PlatformTabsContent = ({
   defaultPlatform = 'ios',
   children,
   className,
-  queryKey,
-}: PlatformTabsProps) => {
+  initialized = false,
+  platformFromQuery,
+  onSelect,
+}: PlatformTabsProps & {
+  initialized?: boolean;
+  platformFromQuery?: string | null;
+  onSelect?: (platform: Platform) => void;
+}) => {
+  const ancestorInitialized = React.useContext(InitializedTabsContext);
+  const [skipInitialHashScroll] = useState(() => ancestorInitialized);
+
   // Get available platforms from children
-  const availablePlatforms = React.Children.toArray(children).reduce<
-    Platform[]
-  >((acc, child) => {
-    if (React.isValidElement(child) && child.props.platform) {
-      acc.push(child.props.platform as Platform);
-    }
-    return acc;
-  }, []);
-
-  // Get platform from query parameters or use default
-  const getPlatformFromQuery = useCallback(() => {
-    if (typeof window === 'undefined') {
-      return defaultPlatform;
-    }
-    const searchParams = new URLSearchParams(window.location.search);
-    const platformFromQuery = searchParams.get(queryKey);
-
-    return availablePlatforms.includes(platformFromQuery as Platform)
-      ? (platformFromQuery as Platform)
-      : availablePlatforms.includes(defaultPlatform)
-        ? defaultPlatform
-        : availablePlatforms[0];
-  }, [availablePlatforms, defaultPlatform, queryKey]);
-
-  const [activePlatform, setActivePlatform] = useState<Platform>(
-    getPlatformFromQuery(),
+  const availablePlatforms = React.useMemo(
+    () =>
+      React.Children.toArray(children).reduce<Platform[]>((acc, child) => {
+        if (
+          React.isValidElement<PlatformTabProps>(child) &&
+          child.props.platform
+        ) {
+          acc.push(child.props.platform);
+        }
+        return acc;
+      }, []),
+    [children],
   );
+  const fallbackPlatform = availablePlatforms.includes(defaultPlatform)
+    ? defaultPlatform
+    : availablePlatforms[0];
 
-  // Update query parameters when platform changes
-  useEffect(() => {
-    const searchParams = new URLSearchParams(window.location.search);
-
-    // Set or update the query parameter
-    searchParams.set(queryKey, activePlatform);
-
-    // Use replaceState to update query without page reload
-    const newUrl = new URL(window.location.href);
-    newUrl.search = searchParams.toString();
-    window.history.replaceState(null, '', newUrl);
-
-    // Cleanup query parameter when component unmounts
-    return () => {
-      const searchParams = new URLSearchParams(window.location.search);
-      searchParams.delete(queryKey);
-
-      const cleanUrl = new URL(window.location.href);
-      cleanUrl.search = searchParams.toString();
-      window.history.replaceState(null, '', cleanUrl);
-    };
-  }, [activePlatform, queryKey]);
-
-  // Listen for popstate events (back/forward navigation)
-  useEffect(() => {
-    const handlePopState = () => {
-      const newPlatform = getPlatformFromQuery();
-      if (newPlatform !== activePlatform) {
-        setActivePlatform(newPlatform);
-      }
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [activePlatform, getPlatformFromQuery]);
+  const activePlatform =
+    availablePlatforms.find((platform) => platform === platformFromQuery) ??
+    fallbackPlatform;
 
   const trackRef = React.useRef<HTMLDivElement>(null);
   const activeCardRef = React.useRef<HTMLButtonElement>(null);
@@ -287,12 +290,16 @@ export const PlatformTabs = ({
   }, [activePlatform]);
 
   useEffect(() => {
+    // A nested instance revealed by selecting a tab keeps the reader's
+    // position instead of jumping to the URL fragment.
+    if (!initialized || skipInitialHashScroll) return;
     // Wait for the component to load, then jump to the hash anchor if any.
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       const element = document.getElementById(window.location.hash?.slice(1));
       element?.scrollIntoView({ behavior: 'auto' });
     });
-  }, []);
+    return () => cancelAnimationFrame(frame);
+  }, [initialized, skipInitialHashScroll]);
 
   // Filter platform options to only show available ones
   const availableOptions = PLATFORM_OPTIONS.filter((option) =>
@@ -300,37 +307,41 @@ export const PlatformTabs = ({
   );
 
   const tabContent = React.Children.toArray(children).map((child) => {
-    if (!React.isValidElement(child)) return null;
+    if (!React.isValidElement<PlatformTabProps>(child)) return null;
+    const isActive = child.props.platform === activePlatform;
+    // Keep all content for SSR and Markdown exports, then only keep the
+    // selected platform mounted so anchor IDs resolve to its headings.
+    // Keep panel wrappers stable so Rspress observes headings being replaced,
+    // including headings inside containers such as Steps.
     return (
       <div
         key={child.props.platform}
-        style={{
-          display: child.props.platform === activePlatform ? 'block' : 'none',
-        }}
+        style={{ display: isActive ? 'block' : 'none' }}
       >
-        {child.props.children}
+        {!initialized || isActive ? child.props.children : null}
       </div>
     );
   });
 
-  renderCountForTocUpdate++;
   return (
-    <>
-      <div className={cn('w-full space-y-4', className)}>
-        <OptionSelector
-          ref={trackRef}
-          activeCardRef={activeCardRef}
-          options={availableOptions}
-          selected={activePlatform}
-          onSelect={setActivePlatform}
-        />
+    <div className={cn('w-full space-y-4', className)}>
+      <OptionSelector
+        ref={trackRef}
+        activeCardRef={activeCardRef}
+        options={availableOptions}
+        selected={activePlatform}
+        onSelect={onSelect}
+      />
+      <InitializedTabsContext.Provider
+        value={initialized || ancestorInitialized}
+      >
         {tabContent}
-      </div>
-      {renderCountForTocUpdate % 2 === 0 ? (
-        <h2 style={{ display: 'none' }} />
-      ) : null}
-    </>
+      </InitializedTabsContext.Provider>
+    </div>
   );
 };
 
 PlatformTabs.Tab = PlatformTab;
+
+export { PlatformTabs };
+export type { PlatformTabProps, PlatformTabsProps };

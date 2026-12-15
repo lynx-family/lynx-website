@@ -1,16 +1,12 @@
-import {
-  removeBase,
-  useI18n,
-  useLang,
-  useLocation,
-} from '@rspress/core/runtime';
+import { removeBase, useLang, useLocation } from '@rspress/core/runtime';
+import { useI18n } from '@/hooks/use-i18n';
 
 import { Callout } from '@rspress/core/theme-original';
 
 // Historical Rspeedy pages link to the maintained migration guide.
 const MIGRATION_GUIDE: Record<string, string> = {
-  en: 'https://lynxjs.org/next/guide/build/rspeedy.html#migrating-an-rspeedy-project',
-  zh: 'https://lynxjs.org/next/zh/guide/build/rspeedy.html#migrating-an-rspeedy-project',
+  en: 'https://lynxjs.org/next/guide/build/rspeedy#migrating-an-rspeedy-project',
+  zh: 'https://lynxjs.org/next/zh/guide/build/rspeedy#migrating-an-rspeedy-project',
 };
 
 export default function RspeedyMigrationNotice() {

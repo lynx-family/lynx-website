@@ -3,8 +3,7 @@ description: '接入 Lynx DevTool 进行页面调试'
 ---
 
 import { Tab, Tabs, Steps } from '@theme';
-import { Details, PlatformTabs, CodeFold, NextSteps, APITable } from '@lynx';
-import versionJson from '@version-data';
+import { Details, PlatformTabs, NextSteps, APITable } from '@lynx';
 
 # 接入 Lynx DevTool
 
@@ -27,18 +26,19 @@ import versionJson from '@version-data';
 
 ### 引入依赖
 
-你需要新增以下组件：`LynxService` 的 `Devtool` 子组件、 `LynxDevTool` 和 `DebugRouter`。
-请确保 Podfile 已按 [Lynx 集成指南](/guide/start/integrate-with-existing-apps.html?platform=ios) 声明 `lynx-family` Specs 仓库作为源。
+在 Podfile 中选择 `LynxService/Devtool` 子规格，并单独添加 `LynxDevtool`。这两个 pod 的版本都应与 `Lynx` 一致。
+
+请按照 [Lynx 集成指南](/guide/start/integrate-with-existing-apps?platform=ios) 的说明，在 Podfile 中将 `lynx-family` Specs 仓库添加为依赖源。
 
 ```ruby title="Podfile" {2-8}
 target 'YourTarget' do
-  pod 'LynxService', '{versionJson.LYNX_VERSION}', :subspecs => [
+  pod 'LynxService', '{{version:LYNX}}', :subspecs => [
       'Devtool',
   ]
-  pod 'LynxDevtool', '{versionJson.LYNX_VERSION}'
+  pod 'LynxDevtool', '{{version:LYNX}}'
 
-  pod 'DebugRouter', '5.0.15'
-  pod 'DebugRouter/MessageTransceiverEnable', '5.0.15'
+  # LynxDevtool 已经依赖 DebugRouter。这个子规格用于启用 DebugRouter 内置的消息收发功能。
+  pod 'DebugRouter/MessageTransceiverEnable'
 end
 ```
 
@@ -127,8 +127,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 ```groovy
 // Lynx DevTool 接入时请保证和 Lynx 相同版本
 dependencies {
-  implementation "org.lynxsdk.lynx:lynx-devtool:{versionJson.LYNX_VERSION}"
-  implementation "org.lynxsdk.lynx:lynx-service-devtool:{versionJson.LYNX_VERSION}"
+  implementation "org.lynxsdk.lynx:lynx-devtool:{{version:LYNX}}"
+  implementation "org.lynxsdk.lynx:lynx-service-devtool:{{version:LYNX}}"
 }
 ```
 
@@ -138,8 +138,8 @@ dependencies {
 ```kotlin
 // Lynx DevTool 接入时请保证和 Lynx 相同版本
 dependencies {
-  implementation ("org.lynxsdk.lynx:lynx-devtool:{versionJson.LYNX_VERSION}")
-  implementation ("org.lynxsdk.lynx:lynx-service-devtool:{versionJson.LYNX_VERSION}")
+  implementation ("org.lynxsdk.lynx:lynx-devtool:{{version:LYNX}}")
+  implementation ("org.lynxsdk.lynx:lynx-service-devtool:{{version:LYNX}}")
 }
 ```
 
@@ -369,6 +369,19 @@ public initLynxEnv() {
 />
 
 </NextSteps.Root>
+
+## 在初始化前准备开发默认值
+
+Android 和 iOS SDK 提供 `prepareDevToolForDevelopmentBeforeInit` 时，应在 Lynx 环境初始化前调用。该 API 请求应用开发 bootstrap 默认值，并在 DevTool 环境初始化后启用请求的调试会话。显式配置的 bootstrap 值仍然生效。
+
+| 平台    | 调用顺序                                                                                                 |
+| ------- | -------------------------------------------------------------------------------------------------------- |
+| Android | 注册 DevTool service，调用 `LynxEnv.inst().prepareDevToolForDevelopmentBeforeInit()`，再初始化 LynxEnv。 |
+| iOS     | 在 Lynx 环境初始化前调用 `[LynxEnv prepareDevToolForDevelopmentBeforeInit]`。                            |
+
+仍需按上文配置 DevTool 和 LogBox 开关；准备默认值不替代这些接入步骤。请将该调用放在宿主的开发/调试初始化路径中，并使用 SDK 提供的准备 API，避免直接调用 DevTool service 的实现方法。
+
+验证时，从全新进程启动应用，打开 Lynx 页面并连接 DevTool；再设置一个显式 bootstrap 覆盖值，确认宿主选择的配置仍被保留。初始化后调用该方法不属于本文约定的启动顺序。
 
 ## 兼容性
 

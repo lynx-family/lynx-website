@@ -88,10 +88,12 @@ let onScroll = (event) => {
 幸运的是，在主线程函数中获取后台线程的数据非常简单：只需要直接使用它，就像在一个普通函数中一样：
 
 ```tsx
+import type { MainThread } from '@lynx-js/types';
+
 export default function App() {
   const red = 'red';
 
-  function addBackgroundColor(event: MainThread.ITouchEvent) {
+  function addBackgroundColor(event: MainThread.TouchEvent) {
     'main thread';
     event.currentTarget.setStyleProperty('background-color', red);
   }
@@ -126,12 +128,13 @@ export default function App() {
 
 ```tsx
 import { useMainThreadRef } from '@lynx-js/react';
+import type { MainThread } from '@lynx-js/types';
 
 export default function App() {
   const red = 'red';
-  const textRef = useMainThreadRef<MainThread.Element>();
+  const textRef = useMainThreadRef<MainThread.Element>(null);
 
-  function addBackgroundColor(event: MainThread.ITouchEvent) {
+  function addBackgroundColor(event: MainThread.TouchEvent) {
     'main thread';
     textRef.current?.setStyleProperty('background-color', red);
   }
@@ -153,9 +156,10 @@ export default function App() {
 
 ```tsx
 import { useMainThreadRef } from '@lynx-js/react';
+import type { MainThread } from '@lynx-js/types';
 
 export function App() {
-  let eleRef = useMainThreadRef<MainThread.Element>();
+  const eleRef = useMainThreadRef<MainThread.Element | null>(null);
 
   function handleTapMainThread() {
     'main thread';
@@ -165,7 +169,7 @@ export function App() {
   return (
     <view main-thread:bindtap={handleTapMainThread}>
       <view
-        main-thread:ref={(ele: MainThread.Element) => {
+        main-thread:ref={(ele: MainThread.Element | null) => {
           'main thread';
           eleRef.current = ele;
         }}
@@ -182,12 +186,13 @@ export function App() {
 如果你使用传统的类组件，那么无法使用 [`useMainThreadRef()`] Hook。可以直接创建 [`MainThreadRef`] 对象：
 
 ```tsx
-import { MainThreadRef } from '@lynx-js/react';
+import { Component, MainThreadRef } from '@lynx-js/react';
+import type { MainThread } from '@lynx-js/types';
 
 class App extends Component {
-  eleRef = new MainThreadRef<MainThread.Element>();
+  eleRef = new MainThreadRef<MainThread.Element | null>(null);
 
-  handleTapMainThread(event: MainThread.ITouchEvent) {
+  handleTapMainThread(event: MainThread.TouchEvent) {
     'main thread';
     this.eleRef.current?.setStyleProperty('height', '30px');
   }
@@ -204,15 +209,19 @@ class App extends Component {
 
 例如，根据点击次数变换节点的背景色：
 
-```jsx
+```tsx
 import { useMainThreadRef } from '@lynx-js/react';
+import type { MainThread } from '@lynx-js/types';
 
 function App() {
   const countRef = useMainThreadRef(0);
 
-  function handleTapMainThread(event: MainThread.ITouchEvent) {
+  function handleTapMainThread(event: MainThread.TouchEvent) {
     'main thread';
-    event.currentTarget.setStyleProperty('background-color', ++countRef.current % 2 ? 'blue' : 'green');
+    event.currentTarget.setStyleProperty(
+      'background-color',
+      ++countRef.current % 2 ? 'blue' : 'green',
+    );
   }
 
   return (
@@ -270,15 +279,15 @@ import { runOnBackground, useState } from '@lynx-js/react';
 function App() {
   const [current, setCurrent] = useState(0);
 
-  const syncIndexToBackground = runOnBackground((nextIndex) => {
+  const updateIndex = (nextIndex) => {
     setCurrent(nextIndex);
     return `Current index updated to ${nextIndex}`;
-  });
+  };
 
   const onScrollMainThread = async (event) => {
     'main thread';
     const index = Math.round(event.detail.scrollTop / 300);
-    const result = await syncIndexToBackground(index);
+    const result = await runOnBackground(updateIndex)(index);
     console.log(result);
   };
 

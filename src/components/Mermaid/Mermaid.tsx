@@ -5,26 +5,25 @@ import type { MermaidConfig } from 'mermaid';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { useDark } from '@rspress/core/runtime';
 
-interface Props {
+type MermaidProps = PropsWithChildren<{
   style?: CSSProperties;
   title?: string;
   config?: MermaidConfig;
-}
+}>;
 
-export default function Mermaid({
-  style,
-  children,
-  title,
-  config,
-}: PropsWithChildren<Props>) {
+function Mermaid(props: MermaidProps) {
   if (import.meta.env.SSG_MD) {
     return (
       <>
-        {`**${title}**`} {'\n'}
-        {children}
+        {`**${props.title}**`} {'\n'}
+        {props.children}
       </>
     );
   }
+  return <MermaidRenderer {...props} />;
+}
+
+function MermaidRenderer({ style, children, title, config }: MermaidProps) {
   const id = useId();
   const [svg, setSvg] = useState('');
   const [renderError, setRenderError] = useState(false);
@@ -71,3 +70,6 @@ export default function Mermaid({
     </>
   );
 }
+
+export { Mermaid };
+export type { MermaidProps };

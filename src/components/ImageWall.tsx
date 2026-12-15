@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
@@ -56,7 +56,7 @@ export interface ImageWallProps {
   initialIndex?: number;
 }
 
-export const ImageWall: React.FC<ImageWallProps> = ({
+export const ImageWall = ({
   images,
   srcBase,
   rows = 2,
@@ -71,7 +71,7 @@ export const ImageWall: React.FC<ImageWallProps> = ({
   tileClassName,
   enablePreview = true,
   initialIndex,
-}) => {
+}: ImageWallProps) => {
   const instanceId = useId();
   const dataAttr = `image-wall-${instanceId.replace(/[:]/g, '')}`;
   const [open, setOpen] = useState(false);
@@ -186,10 +186,6 @@ export const ImageWall: React.FC<ImageWallProps> = ({
     setOpen(true);
   };
 
-  const close = () => {
-    setOpen(false);
-  };
-
   const prev = () => {
     if (!canNavigate || activeIndex === null) return;
     setActiveIndex((activeIndex - 1 + shownImages.length) % shownImages.length);
@@ -205,23 +201,22 @@ export const ImageWall: React.FC<ImageWallProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        close();
+        setOpen(false);
         return;
       }
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        prev();
-        return;
-      }
-      if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        next();
-        return;
-      }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (!canNavigate) return;
+      e.preventDefault();
+      const step = e.key === 'ArrowLeft' ? -1 : 1;
+      setActiveIndex((index) =>
+        index === null
+          ? null
+          : (index + step + shownImages.length) % shownImages.length,
+      );
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, activeIndex, canNavigate, shownImages.length]);
+  }, [open, canNavigate, shownImages.length]);
 
   return (
     <Dialog.Root

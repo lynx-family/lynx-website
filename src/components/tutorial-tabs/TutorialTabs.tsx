@@ -1,12 +1,13 @@
 import { cn } from '@/lib/utils';
 import { Link } from '@rspress/core/theme';
-import { useI18n, useLang, withBase } from '@rspress/core/runtime';
+import { useLang, withBase } from '@rspress/core/runtime';
+import { useI18n } from '../../hooks/use-i18n';
 import { useEffect, useRef } from 'react';
 import { BorderBeam } from '@/components/home-comps/border-beam';
 import { getLangPrefix } from '@route-config';
 import './TutorialTabs.scss';
 
-export interface TutorialTabItem {
+interface TutorialTabItem {
   slug: string;
   /** Resolved href (already locale-prefixed by the caller). */
   href: string;
@@ -20,11 +21,7 @@ interface TutorialTabsProps {
   className?: string;
 }
 
-export const TutorialTabs = ({
-  tabs,
-  active,
-  className,
-}: TutorialTabsProps) => {
+const TutorialTabs = ({ tabs, active, className }: TutorialTabsProps) => {
   // On narrow viewports the track scrolls horizontally (see SCSS). If the
   // active tab lives past the right edge — e.g. user lands on /product-detail
   // on a phone — center it into view so the selected state is visible on
@@ -40,6 +37,22 @@ export const TutorialTabs = ({
     track.scrollLeft =
       card.offsetLeft - (track.clientWidth - card.offsetWidth) / 2;
   }, [active]);
+
+  if (import.meta.env.SSG_MD) {
+    return (
+      <ul>
+        {tabs.map((tab) => (
+          <li key={tab.slug}>
+            {tab.slug === active ? (
+              tab.label
+            ) : (
+              <Link href={tab.href}>{tab.label}</Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+  }
 
   return (
     <div className={cn('tutorial-tabs', className)}>
@@ -74,14 +87,14 @@ export const TutorialTabs = ({
   );
 };
 
-const DEFAULT_TABS: Array<{ slug: string; labelKey: string; path: string }> = [
+const DEFAULT_TABS = [
   { slug: 'gallery', labelKey: 'learn.gallery', path: '/learn/gallery' },
   {
     slug: 'product-detail',
     labelKey: 'learn.product-detail',
     path: '/learn/product-detail',
   },
-];
+] as const;
 
 interface LearnTutorialTabsProps {
   active: string;
@@ -89,17 +102,17 @@ interface LearnTutorialTabsProps {
 }
 
 /** Convenience wrapper that resolves labels via i18n and prefixes locale. */
-export const LearnTutorialTabs = ({
-  active,
-  className,
-}: LearnTutorialTabsProps) => {
+const LearnTutorialTabs = ({ active, className }: LearnTutorialTabsProps) => {
   const t = useI18n();
   const lang = useLang();
   const langPrefix = getLangPrefix(lang);
   const tabs: TutorialTabItem[] = DEFAULT_TABS.map((d) => ({
     slug: d.slug,
     href: withBase(`${langPrefix}${d.path}`),
-    label: t(d.labelKey as any) as string,
+    label: t(d.labelKey),
   }));
   return <TutorialTabs tabs={tabs} active={active} className={className} />;
 };
+
+export { TutorialTabs, LearnTutorialTabs };
+export type { TutorialTabItem, TutorialTabsProps, LearnTutorialTabsProps };

@@ -66,6 +66,9 @@ export const posix = (file: string): string => file.split(path.sep).join('/');
 /** Classify the resource path; resolvers and diagnostics retain the raw request. */
 export const resourcePath = (request: string): string =>
   request.split(/[?#]/, 1)[0]!;
+/** Node directory requests "." and ".." have the same boundary as "./" and "../". */
+export const isRelativeRequest = (request: string): boolean =>
+  /^\.{1,2}(?:\/|$)/.test(resourcePath(request));
 /** Remove only the originating request's suffix from a runtime resolver result. */
 export const resolvedResource = (request: string, resolved: string): string => {
   const suffix = request.slice(resourcePath(request).length);
@@ -257,11 +260,8 @@ export function configurationCorpus(
   return records;
 }
 
-/**
- * Parse executable JS/TS module requests without evaluating the source.
- * Static import/re-export attributes and erased bindings remain observable.
- */
-export function parseScript(file: string, content: string): SyntaxRecord[] {
+/** Build a syntax tree without executing the module; invalid syntax fails. */
+export function parseScriptTree(file: string, content: string): ts.SourceFile {
   const tree = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
   const diagnostics = (
     tree as ts.SourceFile & { parseDiagnostics: readonly ts.Diagnostic[] }
@@ -270,6 +270,65 @@ export function parseScript(file: string, content: string): SyntaxRecord[] {
     throw new Error(
       `${file}: ${ts.flattenDiagnosticMessageText(diagnostics[0]!.messageText, '\n')}`,
     );
+  return tree;
+}
+
+/**
+ * Source checks require enumerable requests. The general documentation parser
+ * keeps its existing literal-only extraction without imposing this policy.
+ */
+export function assertLiteralModuleRequests(tree: ts.SourceFile): void {
+  const visit = (node: ts.Node): void => {
+    // Literal bracket lookup names describe the same indirect module APIs as
+    // dot access. Neither form is enumerable by the dependency extractor.
+    const access = ts.isCallExpression(node) ? node.expression : undefined;
+    const receiver =
+      access &&
+      (ts.isPropertyAccessExpression(access) ||
+        ts.isElementAccessExpression(access))
+        ? access.expression
+        : undefined;
+    const method =
+      access && ts.isPropertyAccessExpression(access)
+        ? access.name.text
+        : access &&
+            ts.isElementAccessExpression(access) &&
+            ts.isStringLiteralLike(access.argumentExpression)
+          ? access.argumentExpression.text
+          : undefined;
+    if (
+      receiver &&
+      method &&
+      ((ts.isIdentifier(receiver) &&
+        receiver.text === 'require' &&
+        ['resolve', 'context'].includes(method)) ||
+        (ts.isMetaProperty(receiver) &&
+          ['resolve', 'glob', 'globEager'].includes(method)))
+    )
+      throw new Error(
+        `${tree.fileName}: indirect module lookup is unsupported by the source check`,
+      );
+    if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) &&
+          node.expression.text === 'require')) &&
+      (!node.arguments[0] || !ts.isStringLiteralLike(node.arguments[0]))
+    )
+      throw new Error(
+        `${tree.fileName}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1}: computed module requests are unsupported by the source check`,
+      );
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+}
+
+/**
+ * Extract literal module requests from the syntax tree. Static import/re-export
+ * attributes and erased bindings remain observable for later policy checks.
+ */
+export function parseScript(file: string, content: string): SyntaxRecord[] {
+  const tree = parseScriptTree(file, content);
   const records: SyntaxRecord[] = [];
   const add = (
     node: ts.Node,

@@ -1,8 +1,10 @@
+---
+since: '3.4'
+---
+
 import { Tab, Tabs, Steps } from '@theme';
-import { Go, PlatformTabs } from '@lynx';
+import { APITable, CopyButton, Go, PlatformTabs } from '@lynx';
 import { QRCodeSVG } from 'qrcode.react';
-import { CopyToClipboard } from 'react-copy-to-clipboard';
-import { Button, Toast } from '@douyinfe/semi-ui';
 
 # Recorder
 
@@ -103,6 +105,7 @@ Here is a sample recorded artifact that you can replay by scanning the QR code o
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'column',
+    gap: '0.75rem',
   }}
 >
   <QRCodeSVG
@@ -110,18 +113,10 @@ Here is a sample recorded artifact that you can replay by scanning the QR code o
     size={220}
     value="file://lynxrecorder?url=https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/LynxRecorder_2025-06-26T06_51_24.926Z.json"
   />
-  <CopyToClipboard
-    onCopy={() => {
-      Toast.success('copy-link');
-    }}
-    text={
-      'file://lynxrecorder?url=https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/LynxRecorder_2025-06-26T06_51_24.926Z.json'
-    }
-  >
-    <Button type="tertiary" style={{ fontSize: '12px' }}>
-      copy-link
-    </Button>
-  </CopyToClipboard>
+  <CopyButton
+    text="file://lynxrecorder?url=https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/plugin/static/LynxRecorder_2025-06-26T06_51_24.926Z.json"
+    contentName="Recorder URL"
+  />
 </div>
 
 :::note
@@ -166,7 +161,7 @@ LynxExplorer can fully reproduce the recorded page.
 
 ### Switch to the dev version
 
-Since the record and replay process of Recorder covers the entire rendering process of Lynx and requires support from the underlying Lynx engine, we have released a separate dev version apart from the official Lynx release to prevent these record-related codes from affecting production environments. If you want to integrate Recorder, you need to change the version numbers of both Lynx and LynxDevtool in your project to the corresponding dev versions. [integrate lynx dev version](/guide/start/integrate-lynx-dev-version.html)
+Since the record and replay process of Recorder covers the entire rendering process of Lynx and requires support from the underlying Lynx engine, we have released a separate dev version apart from the official Lynx release to prevent these record-related codes from affecting production environments. To use Recorder, [integrate the development version of Lynx](/guide/start/integrate-lynx-dev-version) by switching the dependencies required for your platform.
 
 ### Record capability integration
 
@@ -174,7 +169,7 @@ The record capability can be integrated simply by using the dev version, with no
 
 ### Replay capability integration
 
-Recorder provides a highly encapsulated replay module, which is integrated into your application together with LynxDevTool. You only need to provide a simple entry point as described below.
+Recorder provides a highly encapsulated replay module, which is integrated into your application together with the native DevTool module. Once it is in place, you only need to add a simple replay entry point as shown below.
 
 Choose your target platform to view the specific integration steps:
 
@@ -182,9 +177,12 @@ Choose your target platform to view the specific integration steps:
 
 <PlatformTabs.Tab platform="ios">
 
-1. In the Podfile, additionally include LynxRecorder for the LynxDevtool module.
+1. In your Podfile, add the `LynxRecorder` subspec to `LynxDevtool`.
 
 ```ruby
+# Use the dev version that matches your Lynx release.
+lynxDevVersion = '{{version:LYNX_DEV}}'
+
 pod 'LynxDevtool', lynxDevVersion, :subspecs => [
     'Framework',
     'LynxRecorder'
@@ -330,7 +328,5 @@ build() {
 </Steps>
 
 ## Compatibility
-
-import { APITable } from '@lynx';
 
 <APITable query="devtool/recorder" />

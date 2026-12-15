@@ -1,0 +1,211 @@
+.page {
+  --sdk-since-icon-size: 13px;
+  --sdk-since-icon-color: color-mix(
+    in srgb,
+    var(--rp-c-text-1) 70%,
+    transparent
+  );
+  --sdk-since-background: color-mix(
+    in srgb,
+    var(--rp-c-text-1) 3%,
+    var(--rp-c-bg)
+  );
+  --sdk-since-hover-background: color-mix(
+    in srgb,
+    var(--rp-c-text-1) 6.5%,
+    var(--rp-c-bg)
+  );
+  --sdk-since-label-color: color-mix(
+    in srgb,
+    var(--rp-c-text-2) 85%,
+    transparent
+  );
+  margin-bottom: 0.625rem;
+}
+
+.compact {
+  --sdk-since-icon-size: 11px;
+  --sdk-since-background: color-mix(
+    in srgb,
+    var(--rp-c-text-1) 6%,
+    transparent
+  );
+  --sdk-since-hover-background: color-mix(
+    in srgb,
+    var(--rp-c-text-1) 10%,
+    transparent
+  );
+  --sdk-since-label-color: color-mix(
+    in srgb,
+    var(--rp-c-text-1) 78%,
+    var(--rp-c-bg)
+  );
+  line-height: 1;
+}
+
+.note {
+  --sdk-since-icon-size: 14px;
+  --sdk-since-label-color: var(--rp-c-text-1);
+  --sdk-since-link-color: var(--rp-c-text-1);
+}
+
+.capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 1.5rem;
+  padding: 3px 0.5rem 3px 7px;
+  border-radius: 6px;
+  vertical-align: middle;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--sdk-since-label-color);
+  background-color: var(--sdk-since-background, transparent);
+}
+
+.page .capsule {
+  /* Align the visible badge with the top of the page metadata row. */
+  vertical-align: top;
+}
+
+.compact .capsule {
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.8125rem;
+  vertical-align: top;
+}
+
+.note .capsule {
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.icon {
+  --icon-size: var(--sdk-since-icon-size);
+  display: block;
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  color: var(--sdk-since-icon-color, currentColor);
+}
+
+.trigger {
+  cursor: pointer;
+  border: 0;
+  text-align: left;
+}
+
+.trigger:hover {
+  background-color: var(--sdk-since-hover-background, transparent);
+}
+
+.chevron {
+  flex: none;
+  margin-left: 0.125rem;
+  width: 0.625rem;
+  height: 0.625rem;
+}
+
+.trigger[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+
+.content .description {
+  max-width: 60ch;
+  margin: 0.5rem 0 0;
+  font-size: 0.78125rem;
+  line-height: 1.6;
+  color: var(--rp-c-text-2);
+}
+
+/* Override Rspress external-link decoration only in the release details. */
+.content .description a[href][target] {
+  display: block;
+  width: fit-content;
+  margin-top: 0.25rem;
+  color: var(--sdk-since-link-color, var(--rp-c-brand));
+  text-decoration: none;
+  text-underline-offset: 0.25rem;
+}
+
+.note .description a[href][target],
+.content .description a[href][target]:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+.trigger:focus-visible,
+.content .description a[href][target]:focus-visible {
+  outline: 2px solid var(--rp-c-brand);
+  outline-offset: 2px;
+}
+
+.content .description a[href][target]::before {
+  content: none;
+}
+
+.content .description a[href][target]::after {
+  content: '↗';
+  display: inline-block;
+  margin: 0 0.1em 0 0.2em;
+  transform: translateY(-0.3em);
+  font-size: 0.7em;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .trigger {
+    transition: background-color 180ms ease;
+  }
+
+  .chevron {
+    transition: transform 180ms ease;
+  }
+
+  .content .description a[href][target]::after {
+    transition: transform 200ms ease;
+  }
+
+  .content .description a[href][target]:is(:hover, :focus-visible)::after {
+    transform: translate(0.1em, -0.5em);
+  }
+}
+
+/* Only tighten headings immediately followed by a visible section label. */
+:is(h2, h3, h4, h5, h6):has(+ :global(.sdk-since--local) > .compact) {
+  margin-bottom: 0.5rem;
+}
+
+.content[data-state='open'] {
+  animation: expand 180ms ease-out;
+}
+
+.content[data-state='closed'] {
+  animation: collapse 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content[data-state] {
+    animation: none;
+  }
+}
+
+@keyframes expand {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+  }
+}
+
+@keyframes collapse {
+  from {
+    height: var(--radix-collapsible-content-height);
+  }
+  to {
+    height: 0;
+  }
+}

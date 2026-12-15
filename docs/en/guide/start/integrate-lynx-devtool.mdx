@@ -3,8 +3,7 @@ description: 'Integrating Lynx DevTool into your app for debugging Lynx pages.'
 ---
 
 import { Tab, Tabs, Steps } from '@theme';
-import { Details, PlatformTabs, CodeFold, NextSteps, APITable } from '@lynx';
-import versionJson from '@version-data';
+import { Details, PlatformTabs, NextSteps, APITable } from '@lynx';
 
 # Integrating Lynx DevTool
 
@@ -27,19 +26,20 @@ All code examples in this documentation can be found in the [integrating-lynx-de
 
 ### Adding Dependencies
 
-You need to add these components: the `Devtool` subcomponent of `LynxService`, `LynxDevTool`, and `DebugRouter`.
-Make sure the Podfile declares the `lynx-family` Specs repository as a source, as shown in the [Lynx integration guide](/guide/start/integrate-with-existing-apps.html?platform=ios).
+In your Podfile, select `LynxService/Devtool` and add `LynxDevtool` as a separate pod. Use the same version as `Lynx` for both pods.
 
-```ruby title="Podfile" {2-8}
+Make sure your Podfile includes the `lynx-family` Specs repository as a source, as shown in the [Lynx integration guide](/guide/start/integrate-with-existing-apps?platform=ios).
+
+```ruby title="Podfile" {3-9}
 # Ensure Lynx DevTool version matches the Lynx version when integrating
 target 'YourTarget' do
-  pod 'LynxService', '{versionJson.LYNX_VERSION}', :subspecs => [
+  pod 'LynxService', '{{version:LYNX}}', :subspecs => [
       'Devtool',
   ]
-  pod 'LynxDevtool', '{versionJson.LYNX_VERSION}'
+  pod 'LynxDevtool', '{{version:LYNX}}'
 
-  pod 'DebugRouter', '5.0.15'
-  pod 'DebugRouter/MessageTransceiverEnable', '5.0.15'
+  # LynxDevtool already depends on DebugRouter. This subspec enables its built-in message transport.
+  pod 'DebugRouter/MessageTransceiverEnable'
 end
 ```
 
@@ -128,8 +128,8 @@ You need to integrate these two components: `lynx-service-devtool` and `lynx-dev
 ```groovy
 // Ensure Lynx DevTool version matches the Lynx version when integrating
 dependencies {
-  implementation "org.lynxsdk.lynx:lynx-devtool:{versionJson.LYNX_VERSION}"
-  implementation "org.lynxsdk.lynx:lynx-service-devtool:{versionJson.LYNX_VERSION}"
+  implementation "org.lynxsdk.lynx:lynx-devtool:{{version:LYNX}}"
+  implementation "org.lynxsdk.lynx:lynx-service-devtool:{{version:LYNX}}"
 }
 ```
 
@@ -139,8 +139,8 @@ dependencies {
 ```kotlin
 // Ensure Lynx DevTool version matches the Lynx version when integrating
 dependencies {
-  implementation ("org.lynxsdk.lynx:lynx-devtool:{versionJson.LYNX_VERSION}")
-  implementation ("org.lynxsdk.lynx:lynx-service-devtool:{versionJson.LYNX_VERSION}")
+  implementation ("org.lynxsdk.lynx:lynx-devtool:{{version:LYNX}}")
+  implementation ("org.lynxsdk.lynx:lynx-service-devtool:{{version:LYNX}}")
 }
 ```
 
@@ -371,6 +371,19 @@ connect your app via USB to start debugging.
 />
 
 </NextSteps.Root>
+
+## Prepare development defaults before initialization
+
+On Android and iOS SDKs that provide `prepareDevToolForDevelopmentBeforeInit`, call it before the Lynx environment is initialized. It requests the development bootstrap defaults and enables the requested DevTool sessions after the DevTool environment is initialized. Explicitly configured bootstrap values remain in effect.
+
+| Platform | Call order                                                                                                             |
+| -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Android  | Register the DevTool service, call `LynxEnv.inst().prepareDevToolForDevelopmentBeforeInit()`, then initialize LynxEnv. |
+| iOS      | Call `[LynxEnv prepareDevToolForDevelopmentBeforeInit]` before the Lynx environment is initialized.                    |
+
+Continue configuring the DevTool and LogBox switches as shown above; preparing defaults does not replace those integration steps. Keep this preparation in the host's development/debug initialization path. Use the SDK-provided preparation API rather than calling DevTool service implementation methods directly.
+
+To check the integration, start the app from a fresh process, open a Lynx page, and connect DevTool. Repeat with an explicit bootstrap override to confirm that the host's selected setting is retained. Calling the preparation method after initialization is not the documented startup sequence.
 
 ## Compatibility
 

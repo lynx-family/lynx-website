@@ -1,23 +1,29 @@
+import { CodeFold, Info } from "@lynx";
+import { Steps, Tab, Tabs } from "@theme";
+
 ### 将 Lynx 集成到 iOS 平台
 
-import { CodeFold, Info } from '@lynx';
-import { Link, Steps, Tab, Tabs } from '@theme';
-import versionJson from '@version-data';
 
 {/* cspell:ignore CPLUSPLUSFLAGS */}
 
 <Info title="Lynx for iOS">
   - 本文假设你已熟悉原生 iOS 应用开发的基本概念。
-  - 下文中的所有代码，你都可以参考项目:<Link href={'https://github.com/lynx-family/integrating-lynx-demo-projects/tree/' + (versionJson.current_version === 'next' ? 'main': `release/${versionJson.current_version}`)}>integrating-lynx-demo-projects</Link>
+  - 可以参考 [integrating-lynx-demo-projects](https://github.com/lynx-family/integrating-lynx-demo-projects) 了解集成实现；依赖版本请以本指南为准。
 </Info>
 
 ## 1. 依赖配置
 
-使用 [Cocoapods](https://cocoapods.org/) 可以方便的将 Lynx 集成到你的应用中
+本节使用 [CocoaPods](https://cocoapods.org/) 配置 Lynx 依赖。
+
+:::tip Swift Package Manager
+
+从 Lynx 4.3.0 开始，也可以[通过 Swift Package Manager 安装 Lynx](/guide/start/integrate-lynx-spm)。
+
+:::
 
 <Info title="推荐版本">
 
-- Cocoapods: >= 1.11.3
+- CocoaPods: >= 1.11.3
 - Ruby: >= 2.6.10
 
 </Info>
@@ -30,11 +36,12 @@ import versionJson from '@version-data';
 
 [Lynx Engine](/guide/spec.html#engine) 核心能力，包含了解析 [Bundle](/guide/spec.html#lynx-bundle-or-bundle)、样式解析、排版以及渲染视图等基础能力。
 
-从 Cocoapods 中获取 Lynx 的最新版本。然后将 Lynx 添加到你的 Podfile 中：
+将 `Lynx` 添加到 `Podfile` 中：
 
 Lynx 的 pod 发布在 [`lynx-family` Specs 仓库](https://github.com/lynx-family/Specs)，因此 Podfile 中需要额外声明该源。PrimJS 和第三方 pod 仍然来自 CocoaPods CDN。
 
 <CodeFold height={360} toggle>
+
 ```ruby title="Podfile" {1-2,7-9,11}
 source 'https://cdn.cocoapods.org/'
 source 'https://github.com/lynx-family/Specs.git'
@@ -42,13 +49,14 @@ source 'https://github.com/lynx-family/Specs.git'
 platform :ios, '10.0'
 
 target 'YourTarget' do
-  pod 'Lynx', '{versionJson.LYNX_VERSION}', :subspecs => [
+  pod 'Lynx', '{{version:LYNX}}', :subspecs => [
     'Framework',
   ]
 
-  pod 'PrimJS', '{versionJson.PRIMJS_VERSION}', :subspecs => ['quickjs', 'napi']
+  pod 'PrimJS', '{{version:PRIMJS}}', :subspecs => ['quickjs', 'napi']
 end
 ```
+
 </CodeFold>
 
 2. **Lynx Service**
@@ -56,70 +64,67 @@ end
 Lynx Service 包括 `LynxImageService`、`LynxLogService` 等，旨在提供一些宿主应用特性强相关的能力，允许宿主应用在运行时注入自定义实现 Image Service 默认是使用 [SDWebImage](https://github.com/SDWebImage/SDWebImage) 图片库实现，在没有集成 SDWebImage 组件的宿主应用上则可以依赖其他图片库。
 Lynx 提供了标准的原生 Image、Log、Http 服务的能力，接入方可以快速接入并使用;
 
-从 Cocoapods 中获取 Lynx Service 的最新版本。然后将 Lynx Service 添加到你的 Podfile 中：
+将 `LynxService` 添加到 `Podfile` 中：
 
 <CodeFold height={360} toggle>
-```ruby title="Podfile" {14-18,21-22}
+
+```ruby title="Podfile" {14-18}
 source 'https://cdn.cocoapods.org/'
 source 'https://github.com/lynx-family/Specs.git'
 
 platform :ios, '10.0'
 
 target 'YourTarget' do
-  pod 'Lynx', '{versionJson.LYNX_VERSION}', :subspecs => [
+  pod 'Lynx', '{{version:LYNX}}', :subspecs => [
     'Framework',
   ]
 
-  pod 'PrimJS', '{versionJson.PRIMJS_VERSION}', :subspecs => ['quickjs', 'napi']
+  pod 'PrimJS', '{{version:PRIMJS}}', :subspecs => ['quickjs', 'napi']
 
   # integrate image-service, log-service, and http-service
-  pod 'LynxService', '{versionJson.LYNX_VERSION}', :subspecs => [
+  pod 'LynxService', '{{version:LYNX}}', :subspecs => [
       'Image',
       'Log',
       'Http',
   ]
 
-  # ImageService
-  pod 'SDWebImage','5.15.5'
-  pod 'SDWebImageWebPCoder', '0.11.0'
 end
 ```
+
 </CodeFold>
 
 3. **More Elements**
 
-XElement 是 Lynx 团队维护的客户端扩展元件集合，提供更丰富的元件能力，能够让 Lynx 能够更快速的被用到生产环境中，提升 Lynx 生态的活力。
+XElement 是 Lynx 团队维护的客户端扩展元件集合，提供更丰富的元件能力，帮助 Lynx 更快地应用于生产环境，并提升 Lynx 生态的活力。
 
-从 Cocoapods 中获取 XElement 的最新版本。然后将 XElement 添加到你的 Podfile 中：
+将 `XElement` 添加到 `Podfile` 中：
 
 <CodeFold height={360} toggle>
-```ruby title="Podfile" {24}
+
+```ruby title="Podfile" {20}
 source 'https://cdn.cocoapods.org/'
 source 'https://github.com/lynx-family/Specs.git'
 
 platform :ios, '10.0'
 
 target 'YourTarget' do
-  pod 'Lynx', '{versionJson.LYNX_VERSION}', :subspecs => [
+  pod 'Lynx', '{{version:LYNX}}', :subspecs => [
     'Framework',
   ]
 
-  pod 'PrimJS', '{versionJson.PRIMJS_VERSION}', :subspecs => ['quickjs', 'napi']
+  pod 'PrimJS', '{{version:PRIMJS}}', :subspecs => ['quickjs', 'napi']
 
   # integrate image-service, log-service, and http-service
-  pod 'LynxService', '{versionJson.LYNX_VERSION}', :subspecs => [
+  pod 'LynxService', '{{version:LYNX}}', :subspecs => [
       'Image',
       'Log',
       'Http',
   ]
 
-  # ImageService
-  pod 'SDWebImage','5.15.5'
-  pod 'SDWebImageWebPCoder', '0.11.0'
-
-  pod 'XElement', '{versionJson.LYNX_VERSION}'
+  pod 'XElement', '{{version:LYNX}}'
 end
 ```
+
 </CodeFold>
 
 
@@ -166,6 +171,24 @@ end
 
 ## 2. Lynx 环境初始化
 
+<span id="ios-bridging-header" />
+
+:::tip Swift 项目
+
+Lynx 提供 Objective-C API。要在 Swift 中使用这些 API，请在应用 target 的 [Bridging Header](https://developer.apple.com/documentation/swift/importing-objective-c-into-swift) 中引入以下头文件。
+
+```objective-c title="YourTarget-Bridging-Header.h"
+// 初始化 Lynx 环境
+#import <Lynx/LynxEnv.h>
+
+// 渲染 LynxView
+#import <Lynx/LynxTemplateProvider.h>
+#import <Lynx/LynxConfig.h>
+#import <Lynx/LynxView.h>
+```
+
+:::
+
 <Steps>
 
 ### LynxEnv 初始化
@@ -175,9 +198,8 @@ LynxEnv 提供了 Lynx Engine 的全局初始化接口。请保证 LynxEnv 的�
 <Tabs groupId='integrating-lynx-with-existing-app-ios'>
 <Tab label="Objective-C">
 
-```objective-c title=AppDelegate.m {6}
+```objective-c title=AppDelegate.m {5}
 #import <Lynx/LynxEnv.h>
-#import <Lynx/LynxView.h>
 
 @implementation AppDelegate
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
@@ -188,6 +210,8 @@ LynxEnv 提供了 Lynx Engine 的全局初始化接口。请保证 LynxEnv 的�
 
 </Tab>
 <Tab label="Swift">
+
+[Bridging Header](#ios-bridging-header) 需引入 `LynxEnv.h`。
 
 ```swift title=AppDelegate.swift {8}
 import UIKit
@@ -259,29 +283,6 @@ NS_ASSUME_NONNULL_BEGIN
 NS_ASSUME_NONNULL_END
 ```
 
-</Tab>
-<Tab label="Swift">
-
-:::tip
-
-Lynx 是使用 Objective-C 构建的项目，如果你使用的是 Swift 工程，请使用 [Bridging Header](https://developer.apple.com/documentation/swift/importing-objective-c-into-swift) 引入所需的 Lynx 头文件。
-
-:::
-
-``` objective-c title="YourTarget-Bridging-Header.h"
-#import <Lynx/LynxConfig.h>
-#import <Lynx/LynxEnv.h>
-#import <Lynx/LynxTemplateProvider.h>
-#import <Lynx/LynxView.h>
-```
-
-</Tab>
-</Tabs>
-
-<div style={{ marginBottom: 20 }} />
-
-<Tabs groupId='integrating-lynx-with-existing-app-ios'>
-<Tab label="Objective-C">
 <CodeFold height={360} toggle>
 
 ```objective-c title="DemoLynxProvider.m"
@@ -317,6 +318,9 @@ Lynx 是使用 Objective-C 构建的项目，如果你使用的是 Swift 工程�
 </Tab>
 
 <Tab label="Swift">
+
+[Bridging Header](#ios-bridging-header) 需引入 `LynxTemplateProvider.h`。
+
 <CodeFold height={360} toggle>
 
 ```swift title="DemoLynxProvider.swift"
@@ -379,6 +383,9 @@ class DemoLynxProvider: NSObject, LynxTemplateProvider {
 </CodeFold>
 </Tab>
 <Tab label="Swift">
+
+[Bridging Header](#ios-bridging-header) 需引入 `LynxView.h` 和 `LynxConfig.h`。
+
 <CodeFold height={360} toggle>
 
 ```swift title=ViewController.swift {8-17}

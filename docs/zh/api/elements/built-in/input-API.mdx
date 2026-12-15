@@ -1,5 +1,4 @@
-import { AndroidOnly, IOSOnly, ClayOnly, ClayWindowsOnly, ClayMacOSOnly, HarmonyOnly, Required, Deprecated, Go, PlatformTabs } from '@lynx';
-import { VersionBadge, APITable } from '@lynx';
+import { AndroidOnly, IOSOnly, HarmonyOnly, VersionBadge } from '@lynx';
 
 ## 属性
 
@@ -188,6 +187,7 @@ bindinput = (e: InputInputEvent) => {};
 
 | 字段 | 类型 | 是否可选 | 默认值 | 平台 | 自版本 | 描述 |
 | --- | --- | --- | --- | --- | --- | --- |
+| inputType | 'paste' \| 'normal' | 是 | – |  <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.3</VersionBadge> | 4.3 | 平台是否检测到粘贴操作。 |
 | isComposing | 布尔值 | 是 | – |  <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>3.4</VersionBadge> | 3.4 | 是否正在输入 |
 | selectionEnd | 数字 | 否 | – |  <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>3.4</VersionBadge> | 3.4 | 选中文本的结束位置 |
 | selectionStart | 数字 | 否 | – |  <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>3.4</VersionBadge> | 3.4 | 选中文本的起始位置 |
@@ -195,6 +195,26 @@ bindinput = (e: InputInputEvent) => {};
 
 
 输入内容改变
+
+在 `<input>` 的 `bindinput` 回调中，可以通过 `event.detail.inputType` 判断本次输入是否来自粘贴。从 Lynx SDK 4.3 起，Android、iOS 和 HarmonyOS 支持这个可选字段。
+
+| 值 | 含义 |
+| --- | --- |
+| `'paste'` | 平台检测到了粘贴操作。 |
+| `'normal'` | 平台未将本次输入标记为粘贴。 |
+| `undefined` | 事件未提供该字段，例如使用较早版本的 SDK 时。 |
+
+```tsx
+function onInput(event: {
+  detail: { value: string; inputType?: 'paste' | 'normal' };
+}) {
+  console.log(event.detail.inputType ?? 'unavailable');
+}
+
+export function PasteExample() {
+  return <input bindinput={onInput} />;
+}
+```
 
 ### `bindselection`
  <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>3.4</VersionBadge>

@@ -1,11 +1,12 @@
 import path from 'path';
 import { useMemo } from 'react';
-import { withBase } from '@rspress/core/runtime';
 import { Go as GoBase, GoConfigProvider } from '@lynx-js/go-web';
-import type { GoProps } from '@lynx-js/go-web';
+import type { GoConfig, GoProps as GoBaseProps } from '@lynx-js/go-web';
 import { rspressAdapter } from '@lynx-js/go-web/adapters/rspress';
 import { ExamplePreviewSSG as SSGComponent } from '@lynx-js/go-web/ssg';
-import Callout from '../Callout';
+import { Callout } from '../Callout';
+
+type GoProps = GoBaseProps & Pick<GoConfig, 'explorerText' | 'explorerUrl'>;
 
 const ErrorComponent = ({
   example,
@@ -53,33 +54,36 @@ const baseConfig = {
   explorerUrl: {
     cn:
       process.env.LYNX_EXPLORER_URL_CN ||
-      '/zh/guide/start/quick-start.html#download-lynx-explorer,ios-simulator-platform=macos-arm64,explorer-platform=ios-simulator',
+      '/zh/guide/start/quick-start#download-lynx-explorer,ios-simulator-platform=macos-arm64,explorer-platform=ios-simulator',
     en:
       process.env.LYNX_EXPLORER_URL_EN ||
-      '/guide/start/quick-start.html#download-lynx-explorer,ios-simulator-platform=macos-arm64,explorer-platform=ios-simulator',
+      '/guide/start/quick-start#download-lynx-explorer,ios-simulator-platform=macos-arm64,explorer-platform=ios-simulator',
   },
   explorerText: process.env.LYNX_EXPLORER_TEXT || 'Lynx Explorer',
   ErrorComponent,
   SSGComponent,
 };
 
-export function Go(props: GoProps) {
+function Go({ explorerText, explorerUrl, ...props }: GoProps) {
   const config = useMemo(
     () => ({
       ...baseConfig,
+      explorerText: explorerText ?? baseConfig.explorerText,
+      explorerUrl: {
+        cn: explorerUrl?.cn ?? baseConfig.explorerUrl.cn,
+        en: explorerUrl?.en ?? baseConfig.explorerUrl.en,
+      },
       nativeFrameworks: {
         lynxtron: {
           learnMoreUrl: {
-            // TODO: Remove site-level base resolution once go-web handles
-            // nativeFrameworks URLs through its Rspress adapter.
-            en: withBase('/lynxtron/go'),
-            cn: withBase('/zh/lynxtron/go'),
+            en: '/lynxtron/go',
+            cn: '/zh/lynxtron/go',
           },
           downloadUrl: resolveLynxtronDownloadUrl(),
         },
       },
     }),
-    [],
+    [explorerText, explorerUrl],
   );
 
   return (
@@ -102,5 +106,5 @@ export function Go(props: GoProps) {
   );
 }
 
+export { Go };
 export type { GoProps };
-export default Go;

@@ -2,7 +2,17 @@
 
 The Compatibility Table component displays feature compatibility across platforms.
 
-This component is a **presentational** component awaiting a data-fetching container. It serves as a precursor to the `<FetchingCompatTable>` (the internal implementation of `<APITable>` used in the docs).
+`CompatTable` renders compatibility data supplied through props.
+`FetchingCompatTable` loads that data and lazy-loads the table component.
+`APITable` is the documentation entry point: it reads the query from props or
+page frontmatter and renders `FetchingCompatTable`.
+
+`CompatTable` retains an internal client-side error boundary that displays a
+fallback when its child components fail to render. `FetchingCompatTable` owns
+loading and fetch error states, and provides an additional error boundary for
+table code loading failures and errors thrown by `CompatTable` itself.
+Neither boundary reports errors to a monitoring service.
+Use `<APITable>` in documentation for data loading and this error handling.
 
 ## License
 
@@ -13,6 +23,11 @@ The source files in this directory are licensed under the **Mozilla Public Licen
 If a copy of the MPL was not distributed with these files, you can obtain one at <http://mozilla.org/MPL/2.0/>.
 
 ## Usage
+
+The example below renders `CompatTable` directly, bypassing `APITable` and
+`FetchingCompatTable`. The caller supplies data and retains the table's internal
+error boundary. Errors thrown by `CompatTable` itself, such as empty data, still
+require a caller-provided boundary.
 
 ```tsx
 // Import the data statically
@@ -43,13 +58,18 @@ Most of the code is stayed untouched so you will still see `Browser` all over th
 
 ### Icons
 
-Icon assets are copied into `assets/`. Because icon SVGs are loaded on-demand at runtime, we don't need to worry about having extra unused assets in the source.
+Compatibility/status icon assets remain in `assets/` and are selected by the
+table's scoped styles.
 
-Additionally, we downloaded some icons to represent Lynx platforms e.g. `icon-android`, `icon-ios`, `icon-web`, etc.
+Platform headers use the shared `PlatformIcon` in `../../platform/`. Its
+canonical glyphs live in `../../platform/assets/`; do not add a second
+platform-to-glyph mapping or duplicate platform glyphs here.
 
 ### Styles
 
-We copied the dependent SCSS files to `ui/`. One concern is that the table is styled with global selectors which might cause conflicts with other components. Luckily, most of them are `bc-` prefixed and doesn't seem to break anything right now.
+We copied the dependent SCSS files to `ui/`. Their selectors are scoped under
+`.lynx-compat-table`. Mask drawing rules come from the shared icon mixin; the
+table owns status colors and its `--compat-table-icon-size` slot.
 
 The rendered table naturally inherits styles from the Lynx website e.g. font sizes and `code` formats, which looks different from the MDN web docs in a good way. We also added some extra tweaks to make it fit with Lynx's docs website.
 

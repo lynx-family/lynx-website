@@ -1,8 +1,8 @@
 import { useLang } from '@rspress/core/runtime';
 import { CodeBlockRuntime } from '@theme';
 import React, { useState } from 'react';
-import APISummary from '../api-summary/APISummary';
-import APITable from '../api-table/APITable';
+import { APISummary } from '../api-summary/APISummary';
+import { APITable } from '../api-table/APITable';
 import { Button } from '../ui/button';
 import {
   Card,
@@ -142,7 +142,7 @@ const i18nTexts = {
   },
 };
 
-const APITableExplorer: React.FC = () => {
+const APITableExplorer = () => {
   const lang = useLang();
   const texts = lang === 'zh' ? i18nTexts.zh : i18nTexts.en;
   const catLabels = lang === 'zh' ? categoryLabels.zh : categoryLabels.en;
@@ -253,4 +253,4 @@ const APITableExplorer: React.FC = () => {
   );
 };
 
-export default APITableExplorer;
+export { APITableExplorer };

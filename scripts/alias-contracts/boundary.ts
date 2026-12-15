@@ -1,7 +1,10 @@
 /** Gate 3's relative-path policy, also used by the documentation-only entry. */
+import { existsSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
   canonical,
+  isRelativeRequest,
   lexicalBoundary,
   parseImports,
   portableBoundary,
@@ -28,7 +31,7 @@ export function relativeBoundaryTarget(
 ): string | undefined {
   if (
     (!record.boundary && !record.documentation) ||
-    (!record.specifier.startsWith('./') && !record.specifier.startsWith('../'))
+    !isRelativeRequest(record.specifier)
   )
     return undefined;
   const lexical = path.resolve(
@@ -46,6 +49,69 @@ export function relativeBoundaryTarget(
     if (crosses(portableBoundary(file, cwd, areas)))
       return posix(path.relative(cwd, canonical(path.resolve(cwd, file))));
   return undefined;
+}
+
+/**
+ * Enumerate dependencies and resolve local targets without loading site config
+ * or executing source. CommonJS uses Node lookup; extensionless ESM uses the
+ * audited Rspress/Rsbuild extension/index order and JS/JSX TypeScript fallback.
+ * The early OSS entry assumes the audited default TS setup, not arbitrary
+ * host resolver overrides. This is not a general alias or package resolver.
+ */
+export function documentationDependencies(
+  cwd: string,
+  file: string,
+  content: string,
+) {
+  return parseImports(file, content).map((record) => {
+    const request = resourcePath(record.specifier);
+    let resolved: string | undefined;
+    if (isRelativeRequest(request)) {
+      if (record.kind === 'require') {
+        try {
+          resolved = createRequire(path.resolve(cwd, file)).resolve(request);
+        } catch {
+          // Missing generated script targets are normal before prepare. Keep
+          // the lexical check; resolution must never execute inspected code.
+        }
+      } else {
+        const target = path.resolve(cwd, path.dirname(file), request);
+        // Rspress prepends .mjs, .mdx and .md to Rsbuild's script order.
+        // Keep this bounded lookup covered by the real-resolver audit fixture.
+        const extensions = [
+          '.mjs',
+          '.mdx',
+          '.md',
+          '.ts',
+          '.tsx',
+          '.js',
+          '.jsx',
+          '.json',
+        ];
+        const extension = path.extname(target);
+        const fallback =
+          extension === '.js'
+            ? ['.ts', '.tsx']
+            : extension === '.jsx'
+              ? ['.tsx']
+              : [];
+        const candidates = [
+          target,
+          ...fallback.map(
+            (candidate) => target.slice(0, -extension.length) + candidate,
+          ),
+          ...extensions.map((extension) => target + extension),
+          ...extensions.map((extension) =>
+            path.join(target, `index${extension}`),
+          ),
+        ];
+        resolved = candidates.find(
+          (candidate) => existsSync(candidate) && statSync(candidate).isFile(),
+        );
+      }
+    }
+    return { record, specifier: record.specifier, resolved };
+  });
 }
 
 /** Suggestions derive only from documented component roots, never symbols. */
@@ -76,13 +142,19 @@ export function findDocumentationBoundaryImports(
   content: string,
 ) {
   const normalizedFile = posix(file);
-  return parseImports(normalizedFile, content)
-    .flatMap((record) => {
-      const target = relativeBoundaryTarget(cwd, ossSourceAreas, {
-        ...record,
-        importer: normalizedFile,
-        boundary: 'documentation',
-      });
+  return documentationDependencies(cwd, normalizedFile, content)
+    .flatMap(({ record, specifier, resolved }) => {
+      const target = relativeBoundaryTarget(
+        cwd,
+        ossSourceAreas,
+        {
+          ...record,
+          specifier,
+          importer: normalizedFile,
+          boundary: 'documentation',
+        },
+        resolved ? [resolved] : [],
+      );
       if (target === undefined) return [];
       const modifierIndex = record.specifier.search(/[?#]/);
       const modifier =

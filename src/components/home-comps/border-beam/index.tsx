@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import { useRef, useEffect } from 'react';
 import styles from './index.module.less';
 
 interface BorderBeamProps {
@@ -8,12 +8,12 @@ interface BorderBeamProps {
   className?: string;
 }
 
-const BorderBeam: React.FC<BorderBeamProps> = ({
+const BorderBeam = ({
   color = '#12e5e5',
   size = 3,
   duration = 4,
   className = '',
-}) => {
+}: BorderBeamProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -50,7 +50,11 @@ const BorderBeam: React.FC<BorderBeamProps> = ({
       const progress = (elapsed % duration) / duration;
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      drawBeam(progress);
+      // Hidden containers have no drawable perimeter. Keep scheduling frames
+      // so the beam resumes after ResizeObserver reports a visible size.
+      if (canvas.width > 0 && canvas.height > 0) {
+        drawBeam(progress);
+      }
 
       animationFrameId = requestAnimationFrame(animate);
     };

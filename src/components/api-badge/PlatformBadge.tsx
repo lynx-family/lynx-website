@@ -1,29 +1,10 @@
-import type LCD from '@lynx-js/lynx-compat-data';
+import type * as LCD from '@lynx-js/lynx-compat-data';
 import { getFullPlatformName } from '@lynx-js/lynx-compat-data';
 import { Badge } from '@rspress/core/theme';
 
-import { mapPlatformNameToIconName as mapCompatPlatformNameToIconName } from '../../lib/platform';
-import { PlatformSvg } from '../platform-navigation/PlatformIcon';
+import { PlatformIcon } from '../platform/PlatformIcon';
 
 import './PlatformBadge.css';
-
-/**
- * Maps a platform name to its corresponding icon name.
- * @param platform The platform name to map.
- * @returns The icon name for the given platform.
- */
-function mapPlatformNameToIconName(platform: ExtendedPlatformName) {
-  if (platform === 'clay') {
-    return 'clay';
-  }
-  if (platform === 'macos') {
-    return 'macos-text';
-  }
-  if (platform === 'windows') {
-    return 'windows';
-  }
-  return mapCompatPlatformNameToIconName(platform);
-}
 
 // Extend LCD-defined platform names with labels that are useful in prose but
 // are not compatibility-data platform keys.
@@ -80,7 +61,6 @@ const TYPE_TO_MODIFIER: Record<NonNullable<BadgeProps['type']>, string> = {
   warning: 'platform-badge--only',
   danger: 'platform-badge--no',
   tip: '',
-  note: '',
 };
 
 /**
@@ -99,7 +79,10 @@ function PlatformBadgeInner({
       style={{ display: 'contents' }}
     >
       <Badge type={type}>
-        <PlatformSvg platformName={platform} className="platform-badge__icon" />
+        <PlatformIcon
+          platformName={platform}
+          className="platform-badge__icon"
+        />
         <span className="platform-badge__label">{badgeText}</span>
       </Badge>
     </span>
@@ -123,7 +106,7 @@ type PlatformBadgeProps = {
  * // Render a badge for iOS with version
  * <PlatformBadge platform="ios" version="14.0" />
  */
-export function PlatformBadge({
+function PlatformBadge({
   platform,
   version,
   type = 'info',
@@ -187,7 +170,10 @@ function createNoPlatformComponent(platform: ExtendedPlatformName) {
 }
 
 // Generate components
-const generatedComponents: Record<string, React.FC> = {};
+const generatedComponents: Record<
+  string,
+  ReturnType<typeof createPlatformOnlyComponent>
+> = {};
 
 for (const platform of platformNames) {
   // Component name derivation MUST use the technical name so `ClayOnly` and
@@ -201,23 +187,21 @@ for (const platform of platformNames) {
   const componentNameOnly = `${name}Only`;
   const componentNameNo = `No${name}`;
 
-  const PlatformOnly = createPlatformOnlyComponent(platform);
-  const NoPlatform = createNoPlatformComponent(platform);
+  const PlatformOnly = Object.assign(createPlatformOnlyComponent(platform), {
+    displayName: componentNameOnly,
+  });
+  const NoPlatform = Object.assign(createNoPlatformComponent(platform), {
+    displayName: componentNameNo,
+  });
 
   // Assign to generatedComponents object with the correct names
   generatedComponents[componentNameOnly] = PlatformOnly;
   generatedComponents[componentNameNo] = NoPlatform;
-
-  // Set the display names for React DevTools
-  // @ts-ignore
-  PlatformOnly.displayName = componentNameOnly;
-  // @ts-ignore
-  NoPlatform.displayName = componentNameNo;
 }
 
 // Although we can dynamically generate components, we have to explicitly list all exports
 // for static analysis tools and better IDE support.
-export const {
+const {
   /**
    * Renders a badge indicating Android-only support
    * @example
@@ -363,3 +347,32 @@ export const {
    */
   NoClay,
 } = generatedComponents;
+
+export {
+  PlatformBadge,
+  AndroidOnly,
+  NoAndroid,
+  IOSOnly,
+  NoIOS,
+  HarmonyOnly,
+  NoHarmony,
+  MacOSOnly,
+  NoMacOS,
+  WindowsOnly,
+  NoWindows,
+  ClayAndroidOnly,
+  NoClayAndroid,
+  ClayIOSOnly,
+  NoClayIOS,
+  ClayHarmonyOSOnly,
+  NoClayHarmonyOS,
+  ClayMacOSOnly,
+  NoClayMacOS,
+  ClayWindowsOnly,
+  NoClayWindows,
+  WebOnly,
+  NoWeb,
+  ClayOnly,
+  NoClay,
+};
+export type { PlatformBadgeProps };

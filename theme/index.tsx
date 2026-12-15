@@ -1,8 +1,11 @@
+// Initialize Semi's imperative renderer before theme or document components.
+// The adapter uses react-dom/client, which is supported by React 18 and 19.
+import '@douyinfe/semi-ui/react19-adapter';
 import {
   removeBase,
   useLang,
   useLocation,
-  usePageData,
+  usePage,
 } from '@rspress/core/runtime';
 import {
   HomeLayout as BaseHomeLayout,
@@ -13,14 +16,7 @@ import {
   Search as PluginAlgoliaSearch,
   ZH_LOCALES,
 } from '@rspress/plugin-algolia/runtime';
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { forwardRef, useCallback, useEffect, useMemo, useState } from 'react';
 
 import './index.scss';
 import './api-reference.scss';
@@ -60,9 +56,13 @@ function MainHomeLayout(props: Parameters<typeof BaseHomeLayout>[0]) {
   if (import.meta.env.SSG_MD) {
     return <BaseHomeLayout {...props} />;
   }
+  return <MainHomeLayoutView {...props} />;
+}
+
+function MainHomeLayoutView(props: Parameters<typeof BaseHomeLayout>[0]) {
   const { pathname } = useLocation();
   const isZh = pathname.startsWith('/zh/');
-  const { page } = usePageData();
+  const { page } = usePage();
   const [currentWordIndex, setCurrentWordIndex] = useState(0);
   const [isDeleting, setIsDeleting] = useState(false);
   const [text, setText] = useState(
@@ -141,7 +141,7 @@ function MainHomeLayout(props: Parameters<typeof BaseHomeLayout>[0]) {
       setDelta(200);
       setText(isZh ? `${zhWords[0]}${zhSuffix}` : `${enWords[0]}${enSuffix}`);
     }
-  }, [isZh, page]); // Watch both language and path changes
+  }, [isZh, routePath]); // Watch both language and path changes
 
   useEffect(() => {
     const isHomePage = routePath === '/';
@@ -152,14 +152,10 @@ function MainHomeLayout(props: Parameters<typeof BaseHomeLayout>[0]) {
 
     const ticker = setInterval(updateText, delta);
     return () => clearInterval(ticker);
-  }, [updateText, delta, page]);
+  }, [updateText, delta, routePath]);
 
   const { pre: PreWithCodeButtonGroup, code: Code } =
     basicGetCustomMDXComponent();
-  const copyElementRef = useRef<HTMLElement | null>(null);
-  const CodeWithRef = Code as unknown as React.ComponentType<
-    React.ComponentProps<typeof Code> & { ref?: React.Ref<HTMLElement> }
-  >;
 
   // Rspress would pass `afterHero: undefined` and `afterHeroActions: undefined` props to HomeLayout,
   const {
@@ -177,29 +173,16 @@ function MainHomeLayout(props: Parameters<typeof BaseHomeLayout>[0]) {
     ),
     afterHeroActions = (
       <>
-        <div
-          className="rp-doc home-hero-codeblock"
-          style={{
-            minHeight: 'auto',
-            width: '100%',
-            maxWidth: isLynxtron ? 450 : 300,
-          }}
-        >
+        <div className="rp-doc home-hero-codeblock">
           <PreWithCodeButtonGroup
             containerElementClassName="language-bash"
             codeButtonGroupProps={{
-              copyElementRef:
-                copyElementRef as unknown as React.RefObject<HTMLDivElement | null>,
               showWrapCodeButton: false,
             }}
           >
-            <CodeWithRef
-              ref={copyElementRef}
-              className="language-bash"
-              style={{ textAlign: 'center' }}
-            >
+            <Code className="language-bash" style={{ textAlign: 'center' }}>
               {createCliStr}
-            </CodeWithRef>
+            </Code>
           </PreWithCodeButtonGroup>
         </div>
       </>
@@ -229,7 +212,7 @@ function MainHomeLayout(props: Parameters<typeof BaseHomeLayout>[0]) {
 
 function HomeLayout(props: Parameters<typeof BaseHomeLayout>[0]) {
   const { pathname } = useLocation();
-  const { page } = usePageData();
+  const { page } = usePage();
 
   // Update theme based on URL
   useEffect(() => {
@@ -288,6 +271,7 @@ const Search = () => {
 
 export { default as BeforeDocContent } from './BeforeDocContent';
 export { default as Layout } from './Layout';
+export { FallbackHeading } from './FallbackHeading';
 export { HomeLayout, Search };
 
 type BaseLinkProps = Parameters<typeof BaseLink>[0];
@@ -361,6 +345,5 @@ const Link = forwardRef<HTMLAnchorElement, BaseLinkProps>((props, ref) => {
 
 export { Link }; // override Link from @rspress/core/theme-original
 export { EditLink } from './EditLink';
-export { SwitchAppearance } from './SwitchAppearance';
 
 export * from '@rspress/core/theme-original';

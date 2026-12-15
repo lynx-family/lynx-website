@@ -1,6 +1,5 @@
 import { cn } from '../../../lib/utils';
 import cls from 'classnames';
-import React from 'react';
 import { useLang } from '@rspress/core/runtime';
 import { Button } from '@rspress/core/theme';
 import { DotPattern } from './DotPattern';
@@ -21,7 +20,7 @@ const tailText = {
   en: '',
 };
 
-export const Banner: React.FC = () => {
+export const Banner = () => {
   const lang = useLang() as 'en' | 'zh';
 
   return (
@@ -30,7 +29,7 @@ export const Banner: React.FC = () => {
         {desc[lang]} <span className={styles['lynx-text']}>Lynx</span>
         {tailText[lang]}
       </p>
-      <Button href={`guide/start/quick-start.html`}>
+      <Button href="guide/start/quick-start">
         {btnText[lang] || btnText['en']}
       </Button>
       <DotPattern

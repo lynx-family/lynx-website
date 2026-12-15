@@ -2,6 +2,14 @@
 
 Thanks for contributing to the Lynx website and documentation.
 
+Use this guide for contribution workflow and shared repository contracts.
+Topic-specific guidance lives with its owning code:
+
+- [Theme and components](./src/README.md)
+- [Alias contracts](./scripts/alias-contracts/README.md)
+- [Compatibility data tooling](./packages/lynx-compat-data/README.md#development)
+- [Media tools](./scripts/media/README.md)
+
 ## Developing
 
 ### Prerequisites
@@ -44,6 +52,28 @@ To preview the production build locally:
 pnpm run preview
 ```
 
+### Implementation Principles
+
+Trace the affected behavior through its owning modules, shared contracts, and
+consumers before choosing a solution. When documentation or skills disagree
+with the implementation, verify claims against the relevant version's source,
+types, and tests; use a focused runtime check when needed. Distinguish stale
+guidance from an implementation defect before deciding what to change.
+
+Design for the system's long-term maintenance. Put responsibilities in their
+owning layers, reuse existing mechanisms, and address shared causes at their
+source. Choose a coherent solution instead of accumulating local exceptions,
+while keeping refactoring tied to the feature.
+
+Keep a module's import path and exports stable for its callers so its files
+can be reorganized without changing those callers.
+
+After completing a feature, review the cumulative diff from its starting
+point across all related commits. Consolidate overlapping logic and remove
+superseded code, comments, documentation, and tests that only served
+intermediate approaches. Keep regression tests that protect intended
+behavior, and run the checks relevant to the final result.
+
 ## Checks
 
 Before opening a pull request, run the relevant checks for your change:
@@ -51,11 +81,50 @@ Before opening a pull request, run the relevant checks for your change:
 ### General
 
 ```bash
+pnpm run typecheck
+pnpm run lint
 pnpm run format:check
 pnpm run build
 ```
 
+`typecheck` checks the complete root TypeScript program with `tsconfig.json`.
+It covers `src`, `theme`, `docs`, and `rspress.config.ts`, and needs the
+generated compatibility data that `pnpm install` produces through `prepare`.
+Plain TypeScript does not check MDX prose; the documentation checks below keep
+their own contracts.
+
+`lint` runs both ESLint gates. `lint:react` covers duplicate imports, Hooks
+correctness, and the React authoring rules in the
+[theme and component guide](./src/README.md) for `src` and `theme`.
+`lint:mdx` checks tracked, site-owned documentation for duplicate imports,
+legacy version bindings, and leading style blocks.
+See the [ESLint guide](./scripts/lint/README.md) for scope and parser contracts.
+
+### Asset References
+
+Public content must not reference domains in
+[`scripts/ci/blocked-domains.txt`](./scripts/ci/blocked-domains.txt) or their
+subdomains. CI checks the supported file types across the repository;
+pre-commit checks the staged files of those same types. See the
+[checker guide](./scripts/ci/README.md#asset-references) for local commands
+and matching rules.
+
 ### Documentation Imports
+
+Merge static imports from the same exact module source into one declaration
+whenever the syntax permits it. Multiline declarations are allowed. Preserve
+bindings, aliases, comments, side effects, and the first-occurrence order of
+module dependencies; alphabetical sorting is a separate concern. Namespace
+and named imports may remain separate, as may TypeScript type/value imports.
+
+Run the MDX consolidation gate for documentation import changes:
+
+```bash
+pnpm run lint:mdx
+```
+
+The gate reports original file, line, column, and source. Parse failures fail
+CI. It does not lint plain `.md` examples or automatically fix imports.
 
 For changes to imports in `docs/` or `sharedDocs/`, also run:
 
@@ -65,13 +134,84 @@ pnpm run check:doc-import-boundaries
 
 The check parses documents without executing them, using Rspress-aligned
 Markdown/MDX syntax. It reports parse errors as well as import violations.
+Its boundary and parser contracts are documented in the
+[alias contract guide](./scripts/alias-contracts/README.md#documentation-boundary-check).
 For checker changes, also run:
 
 ```bash
 node --test scripts/ci/check-doc-import-boundaries.test.mjs
 ```
 
+MDX imports must be used in executable JSX, expressions, or exports. Check all
+site-owned MDX with:
+
+```bash
+pnpm run check:doc-unused-imports
+```
+
+The check analyzes MDX without executing it. Both import gates include the
+website-maintained introductions in `sharedDocs/introDocs/`. They exclude
+Lynxtron, synchronized `sharedDocs/packageDocs/`, and API sections owned by
+`@lynx-js/lynx-stack-docs`.
+
+For changes to this checker, also run:
+
+```bash
+node --test scripts/ci/check-doc-unused-imports.test.mjs
+```
+
+### MDX Component Props
+
+Validate component usage in site-owned MDX against the component's TypeScript
+props before opening a pull request:
+
+```bash
+pnpm run check:mdx-component-props
+```
+
+This gate shares the documentation ownership selector with the MDX lint and
+unused-import checks, including `sharedDocs/introDocs/`. It reports original
+file, line, column, and TypeScript error code, and runs in Documentation
+Imports CI without `prepare`. Lint-staged checks changed documents; CI checks
+the entire maintained corpus, including after changes to component types.
+See the [MDX checker guide](./scripts/lint/README.md#mdx-component-prop-type-check)
+for supported expressions and limits.
+
+Keep interaction logic in TSX components. Executable JSX in maintained MDX
+must not bind event callback props (`onClick`, `onCopy`, and other `on` names
+followed by an uppercase letter), including through prop spreads. Spread
+props must have statically known keys so the gate can exclude event bindings.
+Content-generating expressions such as `items.map(...)` remain supported.
+Fenced and inline code examples may demonstrate event handlers.
+
+For checker or diagnostic-mapping changes, also run:
+
+```bash
+node --test scripts/ci/check-mdx-component-props.test.mjs scripts/lint/mdx.test.mjs
+```
+
+### Source Boundaries
+
+Keep runtime implementations in `src` / `theme` and documentation content and
+data in `docs` / `sharedDocs`. Check source placement and runtime dependencies:
+
+```bash
+pnpm check:doc-source-placement
+pnpm check:runtime-boundaries
+```
+
+See the [source boundary guide](./scripts/alias-contracts/README.md#oss-source-boundary-checks)
+for supported syntax, the temporary producer-directory exception and passing
+check limits.
+
 ### Writing Style
+
+Give each Markdown/MDX page using the `doc` (default) or `doc-wide` layout
+one nonempty H1 in both HTML and exported Markdown. Home and custom layouts
+own their heading structure. Prefer `# Title` for a hand-written guide.
+A frontmatter `title` rendered by the layout or a title supplied by imported
+content works equally well. Shared fragments do not need their own H1.
+**Validate** checks the [built pages and explicit exceptions](./scripts/ci/README.md#published-page-headings).
 
 Keep English and Chinese document headings consistent in count, order, and
 level. Heading text should follow the language of each page.
@@ -120,6 +260,9 @@ pnpm run test:example-generators
 
 ### Lynx Compatibility Data
 
+Follow the [Compatibility Data](#compatibility-data) guidelines
+when editing compatibility statements or reviewing their documentation links.
+
 For changes under `packages/lynx-compat-data`, run:
 
 ```bash
@@ -129,7 +272,128 @@ pnpm --filter @lynx-js/lynx-compat-data run pack:check
 This verifies that generated CSS property compatibility data is present in the
 package tarball without committing `css/properties/*.json` to git.
 
+## Commits
+
+- Follow [Conventional Commits](https://www.conventionalcommits.org/) for
+  commit subjects.
+- Optional scopes MUST use lowercase kebab-case in commit and pull request
+  subjects.
+- Keep the commit subject on one line; prefer no more than 72 characters.
+- Use concise, direct English.
+- Use the body to explain the final change and why it matters. Prefer one
+  or two short paragraphs; include details only when they explain a material
+  design choice, compatibility impact, or constraint.
+- Summarize related changes by intent. Omit iteration history, review rounds,
+  abandoned approaches, and file-by-file or fix-by-fix inventories. When
+  amending, rewrite the body around the final result instead of appending
+  another progress update.
+- Wrap commit message body text at 72 characters where practical, except
+  where a URL or code sample cannot be wrapped clearly.
+- Use optional footers in the following form:
+
+```text
+issue: #12345
+doc: https://example.com
+TEST: Relevant test cases
+```
+
+Use exactly one `TEST` footer. It MUST concisely summarize validation rather
+than enumerate individual commands. Use lowercase `issue` and `doc`.
+
+In commit subjects, bodies, and footers, use GitHub's `owner/repo#number`
+syntax for cross-repository references, for example `lynx-community/go-web#94`.
+Use bare `#number` only for issues or pull requests in this repository.
+A label such as `go-web #94` still links to this repository's #94.
+
+## Pull Requests
+
+- Base normal changes on `main`.
+- Work on a topic or development branch. Never push directly to `main` or
+  any `release/*` branch.
+- Format pull request titles as Conventional Commit subjects because they
+  become commit subjects when squash-merged. Release backport titles may use
+  the [documented backport format](#release-cherry-picks-and-backports) instead,
+  such as `[release/4.0] fix: correct a crash`, with a prefix matching the
+  target release branch.
+- Pull request title subjects must contain at least 3 non-whitespace
+  characters and be no longer than 72 characters.
+- Renovate dependency pull requests may use longer subjects when their
+  generated package name and version require it.
+- Keep pull requests focused on one behavior or documentation update.
+- Keep descriptions structured and concise. Use sections such as
+  Summary, Rationale, Verification, and Documentation when helpful.
+- Include enough context for reviewers to understand the user impact,
+  affected pages, and validation performed.
+- The 72-character line-wrapping convention applies only to commit message
+  bodies, not GitHub issue bodies or pull request descriptions. Write those
+  as normal Markdown paragraphs without forced line breaks.
+- Use `owner/repo#number` for cross-repository references, as in commit messages.
+- Call out changes to CI, build or generation workflows, release behavior, or
+  downstream interfaces explicitly in the commit message and PR description.
+- Do not include internal-only content, private URLs, or downstream-only
+  implementation details in this OSS repository.
+- All pull requests require human review and manual merging. Automated agents
+  and reviewers must follow the policy in the
+  [pull request template](./.github/pull_request_template.md).
+
+## Documentation Routes
+
+Follow [Rspress conventional routing](https://rspress.rs/guide/basic/conventional-route).
+Do not define both `foo.md` (or `foo.mdx`) and `foo/index.md` (or
+`foo/index.mdx`): they create competing `/foo` and `/foo/` page entries.
+Choose one landing page for each logical route.
+
+Existing pages may have a same-named directory containing child pages or MDX
+fragments, without an index page. For example, `devtool.mdx` maps to
+`/guide/devtool`, while `devtool/panels.mdx` maps to `/guide/devtool/panels`.
+The directory itself does not create a route. Keep fragments excluded from
+routing and check for an existing sibling page before adding an index.
+
+Preserve published URLs when reorganizing pages. A migration to a directory
+index also needs coordinated navigation, redirects, locale updates, and
+compatibility-data links.
+
+## Compatibility Data
+
+Use the [LCD schema](./packages/lynx-compat-data/schemas/compat-data.schema.json)
+for Lynx fields and platform semantics. For display labels and API feature
+descriptions, follow the principles in MDN's
+[BCD schema](https://github.com/mdn/browser-compat-data/blob/main/schemas/compat-data-schema.md#compatibility-information)
+and [API guidelines](https://github.com/mdn/browser-compat-data/blob/main/docs/data-guidelines/api.md#static-api-members).
+
+- Treat `__compat.description` as a short caption or title. The compatibility
+  table and generated API statistics use it in place of the identifier.
+- Omit it, or leave an existing value empty, for an ordinary instance method
+  whose identifier already labels the feature clearly.
+- Use a short label when a distinction is needed: `abort() static method`,
+  `ImageData() constructor`, `focus event`, `reason parameter`, or
+  `Returns a Promise` for a separately tracked capability.
+- Keep general usage summaries in the documentation body. Put platform-specific
+  implementation caveats in the relevant `support.notes`.
+- Verify support claims against implementations, tests, and release evidence.
+  A similar browser API is not evidence of Lynx support. Follow the package's
+  [Web support guidance](./packages/lynx-compat-data/README.md#update-web-support)
+  and [CSS source ownership](./packages/lynx-compat-data/README.md#css);
+  change authoritative inputs rather than generated data.
+
+Review an authored `lynx_path` against the EN documentation and its exact
+`api: <compat identifier>` bindings. Flag an ancestor-page destination when a
+dedicated API page exists. For shared pages, section anchors, intentional guide
+destinations, or multiple page bindings, explain the selected destination in
+the PR. Do not infer it from identifier names or silently choose between
+main-thread and background-thread pages.
+
+Authors and reviewers must check display labels and documentation destinations
+explicitly. Schema validation, route-existence filtering, and MDX
+compatibility-query checks do not establish that a label or destination is
+appropriate.
+
 ## Media Assets
+
+Before adding or replacing media, identify its consuming page, example, test,
+or build step. Keep authoring/source assets out of this repository; consider an
+existing asset, a smaller web export, or a documentation CDN URL. Passing the
+size budget alone does not justify inclusion.
 
 Use approved immutable documentation CDN URLs for documentation media by
 default. Do not add a local copy merely to make an image available to a
@@ -160,6 +424,11 @@ the current source revision and generation tooling. Run the relevant generator
 after changing either input, and commit all resulting additions, modifications,
 and deletions. CI consistency checks must cover the complete output set.
 
+The Validate job installs dependencies, which runs `pnpm run prepare`, and then
+fails on any tracked or untracked change in the working tree. Because the check
+inspects the result of the actual generation lifecycle instead of a path list,
+a new committed output is covered without changing the workflow.
+
 For example, `pnpm run prepare` fetches the revision in `lynx-ui.version`,
 copies its package documentation into `sharedDocs/packageDocs/`, and generates
 `sharedDocs/lynx-ui-intros.ts` from package introductions. After changing that
@@ -180,6 +449,90 @@ committed: change those pages in lynx-stack, then update
 `@lynx-js/lynx-stack-docs` here. Old `/api/rspeedy`, `/api/react`,
 testing-library and GenUI URLs are redirected by
 `netlify/edge-functions/lynx-stack-api-redirects/`.
+
+The agent-lynx and Agent Skills guides, conversation components, and interactive demos are
+maintained in
+[skills/packages/skills-docs](https://github.com/lynx-community/skills/tree/main/packages/skills-docs).
+`pnpm run sync:skills-docs` mounts `@lynx-js/skills-docs` during
+`prepare`. Package-owned Skills pages under `docs/{en,zh}/ai/skills` are committed
+and updated by synchronization; website-owned pages in that directory are edited
+directly. The agent-lynx pages, shared modules (`docs/_ai`) and public assets
+(`docs/public/ai/agent-lynx`) remain generated and ignored. Top-level AI navigation
+(`docs/{en,zh}/ai/_meta.json`) is generated and committed for review. Change
+other AI navigation in `docs/{en,zh}/ai/_meta.js`; its function receives the
+package section navigation and returns the complete sidebar. The website owns the AI
+landing page, overall section order, AGENTS.md guide, and MCP guides. Edit
+packaged content in skills and update this single dependency when it is
+released; commit the synchronized skills output with the dependency change.
+
+The complete agent-lynx chapter, including nested navigation, belongs to the
+package and is replaced on synchronization. The Skills section is the disjoint
+union of package-owned guides and website-owned pages. A Marketplace npm
+registration does not make the registered Skill's guide package-owned.
+
+Website-owned pages stay at their normal routes. The website maintains the complete
+Skills sidebar in `docs/{en,zh}/ai/skills/_meta.json`, including package and website
+pages. A consumer's `skills/_meta.js` can transform that website navigation. Skills
+packages need no `_meta.json`; legacy package Skills metadata is ignored. A page omitted
+from navigation remains routable; navigation does not select which files are
+published. API docs, UI, A2UI, OpenUI and the external trace guides are website
+sources. A duplicate file or route owner fails before synchronization writes
+anything. Transfer a page by removing it from the producer and setting its
+website `sourceEditUrl` in the same rollout.
+
+Both websites use this repository's `scripts/skills-docs.mjs`. The public entry
+point is `scripts/sync-skills-docs.mjs`; the internal website imports
+`mountSkillsDocs` from its installed OSS website after composing the internal
+package with the selected public input. The shared script leaves authored source
+unchanged, cleans retired package files using its generated
+`docs/.skills-docs.json` inventory, and exposes package/website source URLs for
+the documentation provenance adapter. That ignored inventory is generated
+metadata, not an additional authoring root. Existing package-generated
+`sourceEditUrl` fields also identify package output. Other files are preserved
+as website sources, including pages absent from navigation and supporting
+resources. CI checks committed generated output after prepare.
+
+For joint development, run the sync watcher alongside the website dev server:
+
+```bash
+SKILLS_DOCS_SOURCE=/path/to/skills/packages/skills-docs pnpm sync:skills-docs --watch
+```
+
+The package uses full `https://lynxjs.org/...` links for other website sections.
+As with lynx-stack, synchronization makes these links site-relative only when
+the target page exists in this checkout. The website build checks the resulting
+internal links; the package's standalone preview checks its own pages and
+anchors. The generated edit links point to the original files in skills.
+
+## Basic MDX Components
+
+Do not put `<style>` or `<style jsx>` blocks before the document body.
+(Frontmatter, imports, exports, and MDX comments do not count as body content.)
+Keep custom styles in the component's stylesheet.
+
+Prefer Markdown for simple content. When a page needs layout or media styling,
+use the shared components from `@lynx` instead of repeating long HTML blocks
+and inline styles:
+
+- Use `Figure` for a screenshot with an optional caption, `Image` for a
+  standalone block image, `Caption` for a media label, and `InlineIcon` for an
+  icon within a sentence.
+- Use `Columns` for content that should sit side by side and wrap on narrow
+  screens. Use `Table` when cells need block content or span rows or columns.
+
+See the MDX component reference in [English](./docs/en/help/components.mdx)
+or [Chinese](./docs/zh/help/components.mdx) for examples.
+
+## Theme and Component Design
+
+For Sass styles under `src/` and `theme/`, use `.scss`. Do not add or import
+files using the indented `.sass` syntax. `check:runtime-boundaries` rejects
+`.sass` source files in these trees. Do not use website aliases in stylesheet
+directives (`@import`, `@use`, `@forward`).
+
+For site UI changes under `src/` and `theme/`, see the
+[Theme and Component Design guide](./src/README.md). It covers visual
+consistency, component ownership, style overrides, and compatibility checks.
 
 ## CSS Reference Style
 
@@ -203,19 +556,88 @@ testing-library and GenUI URLs are redirected by
 
 ## Deployment Portability
 
-Build and generation scripts must remain portable across GitHub Actions,
-Cloudflare Pages, and Netlify build images. Do not add dependencies on
-undeclared host commands such as `rsync`; see
-[Portable Build and Generation Tooling](./AGENTS.md#portable-build-and-generation-tooling).
+Prepare and build tooling runs across local development, GitHub Actions,
+Cloudflare Pages, Netlify, and downstream consumers. Node-based generators must
+not invoke undeclared host commands. In particular, do not depend on `rsync`;
+it is not available in every supported Cloudflare Pages build image.
+
+Prefer `node:*` APIs or declared package dependencies. If an operating-system
+tool is unavoidable, provision it in every caller and supported build image,
+document the prerequisite, and add CI coverage for its absence or availability.
+A command installed on a developer machine or GitHub-hosted runner is not
+automatically part of the build contract. Keep the `Generator Portability` CI
+job dependency-free.
 
 ## Downstream Compatibility
 
-This repository is consumed by downstream documentation sites through a pinned
-revision. Changes to shared docs, runtime source, theme files, scripts, package
-metadata, generated data inputs, or shared configuration exports can affect
-those consumers.
+This repository is consumed by the in-house Lynx documentation site through a
+pinned git submodule and local `file:` dependency.
 
-Read [AGENTS.md](./AGENTS.md) before changing compatibility-sensitive paths.
+### Consumed Paths and Tools
+
+The downstream site consumes these OSS paths during preparation and build:
+
+- Copied or merged content: `docs/`, `i18n.json`, and `sharedDocs/`
+- Symlinked runtime: `src/` and `theme/`
+- Imported configuration: `tailwind.config.js`
+- Package contract: `package.json`
+- Shared guide build: [`packages/lynx-doc-transform/`](./packages/lynx-doc-transform/)
+  and the root [`dependency-versions.json`](./dependency-versions.json) manifest
+- Generated-data inputs: `packages/lynx-living-spec/`,
+  `packages/lynx-compat-data/`, `packages/lynx-example-packages/`,
+  `packages/lynx-ui-example-packages/`, and
+  `packages/lynxtron-example-packages/`
+
+The downstream repository replaces `docs/public/lynx-examples` and applies
+internal content overlays after copying OSS content.
+
+Treat the manifest path, entry format, and binding keys as a downstream
+contract: shared guides reference the keys, and consumers can override
+independent defaults by name. Load the manifest and transform package from
+the same OSS revision as the guides. Each site supplies its own SDK metadata.
+Coordinate key renames, removals, or changes between SDK-derived and
+independent bindings with consumers. See the
+[plugin configuration](./packages/lynx-doc-transform/README.md#documentation-version-bindings).
+
+It directly executes `scripts/luna-demo.js`, `scripts/lynx-example.js`, and
+`scripts/lynxtron-examples.js`. It also imports `mountSkillsDocs` from
+`scripts/skills-docs.mjs` to mount its composed AI documentation. The docs
+packages supply content and composition; website mounting and cleanup are
+owned here.
+
+The downstream directly executes `scripts/lynx-living-spec.js` from its
+installed `lynx-doc` dependency through its own Living Spec orchestration layer.
+It prepares downstream source overlays first and runs the generator with the
+downstream repository root as the working directory.
+
+Keep these script paths, caller-working-directory behavior, environment
+variables, and generated output layouts compatible with downstream callers.
+For compatibility statistics, follow the package's
+[documentation-root contract](./packages/lynx-compat-data/README.md#site-specific-statistics).
+
+### Mirrored Configuration
+
+The downstream repository maintains local versions of
+`shared-route-config.ts`, `shared-og-config.ts`, `rspress.config.ts`, and
+`tsconfig.json`. These files are not copied from OSS, but their runtime
+contracts must remain compatible.
+
+Keep OSS runtime imports compatible with downstream resolver aliases.
+Coordinate changes to shared configuration exports, new aliases, or alias
+ordering with downstream consumers.
+
+### Coordinating Changes
+
+Treat consumed paths, package names, script environment variables, output
+directories, and exported configuration fields as interfaces. Do not rename,
+remove, or change them without a compatibility plan and coordinated downstream
+update. Keep internal-only content and behavior in the in-house repository.
+
+The in-house scheduled sync runs daily at 09:30 UTC+8. For coordinated changes,
+especially those that must land internally first, plan the landing order around
+this window so an OSS change is not synced before its downstream counterpart
+is ready.
+
 When a change affects the downstream contract, run:
 
 ```bash
@@ -223,7 +645,17 @@ pnpm run prepare
 pnpm run build
 ```
 
-Then request downstream validation after the updated OSS revision is pinned.
+Outside the interface-specific requirements below, maintainers decide whether
+downstream validation is needed based on the affected contract and available
+evidence. When needed, validate against the updated OSS pin in the in-house
+repository, following that repository's own setup and build instructions.
+
+Automated reviewers must identify a specific affected interface and
+compatibility concern before requesting downstream validation. Missing
+downstream test evidence alone is not a defect. Respect explicit maintainer
+decisions about validation; revisit them only when new changes or evidence
+reveal a concrete compatibility risk. Do not report validation as passed
+when a maintainer decides it is unnecessary.
 
 ### Shared Theme Slots
 
@@ -278,6 +710,13 @@ candidate revision. See the
 [understanding guide](./scripts/alias-contracts/UNDERSTANDING.md) for gate
 architecture and scope.
 
+### Version References in Documentation
+
+Use `{{version:KEY}}` for managed dependency versions in code snippets and
+version-aware components for release links or QR codes in MDX. Use the same
+reference in both languages. See the [version reference guide](./packages/lynx-doc-transform/VERSION_REFERENCES.md)
+for supported uses and where to update the underlying versions.
+
 ### Portable Documentation Imports
 
 Documentation runtime modules and public assets have different portability
@@ -289,10 +728,11 @@ Rspress copies every file under `docs/public` into the build output while
 preserving its path relative to that directory. These public files are
 URL-addressed resources, not code modules.
 
-Do not import from `@assets` in `docs/` or `sharedDocs/`. The alias points to
-the `docs/public/assets` subtree, so an import emits a bundled copy in addition
-to the public copy. There is no replacement asset alias: use an approved
-immutable documentation CDN URL by default.
+Do not import from the retired `@assets` namespace in `docs/` or `sharedDocs/`.
+Files under `docs/public/assets` are public URLs rather than modules, and
+importing one would emit a bundled copy in addition to the public copy. There
+is no replacement asset alias: use an approved immutable documentation CDN URL
+by default.
 
 When a document intentionally uses an existing public file, standard Markdown
 origin-root URLs are version-aware because Rspress resolves them under the
@@ -360,6 +800,7 @@ narrowest shared entry points:
 | Components exported by the OSS shared entry point  | `@lynx`          |
 | Components exported by the `lynx-ui` shared entry  | `@lynx-ui`       |
 | Luna components exported by its exact entry point  | `@luna`          |
+| AI documentation components exported by its entry  | `@ai`            |
 | API Status components exported by the OSS barrel   | `@api-status`    |
 | Shared package-document modules                    | `@docs/<path>`   |
 | Host route metadata and helpers                    | `@route-config`  |
@@ -373,6 +814,16 @@ selecting the active site's theme implementation is intentional.
 
 `@luna` is an exact-match barrel for `src/luna/index.ts`. Use only the bare
 alias; `@luna/*` subpaths are not part of the shared resolver contract.
+
+`@ai` is an exact-match barrel for shared AI documentation components in
+`src/ai/index.ts`. Use only the bare alias; `@ai/*` subpaths are not part of
+the shared resolver contract.
+
+Both entries remain required, including an empty `@ai` barrel. Consumers may
+bind a local wrapper that preserves all OSS exports and adds unique names.
+Mounted OSS source keeps its owner; declare wrappers in separate consumer-owned
+source areas. Neither entry permits fallback roots. Gate 2 still rejects
+same-name implementation replacements, even when their types are compatible.
 
 `@route-config` and `@version-data` are exact host-provided entries. Bind them
 in both runtime and TypeScript configuration before consuming updated OSS
@@ -419,45 +870,17 @@ not add one for a new OSS documentation component. Promote the component
 through the owning bare barrel. Downstream consumers may resolve `@` through
 multiple source roots, where an earlier match shadows later roots.
 
-## Commits
+### Host-Root Imports
 
-- Follow [Conventional Commits](https://www.conventionalcommits.org/) for
-  commit subjects.
-- Optional scopes MUST use lowercase kebab-case in commit and pull request
-  subjects.
-- Keep the subject focused; prefer no more than 72 characters per line.
-- Use concise, direct English.
-- Use the body to explain what changed, why it was needed, and how it
-  was verified or affects users. Use clear paragraphs or bullets; fixed
-  subsection headings are not required.
-- Use optional footers in the following form:
+`@site` resolves to the consuming site's repository root. Existing `@site/*`
+imports remain **temporarily** supported for OSS/downstream compatibility.
+Do not add new `@site/*` dependencies. For new code:
 
-```text
-issue: #12345
-doc: https://example.com
-TEST: Relevant test cases
-```
-
-Use exactly one `TEST` footer. It MUST concisely summarize validation rather
-than enumerate individual commands. Use lowercase `issue` and `doc`.
-
-## Pull Requests
-
-- Base normal changes on `main`.
-- Format pull request titles as Conventional Commit subjects.
-- Pull request title subjects must contain at least 3 non-whitespace
-  characters and be no longer than 72 characters.
-- Renovate dependency pull requests may use longer subjects when their
-  generated package name and version require it.
-- Keep pull requests focused on one behavior or documentation update.
-- Keep descriptions structured and concise. Use sections such as
-  Summary, Rationale, Verification, and Documentation when helpful.
-- Include enough context for reviewers to understand the user impact,
-  affected pages, and validation performed.
-- Prefer no more than 72 characters per line, except where a URL or code
-  sample cannot be wrapped clearly.
-- Do not include internal-only content, private URLs, or downstream-only
-  implementation details in this OSS repository.
+- Use a relative import when the target remains inside the owning OSS module.
+- Use an OSS-owned package export for reusable shared code.
+- Use a documented exact-match resolver alias when a downstream site must
+  intentionally inject configuration. For example, `@og-config` is configured
+  as the exact-match `@og-config$` alias in Rspress.
 
 ## Release Cherry-picks and Backports
 
@@ -470,6 +893,11 @@ Open a pull request from a topic or development branch into the newest branch
 to which the change applies. The pull request base is normally `main`. Use a
 release branch as the base only in the rare case that the change is
 intentionally specific to that release and does not apply to `main`.
+
+When cutting an independently published `release/x.y` that includes SDK
+notices, set `showReleaseStatus: false` in that branch's `rspress.config.ts`.
+Keep it enabled on `main` and in PRs targeting `main`. See
+[SDK release status by publication target](./src/components/version-info/README.md#release-status-by-publication-target).
 
 When the same change is needed on older releases, cherry-pick it from the
 newest applicable branch toward older release branches. Never cherry-pick from
@@ -572,3 +1000,27 @@ node .github/scripts/cherry-pick-request.mjs check-config
 Pull requests that change GitHub Actions workflow files cannot be
 automatically cherry-picked with the default `GITHUB_TOKEN`; handle those
 backports manually or with a token that explicitly has workflow permission.
+
+## Agent Skills
+
+Use these local references as needed for Rspress configuration and theme work:
+
+- [rspress-best-practices](./.agents/skills/rspress-best-practices/SKILL.md)
+  for Rspress configuration, content, navigation, MDX, assets, and deployment.
+- [rspress-custom-theme](./.agents/skills/rspress-custom-theme/SKILL.md)
+  for theme variables, style overrides, Layout slots, and component ejection.
+
+The copies are based on
+[Rstack skills revision c22a21b](https://github.com/rstackjs/agent-skills/tree/c22a21bbdbc639d1b0f3ddc7aea0bc720f19dbb0/skills),
+with local corrections. Each includes the upstream repository's MIT license:
+[best practices](./.agents/skills/rspress-best-practices/LICENSE) and
+[custom theme](./.agents/skills/rspress-custom-theme/LICENSE).
+Preserve the licenses and update the source revision above when refreshing
+from upstream.
+
+Put project-specific rules in this guide or the owning README.
+This repository's media, alias, generated-content,
+and downstream contracts take precedence over generic skill examples.
+Use the existing
+[description governance skill](./.agents/skills/doc-description-governance/SKILL.md)
+for page descriptions.

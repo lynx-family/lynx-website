@@ -11,7 +11,7 @@ import { useDark } from '@rspress/core/runtime';
 /**
  * Props for the CodeFold component
  */
-interface IProp {
+interface CodeFoldProps {
   /** Optional URL of the example image */
   img?: string;
   /** Optional number for code-area\image-area height */
@@ -29,16 +29,20 @@ interface IProp {
  * @param props The component props
  * @returns A React component
  */
-export const CodeFold = ({
+const CodeFold = (props: CodeFoldProps) => {
+  if (import.meta.env.SSG_MD) {
+    return <>{props.children}</>;
+  }
+  return <CodeFoldView {...props} />;
+};
+
+const CodeFoldView = ({
   img,
   children,
   height: setHeight,
   imageFrameStyle,
   toggle = false,
-}: IProp) => {
-  if (import.meta.env.SSG_MD) {
-    return <>{children}</>;
-  }
+}: CodeFoldProps) => {
   const dark = useDark();
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -173,3 +177,6 @@ export const CodeFold = ({
     </div>
   );
 };
+
+export { CodeFold };
+export type { CodeFoldProps };

@@ -27,9 +27,9 @@ This system provides real-time visibility into Lynx API compatibility across all
 ┌─────────────────────────────────────────────────────────────────┐
 │                        Runtime                                   │
 ├─────────────────────────────────────────────────────────────────┤
-│  api-stats.json ──▶ APIStatusDashboard.tsx                       │
-│                          ├── CoverageCard.tsx                    │
-│                          ├── CategoryTable.tsx                   │
+│  api-stats.json ──▶ APIStatusLayout.tsx                          │
+│                          ├── pages/                             │
+│                          ├── CategoryTable.tsx ──▶ APIItem.tsx   │
 │                          └── types.ts                            │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -57,7 +57,8 @@ This will:
 Use this script rather than calling the package's `gen-stats` directly. It
 passes this site's docs root, which is what lets the generator drop a `doc_url`
 that would 404 instead of emitting it; without a docs root every URL is emitted
-unchecked. See [`AGENTS.md`](../../../AGENTS.md#api-statsjson-doc-links).
+unchecked. See the
+[statistics contract](../../../packages/lynx-compat-data/README.md#site-specific-statistics).
 
 ### Viewing the Dashboard
 
@@ -79,22 +80,19 @@ import { APIStatusLayout } from '@api-status';
 
 ## Components
 
-### APIStatusDashboard
+### APIStatusLayout
 
-The main dashboard component with:
+The public dashboard entry with shared platform selection and navigation:
 
-- Hero section with overall statistics
-- Tabbed interface (Overview, Categories, Recently Added)
-- Platform coverage cards
-- Category breakdown table
+- `CoveragePage`: overall coverage and version trends
+- `CategoriesPage`: category breakdowns
+- `RecentPage`: recently added APIs
+- `SearchPage`: filtered API search
 
-### CoverageCard
+### APIItem
 
-A card component showing platform-specific coverage:
-
-- Platform icon and name
-- Coverage percentage with progress bar
-- Supported/total API count
+The shared API button used by search, recent APIs, and expanded categories.
+It shows selected-platform support and opens compatibility details in a drawer.
 
 ### CategoryTable
 

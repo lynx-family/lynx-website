@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 interface GridBackgroundProps {
   gridSize?: number;
@@ -126,13 +126,17 @@ class Meteor {
   }
 }
 
-const MeteorsBackground: React.FC<GridBackgroundProps> = ({
-  gridSize = 30,
-  meteorCount = 20,
-}) => {
+const MeteorsBackground = (props: GridBackgroundProps) => {
   if (import.meta.env.SSG_MD) {
     return null;
   }
+  return <MeteorsBackgroundCanvas {...props} />;
+};
+
+const MeteorsBackgroundCanvas = ({
+  gridSize = 30,
+  meteorCount = 20,
+}: GridBackgroundProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {

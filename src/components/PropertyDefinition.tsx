@@ -1,25 +1,25 @@
 import React from 'react';
 import { cn } from '../lib/utils';
-import { useI18n } from '@rspress/core/runtime';
+import { useI18n } from '../hooks/use-i18n';
 import { Table, TableBody, TableCell, TableRow } from './ui/table';
 
 interface PropertyDefinitionProps {
   initialValue: React.ReactNode;
   appliesTo: React.ReactNode;
   inherited: 'yes' | 'no';
-  animatable: 'yes' | 'no';
+  animatable: 'yes' | 'no' | 'see-notes';
   percentages?: React.ReactNode;
   className?: string;
 }
 
-export const PropertyDefinition: React.FC<PropertyDefinitionProps> = ({
+const PropertyDefinition = ({
   initialValue,
   appliesTo,
   inherited,
   animatable,
   percentages,
   className,
-}) => {
+}: PropertyDefinitionProps) => {
   const text = useI18n();
 
   const data = [
@@ -36,12 +36,12 @@ export const PropertyDefinition: React.FC<PropertyDefinitionProps> = ({
     {
       key: 'inherited',
       property: text('css-api.property.inherited'),
-      value: inherited,
+      value: text(`css-api.property.value_${inherited}`),
     },
     {
       key: 'animatable',
       property: text('css-api.property.animatable'),
-      value: animatable,
+      value: text(`css-api.property.value_${animatable}`),
     },
   ];
 
@@ -70,3 +70,6 @@ export const PropertyDefinition: React.FC<PropertyDefinitionProps> = ({
     </div>
   );
 };
+
+export { PropertyDefinition };
+export type { PropertyDefinitionProps };

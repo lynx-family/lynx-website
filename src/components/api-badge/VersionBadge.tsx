@@ -1,6 +1,11 @@
 import { Badge } from '@rspress/core/theme';
 import styles from './VersionBadge.module.scss';
 
+interface VersionBadgeProps {
+  children?: React.ReactNode;
+  v?: number;
+}
+
 /**
  * VersionBadge component displays a badge with a Lynx icon and version information.
  *
@@ -8,7 +13,7 @@ import styles from './VersionBadge.module.scss';
  * @param {Object} props - The component props.
  * @param {React.ReactNode} [props.children] - The content to display in the badge. If provided, it takes precedence over the `v` prop.
  * @param {number} [props.v] - The version number to display in the badge. Used if `children` is not provided.
- * @returns {JSX.Element} A badge element containing the Lynx icon and version information.
+ * @returns A badge element containing the Lynx icon and version information.
  *
  * @example
  * // Using the `v` prop
@@ -18,13 +23,7 @@ import styles from './VersionBadge.module.scss';
  * // Using children
  * <VersionBadge>2.5.1</VersionBadge>
  */
-export function VersionBadge({
-  children,
-  v,
-}: {
-  children?: React.ReactNode;
-  v?: number;
-}): JSX.Element {
+function VersionBadge({ children, v }: VersionBadgeProps) {
   const content = children || v;
 
   return (
@@ -34,3 +33,6 @@ export function VersionBadge({
     </Badge>
   );
 }
+
+export { VersionBadge };
+export type { VersionBadgeProps };

@@ -138,22 +138,44 @@ export const aliases = [
     lifecycle: stablePublicLifecycle,
   },
   {
+    // Consumer wrappers use separate consumer-owned areas; mounted OSS keeps
+    // its original owner. Gate 2 still requires unchanged OSS export identities.
+    id: 'ai-entry',
+    specifier: '@ai',
+    owner: 'lynx-website',
+    visibility: 'public',
+    kind: 'exact',
+    allowedImporters: ['lynx-website', 'consumer'],
+    bareTargetOwners: ['lynx-website', 'consumer'],
+    canonical: publicCanonicalSpelling,
+    allowMultipleResolverRoots: false,
+    implementationSources: {
+      requiredAreas: ['oss-ai'],
+      additionalOwners: ['consumer'],
+    },
+    downstream: {
+      implementation: 'required',
+      mayExtendBare: true,
+    },
+    lifecycle: stablePublicLifecycle,
+  },
+  {
     id: 'luna-entry',
     specifier: '@luna',
     owner: 'lynx-website',
     visibility: 'public',
     kind: 'exact',
     allowedImporters: ['lynx-website', 'lynx-ui', 'consumer'],
-    bareTargetOwners: ['lynx-website'],
+    bareTargetOwners: ['lynx-website', 'consumer'],
     canonical: publicCanonicalSpelling,
     allowMultipleResolverRoots: false,
     implementationSources: {
       requiredAreas: ['oss-luna'],
-      additionalOwners: [],
+      additionalOwners: ['consumer'],
     },
     downstream: {
       implementation: 'required',
-      mayExtendBare: false,
+      mayExtendBare: true,
     },
     lifecycle: stablePublicLifecycle,
   },
@@ -248,38 +270,6 @@ export const aliases = [
     lifecycle: stablePublicLifecycle,
   },
   {
-    // Legacy compatibility for existing src/theme consumers only.
-    // Documentation imports are forbidden; Gate 3 owns no-new enforcement.
-    id: 'public-assets',
-    specifier: '@assets',
-    owner: 'consumer',
-    visibility: 'public',
-    kind: 'subpaths-only',
-    allowedImporters: ['lynx-website', 'consumer'],
-    subpaths: {
-      targetOwners: ['consumer'],
-      lifecycle: {
-        state: 'migration',
-        removalCondition:
-          'remove-after-runtime-assets-move-to-source-owned-locations',
-      },
-    },
-    canonical: publicCanonicalSpelling,
-    allowMultipleResolverRoots: false,
-    implementationSources: {
-      requiredAreas: ['site-public-assets'],
-      additionalOwners: [],
-    },
-    downstream: {
-      implementation: 'required',
-    },
-    lifecycle: {
-      state: 'migration',
-      removalCondition:
-        'remove-after-runtime-assets-move-to-source-owned-locations',
-    },
-  },
-  {
     id: 'rspress-theme',
     specifier: '@theme',
     owner: 'rspress',
@@ -361,6 +351,7 @@ export const aliases = [
     allowMultipleResolverRoots: true,
     implementationSources: {
       requiredAreas: [
+        'oss-ai',
         'oss-components',
         'oss-hooks',
         'oss-lib',
@@ -390,19 +381,17 @@ export const aliases = [
 // needed to classify consumer source.
 export const ossSourceAreas = [
   {
+    id: 'oss-ai',
+    root: 'src/ai',
+    owner: 'lynx-website',
+    role: 'authoritative',
+    boundary: 'runtime',
+  },
+  {
     // Published version metadata implementing the exact @version-data entry.
     id: 'oss-version-data',
     root: 'docs/public/version.json',
     owner: 'lynx-website',
-    role: 'authoritative',
-  },
-  {
-    // This is the OSS host's final assembled asset root. A downstream host
-    // binds the same ID to its final tree after copying OSS assets and applying
-    // its overlays; `@assets` still resolves through one deterministic root.
-    id: 'site-public-assets',
-    root: 'docs/public/assets',
-    owner: 'consumer',
     role: 'authoritative',
   },
   {

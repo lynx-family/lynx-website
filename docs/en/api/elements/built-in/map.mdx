@@ -1,0 +1,399 @@
+---
+tag: 'XElement'
+api: elements/map
+---
+
+import {
+  AndroidOnly,
+  APISummary,
+  APITable,
+  Experimental,
+  Go,
+  HarmonyOnly,
+  IOSOnly,
+  VersionBadge,
+} from '@lynx';
+
+# `<map>` <VersionBadge>4.5</VersionBadge> <Experimental /> \{#map}
+
+<APISummary />
+
+The `<map>` element embeds a native map. Place a `<map-marker>` directly inside it to anchor Lynx content to a geographic coordinate. Add the map package to each native host and use the same ReactLynx component across platforms.
+
+A <span id="map-marker">`<map-marker>`</span> stays at its `position` as the user pans or zooms. Give the marker a width and height, and use its Lynx children to draw its content. <VersionBadge>4.5</VersionBadge> <Experimental />
+
+## Add a marker
+
+Give the map a height. Both `center` and `position` take coordinates in degrees. The marker's `anchor` identifies the point within its bounds that sits on the coordinate. For example, `[0.5, 0.5]` centers the label there.
+
+<Go
+  example="map"
+  defaultFile="src/App.tsx"
+  webPreview={false}
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/elements/map-waterfront.webp"
+/>
+
+Tap one of the five photo markers to center the map and see the landmark up close. Choose **Next stop** to continue along the waterfront or **All stops** to return to the overview. Scan the QR code with a Lynx Explorer build that includes the native map provider.
+
+## `<map>` attributes
+
+### `center`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+center?: LatLng;
+
+interface LatLng {
+  latitude: number;
+  longitude: number;
+}
+```
+
+Geographic coordinate at the center of the map, in degrees.
+
+### `scale`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+scale?: number;
+```
+
+Camera zoom level. A larger value zooms in.
+
+### `enable-scale`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+'enable-scale'?: boolean;
+```
+
+Allow pinch-to-zoom gestures.
+
+### `enable-drag`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+'enable-drag'?: boolean;
+```
+
+Allow the user to pan the map.
+
+### `enable-rotate`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+'enable-rotate'?: boolean;
+```
+
+Allow the user to rotate the map.
+
+### `enable-tilt`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+'enable-tilt'?: boolean;
+```
+
+Allow the user to tilt the camera with a gesture.
+
+## `<map>` events
+
+### `bindmapload`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+bindmapload?: (e: BaseEvent<'mapload'>) => void;
+```
+
+Fires when the native map finishes loading.
+
+## `<map>` methods
+
+Call these methods using [NodesRef.invoke](/api/lynx-api/nodes-ref/nodes-ref-invoke.html). The examples select a map with `id="waterfront"`.
+
+### `setCenter`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```ts
+lynx
+  .createSelectorQuery()
+  .select('#waterfront')
+  .invoke({
+    method: 'setCenter',
+    params: {
+      center: { latitude: 37.7914, longitude: -122.3904 },
+      scale: 16,
+      animated: false,
+    },
+  })
+  .exec();
+```
+
+Move the camera to a geographic coordinate. Pass `scale` to change the zoom level in the same call.
+
+| Field | Type | Optional | Default | Platforms | Since | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `center` | `LatLng` | No | – | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | New camera center, in degrees. |
+| `scale` | `number` | Yes | – | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | Zoom level to apply with the new center. |
+| `animated` | `boolean` | Yes | `true` | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | Whether to animate the camera movement. Set to `false` to move immediately. |
+| `duration` | `number` | Yes | `250` | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | Animation duration in milliseconds. |
+
+### `getCenter`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```ts
+lynx
+  .createSelectorQuery()
+  .select('#waterfront')
+  .invoke({
+    method: 'getCenter',
+    success({ latitude, longitude }) {
+      console.log(latitude, longitude);
+    },
+  })
+  .exec();
+```
+
+Read the current map center. The `success` callback receives both coordinates in degrees.
+
+| Field | Type | Optional | Description |
+| --- | --- | --- | --- |
+| `latitude` | `number` | No | Latitude of the map center, in degrees. |
+| `longitude` | `number` | No | Longitude of the map center, in degrees. |
+
+### `setScale`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```ts
+lynx
+  .createSelectorQuery()
+  .select('#waterfront')
+  .invoke({
+    method: 'setScale',
+    params: { scale: 16, animated: true, duration: 400 },
+  })
+  .exec();
+```
+
+Change the zoom level while keeping the current map center.
+
+| Field | Type | Optional | Default | Platforms | Since | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `scale` | `number` | No | – | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | Target zoom level. |
+| `animated` | `boolean` | Yes | `true` | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | Whether to animate the camera movement. Set to `false` to move immediately. |
+| `duration` | `number` | Yes | `250` | <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge> | 4.5 | Animation duration in milliseconds. |
+
+### `getScale`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```ts
+lynx
+  .createSelectorQuery()
+  .select('#waterfront')
+  .invoke({
+    method: 'getScale',
+    success({ scale }) {
+      console.log(scale);
+    },
+  })
+  .exec();
+```
+
+Read the current zoom level in the `success` callback.
+
+| Field | Type | Optional | Description |
+| --- | --- | --- | --- |
+| `scale` | `number` | No | Current camera zoom level. |
+
+## `<map-marker>` attributes
+
+### `position`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+position?: LatLng;
+```
+
+Geographic coordinate at which to place the marker. Supply both `latitude` and `longitude` in degrees, as for [`center`](#center).
+
+### `anchor`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+// @defaultValue: [0.5, 0.5]
+anchor?: [number, number];
+```
+
+Point on the marker that aligns with its geographic coordinate. The first value runs from left to right and the second from top to bottom, each from 0 to 1. Use `[0.5, 1]` to align the bottom center of a pin.
+
+### `z-index`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+'z-index'?: number;
+```
+
+Stacking order when markers overlap. A larger value places the marker on top. The Google Maps and HarmonyOS providers default to `1`, and the MapKit provider defaults to `0`.
+
+### `alpha`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+// @defaultValue: 1
+alpha?: number;
+```
+
+Marker opacity, from `0` (transparent) to `1` (opaque).
+
+### `enable-click`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+// @defaultValue: true
+'enable-click'?: boolean;
+```
+
+Allow taps on this marker to fire [`clickmarker`](#bindclickmarker).
+
+## `<map-marker>` events
+
+### `bindclickmarker`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```tsx
+bindclickmarker?: (e: BaseEvent<'clickmarker'>) => void;
+```
+
+Fires on the marker the user taps.
+
+## `<map-marker>` methods
+
+Call this method using [NodesRef.invoke](/api/lynx-api/nodes-ref/nodes-ref-invoke.html). The example selects a marker with `id="ferry-marker"`.
+
+### `refreshMarker`
+
+<AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.5</VersionBadge>
+
+```ts
+lynx
+  .createSelectorQuery()
+  .select('#ferry-marker')
+  .invoke({ method: 'refreshMarker' })
+  .exec();
+```
+
+Refresh the native marker image after changing its Lynx child content. For a photo marker, call this method after the image's `bindload` event so the snapshot includes the photo.
+
+## Host setup
+
+### iOS
+
+Add `XElement/MapImpl` for Apple MapKit. Apps that use `XElement/Behavior` already include it. Register the provider in your app delegate before creating a Lynx view. To use your own provider, depend on `XElement/MapInterface` and register your implementation.
+
+```ruby
+pod 'XElement/MapImpl'
+```
+
+```objective-c
+#import <XElement/LynxMapKitProvider.h>
+#import <XElement/LynxXElementMapService.h>
+
+// application:didFinishLaunchingWithOptions:
+[LynxXElementMapService registerProvider:[LynxMapKitProvider new]];
+```
+
+### Android
+
+Add the XElement behavior bundle and the Google Maps implementation to the app module. Set `lynxVersion` to the SDK version used by the host.
+
+```groovy
+dependencies {
+    implementation "org.lynxsdk.lynx:xelement:${lynxVersion}"
+    implementation "org.lynxsdk.lynx:xelement-map-interface:${lynxVersion}"
+    implementation "org.lynxsdk.lynx:xelement-map-impl:${lynxVersion}"
+}
+```
+
+Register the Google Maps provider in `Application.onCreate()` before initializing Lynx.
+
+```java
+import com.lynx.xelement.map.LynxXElementMapService;
+import com.lynx.xelement.map.google.GoogleMapProvider;
+
+// Application.onCreate()
+LynxXElementMapService.registerProvider(new GoogleMapProvider());
+```
+
+Enable Maps SDK for Android in your own Google Cloud project and create an API key for the host app. Restrict it to Maps SDK for Android and to the app's package name and signing certificate SHA-1 fingerprint. [Google Maps SDK setup](https://developers.google.com/maps/documentation/android-sdk/config)
+
+In your app module’s `build.gradle`, pass the key to the manifest at build time. With this setup, set `googleMapsApiKey` in your user-level `~/.gradle/gradle.properties`, or set the `GOOGLE_MAPS_API_KEY` environment variable before building.
+
+```groovy
+android {
+    defaultConfig {
+        manifestPlaceholders.googleMapsApiKey =
+            project.findProperty("googleMapsApiKey") ?: System.getenv("GOOGLE_MAPS_API_KEY") ?: ""
+    }
+}
+```
+
+Add the metadata inside `<application>` in `AndroidManifest.xml`. Lynx Explorer already declares the placeholder and accepts the same build settings.
+
+```xml
+<meta-data
+    android:name="com.google.android.geo.API_KEY"
+    android:value="${googleMapsApiKey}" />
+```
+
+Register `builder.addBehaviors(new XElementBehaviors().create())` on your `LynxViewBuilder` before creating the view. Import `com.lynx.xelement.XElementBehaviors`. Run the app on a device or emulator with Google Play services.
+
+### HarmonyOS
+
+Add `@lynx/xelement_map_interface` and `@lynx/xelement_map_impl` to the host module's `oh-package.json5` with versions matching `@lynx/lynx`. Configure Map Kit for your app in AppGallery Connect. [Huawei Map Kit configuration](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/map-config-agc)
+
+Choose the system provider during app initialization. Register both behaviors in the `behaviors` map passed to `LynxView`, alongside your existing behaviors.
+
+```typescript
+import { Behavior, BehaviorRegistryMap } from '@lynx/lynx';
+import {
+  LynxXElementMapService,
+  LynxUIMap,
+  LynxUIMapMarker,
+} from '@lynx/xelement_map_interface';
+import { SystemMapProvider } from '@lynx/xelement_map_impl';
+
+LynxXElementMapService.registerProvider(new SystemMapProvider());
+const behaviors: BehaviorRegistryMap = new Map([
+  ['map', new Behavior(LynxUIMap, undefined)],
+  ['map-marker', new Behavior(LynxUIMapMarker, undefined)],
+]);
+```
+
+To use a different map SDK, depend on the interface package and register your own provider at the same point during startup.
+
+## Compatibility
+
+### Map compatibility
+
+<APITable />
+
+### Marker compatibility
+
+<APITable query="elements/map-marker" />

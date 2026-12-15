@@ -3,9 +3,26 @@ import { Link } from '@rspress/core/theme';
 import styles from './Step.module.scss';
 import { getLangPrefix } from '@route-config';
 
-const Step = (props: { href: string; title: string; description: string }) => {
+interface StepProps {
+  href: string;
+  title: string;
+  description: string;
+}
+
+const Step = (props: StepProps) => {
+  const href = useUrl(props.href);
+
+  if (import.meta.env.SSG_MD) {
+    return (
+      <li>
+        <Link href={href}>{props.title}</Link>
+        {props.description && <>: {props.description}</>}
+      </li>
+    );
+  }
+
   return (
-    <Link className={styles.step} href={useUrl(props.href)}>
+    <Link className={styles.step} href={href}>
       <p className={styles.title}>
         <span>{props.title}</span>
         <svg
@@ -28,11 +45,12 @@ const Step = (props: { href: string; title: string; description: string }) => {
   );
 };
 
-export default Step;
-
 function useUrl(url: string) {
   const lang = useLang();
   const langPrefix = getLangPrefix(lang);
 
   return withBase(`${langPrefix}${url}`);
 }
+
+export { Step };
+export type { StepProps };

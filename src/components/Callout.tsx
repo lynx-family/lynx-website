@@ -1,45 +1,74 @@
+import type { ReactNode } from 'react';
+
 import {
   Callout as CalloutBase,
   type CalloutProps,
 } from '@rspress/core/theme-original';
 
-type CalloutPropsWithoutType = Omit<CalloutProps, 'type'>;
+// Upstream types CalloutProps.title as `string`, but the callout renders the
+// title directly as a child, so MDX may pass element titles (e.g.
+// <Details title={<span>...</span>}>). Widen the accepted title here. The
+// upstream boundary is cast because its declaration is narrower than the
+// rendered behavior.
+type CalloutBaseProps = Omit<CalloutProps, 'title'> & { title?: ReactNode };
+type CalloutPropsWithoutType = Omit<CalloutBaseProps, 'type'>;
 
-export function Note(props: CalloutPropsWithoutType) {
-  return <CalloutBase {...props} type="note" title={props.title ?? 'NOTE'} />;
-}
-
-export function Warning(props: CalloutPropsWithoutType) {
+function Note(props: CalloutPropsWithoutType) {
   return (
-    <CalloutBase {...props} type="warning" title={props.title ?? 'WARNING'} />
+    <CalloutBase
+      {...({ ...props, title: props.title ?? 'NOTE' } as CalloutProps)}
+      type="note"
+    />
   );
 }
 
-export function Danger(props: CalloutPropsWithoutType) {
+function Warning(props: CalloutPropsWithoutType) {
   return (
-    <CalloutBase {...props} type="danger" title={props.title ?? 'DANGER'} />
+    <CalloutBase
+      {...({ ...props, title: props.title ?? 'WARNING' } as CalloutProps)}
+      type="warning"
+    />
   );
 }
 
-export function Tip(props: CalloutPropsWithoutType) {
-  return <CalloutBase {...props} type="tip" title={props.title ?? 'TIP'} />;
+function Danger(props: CalloutPropsWithoutType) {
+  return (
+    <CalloutBase
+      {...({ ...props, title: props.title ?? 'DANGER' } as CalloutProps)}
+      type="danger"
+    />
+  );
 }
 
-export function Info(props: CalloutPropsWithoutType) {
-  return <CalloutBase {...props} type="info" title={props.title ?? 'INFO'} />;
+function Tip(props: CalloutPropsWithoutType) {
+  return (
+    <CalloutBase
+      {...({ ...props, title: props.title ?? 'TIP' } as CalloutProps)}
+      type="tip"
+    />
+  );
 }
 
-export function Details(props: CalloutPropsWithoutType) {
-  return <CalloutBase {...props} type="details" />;
+function Info(props: CalloutPropsWithoutType) {
+  return (
+    <CalloutBase
+      {...({ ...props, title: props.title ?? 'INFO' } as CalloutProps)}
+      type="info"
+    />
+  );
+}
+
+function Details(props: CalloutPropsWithoutType) {
+  return <CalloutBase {...(props as CalloutProps)} type="details" />;
 }
 
 // For backwards compatibility
 type CalloutType = 'note' | 'warning' | 'danger' | 'tip' | 'info' | 'details';
 
-export default function Callout({
+function Callout({
   type,
   ...props
-}: CalloutProps & {
+}: CalloutBaseProps & {
   type: CalloutType;
 }) {
   const defaultTitles: Record<Exclude<CalloutType, 'details'>, string> = {
@@ -51,14 +80,17 @@ export default function Callout({
   };
   return (
     <CalloutBase
-      {...props}
-      type={type}
-      title={
-        type === 'details'
-          ? props.title
-          : (props.title ??
-            defaultTitles[type as Exclude<CalloutType, 'details'>])
-      }
+      {...({
+        ...props,
+        type,
+        title:
+          type === 'details'
+            ? props.title
+            : (props.title ??
+              defaultTitles[type as Exclude<CalloutType, 'details'>]),
+      } as CalloutProps)}
     />
   );
 }
+
+export { Callout, Danger, Details, Info, Note, Tip, Warning };

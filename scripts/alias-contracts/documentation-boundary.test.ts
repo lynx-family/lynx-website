@@ -16,9 +16,19 @@ import {
 } from '../ci/doc-import-boundary-fixtures.mjs';
 import { checkImportPolicy, compareBaseline } from './check-import-policy.js';
 import { loadContracts } from './check-registry.js';
-import { discoverCorpus, parseImports, type ImportRecord } from './corpus.js';
-import { findDocumentationBoundaryImports } from './boundary.js';
-import type { Runtime } from './runtime.js';
+import { runtimeSourceCorpus } from './check-runtime-boundaries.js';
+import {
+  canonical,
+  discoverCorpus,
+  parseImports,
+  type ImportRecord,
+} from './corpus.js';
+import {
+  documentationDependencies,
+  findDocumentationBoundaryImports,
+} from './boundary.js';
+import { createRuntime, type Runtime } from './runtime.js';
+import { checkRuntimeBoundaries } from './runtime-boundaries.js';
 
 const occurrences = (
   entries: readonly { file: string; line: number; specifier: string }[],
@@ -119,6 +129,225 @@ test('the documentation entry also rejects Gate 3 literal CommonJS boundary impo
   assert.deepEqual(occurrences(findSourceBoundaryImports(importer, content)), [
     { file: importer, line: 1, specifier: '../../src/missing.ts' },
   ]);
+});
+
+test('documentation local lookup follows ESM and Node order without prepare or execution', (t) => {
+  mkdirSync('node_modules/.cache', { recursive: true });
+  const cwd = mkdtempSync(
+    path.resolve('node_modules/.cache/documentation-local-'),
+  );
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const write = (file: string) => {
+    mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
+    writeFileSync(path.join(cwd, file), 'throw new Error("must not execute");');
+  };
+  write('src/components/value.ts');
+  write('src/components/value.js');
+  write('docs/en/select.ts');
+  write('docs/en/folder/local.ts');
+  write('docs/en/preferred.mjs');
+  write('docs/en/inverse.ts');
+  write('docs/en/preferred-folder/index.mjs');
+  symlinkSync(
+    path.join(cwd, 'src/components/value.ts'),
+    path.join(cwd, 'docs/en/linked.ts'),
+  );
+  symlinkSync(
+    path.join(cwd, 'src/components/value.ts'),
+    path.join(cwd, 'docs/en/folder/index.ts'),
+  );
+  symlinkSync(
+    path.join(cwd, 'src/components/value.js'),
+    path.join(cwd, 'docs/en/select.js'),
+  );
+  for (const file of [
+    'preferred.ts',
+    'inverse.mjs',
+    'preferred-folder/index.ts',
+    'fallback.ts',
+    'jsx-fallback.tsx',
+  ])
+    symlinkSync(
+      path.join(cwd, 'src/components/value.ts'),
+      path.join(cwd, 'docs/en', file),
+    );
+  writeFileSync(
+    path.join(cwd, 'docs/en/package.json'),
+    JSON.stringify({ main: './select.js' }),
+  );
+  writeFileSync(
+    path.join(cwd, 'docs/package.json'),
+    JSON.stringify({ main: '../src/components/value.js' }),
+  );
+  const file = 'docs/en/page.mdx';
+  for (const [content, count] of [
+    ['import X from "./linked";', 1],
+    ['import X from "./folder";', 1],
+    ['import X from "./select";', 0],
+    ['export const x = require("./select");', 1],
+    ['export const x = require(".");', 1],
+    ['export const x = require("..");', 1],
+    ['import X from "./preferred";', 0],
+    ['import X from "./inverse";', 1],
+    ['import X from "./preferred-folder";', 0],
+    ['import X from "./fallback.js";', 1],
+    ['import X from "./jsx-fallback.jsx";', 1],
+    ['import X from "./missing";', 0],
+  ] as const) {
+    assert.equal(
+      findDocumentationBoundaryImports(cwd, file, content).length,
+      count,
+      content,
+    );
+  }
+});
+
+test('documentation local lookup matches audited Rspress web and SSG resolvers', async (t) => {
+  const repository = process.cwd();
+  mkdirSync('node_modules/.cache', { recursive: true });
+  const cwd = mkdtempSync(
+    path.resolve('node_modules/.cache/documentation-resolver-audit-'),
+  );
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const write = (file: string, content: string) => {
+    mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
+    writeFileSync(path.join(cwd, file), content);
+  };
+  symlinkSync(
+    path.join(repository, 'node_modules'),
+    path.join(cwd, 'node_modules'),
+  );
+  write(
+    'package.json',
+    JSON.stringify({
+      type: 'module',
+      imports: {
+        '#cross': './src/components/value.ts',
+        '#same': './theme/index.ts',
+      },
+    }),
+  );
+  write(
+    'tsconfig.json',
+    JSON.stringify({ compilerOptions: { moduleResolution: 'bundler' } }),
+  );
+  write('theme/index.ts', 'export {};');
+  write('theme/menu.ts', 'import "#cross"; import "#same";');
+  write('docs/en/page.mdx', '# Fixture');
+  // Each row specifies the winner and competing files. No site corpus or
+  // checked module is executed: only the installed compiler's resolver runs.
+  const cases = [
+    ['./preferred', 'preferred.mjs', 'preferred.ts'],
+    ['./documents', 'documents.mdx', 'documents.md', 'documents.ts'],
+    ['./markdown', 'markdown.md', 'markdown.ts'],
+    ['./scripts', 'scripts.ts', 'scripts.tsx', 'scripts.js'],
+    ['./tsx', 'tsx.tsx', 'tsx.js'],
+    ['./javascript', 'javascript.js', 'javascript.jsx'],
+    ['./json', 'json.jsx', 'json.json'],
+    ['./folder', 'folder/index.mjs', 'folder/index.ts'],
+    ['./fallback.js', 'fallback.ts', 'fallback.tsx'],
+    ['./fallback-only.js', 'fallback-only.tsx'],
+    ['./jsx-fallback.jsx', 'jsx-fallback.tsx'],
+    ['./existing.js', 'existing.js', 'existing.ts'],
+    ['./missing'],
+  ] as const;
+  for (const [, ...files] of cases)
+    for (const file of files)
+      write(`docs/en/${file}`, 'throw new Error("must not execute");');
+  write('src/components/value.cjs', 'throw new Error("must not execute");');
+  write(
+    'docs/package.json',
+    JSON.stringify({ main: '../src/components/value.cjs' }),
+  );
+  write('theme/value.cjs', 'throw new Error("must not execute");');
+  write('src/package.json', JSON.stringify({ main: '../theme/value.cjs' }));
+  write('src/components/from-root.ts', 'require("..");');
+  write('src/components/value.ts', 'export const value = 1;');
+  write('src/components/value.mdx', '# Executable module');
+  write('src/components/importer.ts', 'import "./value";');
+  write('src/components/active-theme.ts', 'import "@rspress/core/theme";');
+  const runtime = await createRuntime(cwd, {
+    root: path.join(cwd, 'docs'),
+    themeDir: path.join(cwd, 'theme'),
+    mediumZoom: false,
+    ssg: true,
+    llms: true,
+    builderConfig: { performance: { buildCache: false } },
+  });
+  try {
+    assert.deepEqual(runtime.environments.map(({ name }) => name).sort(), [
+      'node',
+      'node_md',
+      'web',
+    ]);
+    const importer = 'docs/en/page.mdx';
+    for (const [request, winner] of cases) {
+      const expected = winner && path.join(cwd, 'docs/en', winner);
+      const dependencies = documentationDependencies(
+        cwd,
+        importer,
+        `import Value from "${request}";`,
+      );
+      assert.equal(dependencies.length, 1);
+      assert.equal(dependencies[0]!.specifier, request);
+      assert.equal(dependencies[0]!.resolved, expected, request);
+      for (const environment of runtime.environments) {
+        const target = await environment.resolve(importer, request);
+        assert.equal(
+          target && canonical(target),
+          expected && canonical(expected),
+          `${environment.name}: ${request}`,
+        );
+      }
+    }
+    const contracts = await loadContracts();
+    const documentationErrors = await checkImportPolicy(
+      cwd,
+      contracts,
+      documentRecords(importer, 'export const data = require("..");'),
+      runtime,
+    );
+    assert.ok(
+      documentationErrors.some((error) => error.rule === 'relative-boundary'),
+    );
+    const runtimeErrors = await checkRuntimeBoundaries(
+      cwd,
+      contracts,
+      runtimeSourceCorpus(cwd, contracts),
+      runtime,
+      ['src', 'theme'],
+    );
+    for (const name of [
+      'typescript',
+      ...runtime.environments.map((e) => e.name),
+    ])
+      assert.ok(
+        runtimeErrors.some((error) =>
+          error.includes(`#cross: [${name}] cross-unit dependency`),
+        ),
+        runtimeErrors.join('\n'),
+      );
+    assert.ok(!runtimeErrors.some((error) => error.includes('#same')));
+    assert.ok(
+      !runtimeErrors.some((error) => error.includes('active-theme.ts')),
+    );
+    assert.ok(
+      runtimeErrors.some(
+        (error) =>
+          error.includes('from-root.ts') &&
+          error.includes('escapes its runtime unit'),
+      ),
+    );
+    assert.ok(
+      runtimeErrors.some(
+        (error) =>
+          error.includes('importer.ts') &&
+          error.includes('different local modules'),
+      ),
+    );
+  } finally {
+    await runtime.close();
+  }
 });
 
 test('portable relative boundaries retain lexical and physical evidence', async (t) => {

@@ -1,4 +1,3 @@
-// cspell:ignore shikijs
 import { pluginLLMsPostprocess } from '@lynx-js/rspress-plugin-llms-postprocess';
 import { pluginLess } from '@rsbuild/plugin-less';
 import { pluginSass } from '@rsbuild/plugin-sass';
@@ -8,12 +7,6 @@ import { transformerCompatibleMetaHighlight } from '@rspress/core/shiki-transfor
 import { pluginAlgolia } from '@rspress/plugin-algolia';
 import { pluginClientRedirects } from '@rspress/plugin-client-redirects';
 import { pluginRss } from '@rspress/plugin-rss';
-import { pluginSitemap } from '@rspress/plugin-sitemap';
-import {
-  transformerNotationDiff,
-  transformerNotationFocus,
-  transformerNotationHighlight,
-} from '@shikijs/transformers';
 import type { Dirent } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
@@ -25,18 +18,24 @@ import {
   normalizeGeneratedRoute,
   removeBrokenLanguageAlternates,
 } from './scripts/build/generated-html.mts';
-import versionJson from './docs/public/version.json';
+import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
+import { pluginSdkSince } from './scripts/build/plugin-sdk-since';
+import { OG_SITE_ORIGIN } from './shared-og-config';
 import { SITE_BASE } from './shared-route-config';
-import { visit } from 'unist-util-visit';
 import { pluginGoogleAnalytics } from 'rsbuild-plugin-google-analytics';
 
-const PUBLISH_URL = 'https://lynxjs.org/';
+const PUBLISH_URL = `${OG_SITE_ORIGIN}/`;
+const versionFile = path.join(__dirname, 'docs/public/version.json');
 
 export default defineConfig({
   root: path.join(__dirname, 'docs'),
   outDir: 'doc_build',
   route: {
+    // Netlify serves extensionless requests from the generated .html files,
+    // including requests forwarded through the /next/* rewrite.
+    cleanUrls: true,
     exclude: [
+      '_ai/**',
       'lynx-compat-data/**/*',
       API_PARTIAL_ROUTE_EXCLUDE,
       '**/guide/start/fragments/**',
@@ -61,6 +60,13 @@ export default defineConfig({
       printFileSize: false,
     },
     plugins: [
+      pluginVersionBindings({
+        versionFile,
+        dependencyVersionsFile: path.join(
+          __dirname,
+          'dependency-versions.json',
+        ),
+      }),
       pluginGoogleAnalytics({ id: 'G-WGP37JWP9M' }),
       // Open Graph / Twitter Card meta is injected per-page by the theme
       // (theme/OgHead.tsx) so each route gets its build-time OG image and
@@ -74,15 +80,9 @@ export default defineConfig({
         '@site': path.join(__dirname),
         '@og-config$': path.join(__dirname, 'shared-og-config.ts'),
         '@route-config$': path.join(__dirname, 'shared-route-config.ts'),
-        '@version-data$': path.join(
-          __dirname,
-          'docs',
-          'public',
-          'version.json',
-        ),
+        '@version-data$': versionFile,
         '@': path.join(__dirname, 'src'),
         '@docs': path.join(__dirname, 'sharedDocs', 'packageDocs'),
-        '@assets': path.join(__dirname, 'docs', 'public', 'assets'),
         '@lynx': path.join(__dirname, 'src', 'components'),
         '@api-status$': path.join(
           __dirname,
@@ -92,6 +92,7 @@ export default defineConfig({
           'index.ts',
         ),
         '@lynx-ui': path.join(__dirname, 'src', 'lynx-ui', 'components'),
+        '@ai$': path.join(__dirname, 'src', 'ai', 'index.ts'),
         '@luna$': path.join(__dirname, 'src', 'luna', 'index.ts'),
       },
     },
@@ -126,6 +127,7 @@ export default defineConfig({
     dark: 'https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-light-logo.svg',
   },
   base: SITE_BASE,
+  siteOrigin: OG_SITE_ORIGIN,
   themeConfig: {
     editLink: {
       docRepoBaseUrl:
@@ -167,51 +169,56 @@ export default defineConfig({
     ],
   },
   plugins: [
+    pluginSdkSince(path.join(__dirname, 'docs'), {
+      versionFile,
+      baseline: '3.2',
+      showReleaseStatus: true,
+    }),
     pluginClientRedirects({
       redirects: [
         // Preserve locale/version prefixes for the former root-package page.
         {
           from: '^(.*)/lynxtron/api/@lynx-js/lynxtron/Variable\\.contextBridge(?:\\.html|\\.mdx)?/?$',
-          to: '$1/lynxtron/api/@lynx-js/lynxtron/context-bridge/Variable.contextBridge.html',
+          to: '$1/lynxtron/api/@lynx-js/lynxtron/context-bridge/Variable.contextBridge',
         },
         {
           from: '/react/routing.html',
-          to: '/react/routing/react-router.html',
+          to: '/react/routing/react-router',
         },
         // Tutorials moved out of Get Started into top-level /learn/<slug>.
         {
           from: '^/guide/start/tutorial-gallery(\\.html)?$',
-          to: '/learn/gallery.html',
+          to: '/learn/gallery',
         },
         {
           from: '^/zh/guide/start/tutorial-gallery(\\.html)?$',
-          to: '/zh/learn/gallery.html',
+          to: '/zh/learn/gallery',
         },
         {
           from: '^/guide/start/tutorial-product-detail(\\.html)?$',
-          to: '/learn/product-detail.html',
+          to: '/learn/product-detail',
         },
         {
           from: '^/zh/guide/start/tutorial-product-detail(\\.html)?$',
-          to: '/zh/learn/product-detail.html',
+          to: '/zh/learn/product-detail',
         },
         // The build-time macros page was removed: the public macros are covered
         // by the API reference, and the rest were implementation details.
         {
           from: '^/react/build-time-macros(\\.html)?$',
-          to: '/api/react/Documents/Built-in_macros.html',
+          to: '/api/react/Documents/Built-in_macros',
         },
         {
           from: '^/zh/react/build-time-macros(\\.html)?$',
-          to: '/zh/api/react/Documents/Built-in_macros.html',
+          to: '/zh/api/react/Documents/Built-in_macros',
         },
         {
           from: '^/api/genui\\.html$',
-          to: '/api/genui/index.html',
+          to: '/api/genui/',
         },
         {
           from: '^/zh/api/genui\\.html$',
-          to: '/zh/api/genui/index.html',
+          to: '/zh/api/genui/',
         },
         // The lynx-ui subsite moved from /lynx-ui to /ui. Netlify 301s in
         // netlify.toml cover server-side hits; these client rules keep every
@@ -226,9 +233,6 @@ export default defineConfig({
           to: '/zh/ui$1',
         },
       ],
-    }),
-    pluginSitemap({
-      siteUrl: PUBLISH_URL,
     }),
     pluginRss({
       siteUrl: PUBLISH_URL,
@@ -263,11 +267,9 @@ export default defineConfig({
   ],
   markdown: {
     defaultWrapCode: false,
-    // Replace "{versionJson.X}" placeholders inside fenced/inline code.
-    // MDX does not evaluate JS expressions inside code fences, so without this
-    // users would see the raw placeholder text in the rendered output.
-    remarkPlugins: [remarkReplaceVersionJsonPlaceholders],
     link: {
+      // Preserve the pre-2.1 policy until existing anchors are repaired.
+      checkAnchors: false,
       checkDeadLinks: {
         excludes: [
           '/guide/spec.html?ts=1743416098203#element%E2%91%A0',
@@ -276,12 +278,7 @@ export default defineConfig({
       },
     },
     shiki: {
-      transformers: [
-        transformerCompatibleMetaHighlight(),
-        transformerNotationHighlight(),
-        transformerNotationDiff(),
-        transformerNotationFocus(),
-      ],
+      transformers: [transformerCompatibleMetaHighlight()],
     },
   },
   llms: true,
@@ -296,6 +293,24 @@ export default defineConfig({
 function pluginValidateAndSanitizeGeneratedHtml(): RspressPlugin {
   return {
     name: 'validate-and-sanitize-generated-html',
+    async modifySearchIndexData(pages, isProd) {
+      // Rspress supplies all routes with parsed frontmatter here, before
+      // excluding homepages and search-disabled documents from its index.
+      const manifest = process.env.LYNX_PAGE_ROUTES_FILE;
+      if (isProd && manifest) {
+        await fs.writeFile(
+          manifest,
+          JSON.stringify(
+            pages.map(({ routePath, _relativePath, lang, frontmatter }) => ({
+              routePath,
+              relativePath: _relativePath,
+              lang,
+              pageType: frontmatter.pageType || 'doc',
+            })),
+          ),
+        );
+      }
+    },
     async afterBuild(config, isProd) {
       if (!isProd) {
         return;
@@ -362,30 +377,4 @@ async function collectHtmlFiles(dir: string): Promise<string[]> {
 
 function routeForHtmlFile(root: string, file: string) {
   return normalizeGeneratedRoute(path.relative(root, file));
-}
-
-function remarkReplaceVersionJsonPlaceholders() {
-  const replacements: Array<[string, string]> = [
-    ['{versionJson.LYNX_VERSION}', String(versionJson.LYNX_VERSION ?? '')],
-    ['{versionJson.PRIMJS_VERSION}', String(versionJson.PRIMJS_VERSION ?? '')],
-  ];
-
-  const applyReplacements = (input: string) => {
-    let out = input;
-    for (const [from, to] of replacements) {
-      if (from && to) out = out.split(from).join(to);
-    }
-    return out;
-  };
-
-  return (tree: unknown) => {
-    visit(tree as any, (node: any) => {
-      if (
-        (node?.type === 'code' || node?.type === 'inlineCode') &&
-        typeof node.value === 'string'
-      ) {
-        node.value = applyReplacements(node.value);
-      }
-    });
-  };
 }

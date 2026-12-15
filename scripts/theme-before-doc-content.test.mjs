@@ -30,7 +30,7 @@ async function loadLayout() {
         Head: empty,
         removeBase: (value) => value,
         useLocation: () => ({ pathname: '/guide/example' }),
-        usePageData: () => ({ page: {} }),
+        usePage: () => ({ page: {} }),
       },
       '@rspress/core/theme-original': {
         Layout: (props) => {
@@ -45,6 +45,7 @@ async function loadLayout() {
       './OgHead': { default: empty },
       './api-reference': { isGeneratedApiPage: () => false },
       './api-subsites': { subsiteOf: () => 'guide' },
+      './versioning/PageSdkSince': { default: empty },
     },
   );
   return { Layout, BeforeDocContent, getReceivedProps: () => receivedProps };

@@ -1,10 +1,9 @@
 import React from 'react';
-import { cn } from '@/lib/utils';
-import { PlatformSvg } from '@/components/platform-navigation/PlatformIcon';
+import { PlatformIcon } from '../platform/PlatformIcon';
 
 export interface PlatformConfig {
   label: string;
-  icon: React.FC<{ className?: string; style?: React.CSSProperties }>;
+  icon: ReturnType<typeof makeIcon>;
   colors: {
     bg: string;
     border: string;
@@ -14,13 +13,17 @@ export interface PlatformConfig {
   };
 }
 
-const makeIcon = (
-  platformName: string,
-): React.FC<{ className?: string; style?: React.CSSProperties }> => {
-  return ({ className, style }) => (
-    <PlatformSvg
+const makeIcon = (platformName: string) => {
+  return ({
+    className,
+    style,
+  }: {
+    className?: string;
+    style?: React.CSSProperties;
+  }) => (
+    <PlatformIcon
       platformName={platformName}
-      className={cn('bg-current shrink-0', className)}
+      className={className}
       style={style}
     />
   );
