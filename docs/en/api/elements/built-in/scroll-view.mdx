@@ -69,6 +69,44 @@ The scroll container lays out its direct children linearly; this does not restri
 
 :::
 
+## Clay desktop scrollbars
+
+Clay on macOS and Windows supports the following scrollbar properties on both `<scroll-view>` and `<list>`. These properties have been supported by the Clay runtime since Lynx 3.0, with TypeScript declarations added in `@lynx-js/types` 4.3.
+
+| Property | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `enable-scrollbar` | boolean | `false` | Show the scrollbar. |
+| `scroll-bar-auto-hide` | boolean | `true` | Hide the scrollbar while inactive. |
+| `scroll-bar-width` | number | `12` | Track thickness in px (width when vertical, height when horizontal). |
+| `scroll-bar-thumb-width` | number | `8` | Thumb thickness in px (width when vertical, height when horizontal). |
+| `scroll-bar-thumb-min-length` | number | `18` | Minimum thumb length in px. |
+| `scroll-bar-thumb-radius` | number | `4` | Thumb corner radius in px. |
+| `scroll-bar-thumb-color` | string | `'rgba(0, 0, 0, 0.4)'` | Normal thumb color. |
+| `scroll-bar-thumb-active-color` | string | `'rgba(0, 0, 0, 0.8)'` | Thumb color during dragging. |
+| `scroll-bar-thumb-hover-color` | string | `'rgba(0, 0, 0, 0.8)'` | Thumb color during hover. |
+| `scroll-bar-track-color` | string | `'transparent'` | Track color. |
+| `scroll-bar-auto-hide-delay` | number | `1000` | Inactivity delay before hiding, in ms. |
+
+Colors accept named colors, `#RGB`, `#RRGGBB`, `#RRGGBBAA`, and comma-separated `rgb()`, `rgba()`, `hsl()`, and `hsla()` values.
+
+Because `scroll-bar-auto-hide` defaults to `true`, enabling only `enable-scrollbar={true}` keeps the scrollbar hidden while idle and reveals it during scrolling or pointer interaction before fading out after `scroll-bar-auto-hide-delay`. Set `scroll-bar-auto-hide={false}` to keep it persistently visible whenever content overflows:
+
+```tsx
+<scroll-view
+  scroll-orientation="vertical"
+  enable-scrollbar={true}
+  scroll-bar-auto-hide={false}
+  scroll-bar-thumb-color="#64748b"
+  scroll-bar-thumb-hover-color="#334155"
+  scroll-bar-thumb-active-color="#0f172a"
+  style={{ height: '200px' }}
+>
+  <view style={{ height: '600px' }} />
+</scroll-view>
+```
+
+Clay also accepts `scroll-bar-enable` as a legacy compatibility alias for enabling the scrollbar, whereas `enable-scrollbar` is recommended when configuring Clay desktop scrollbars. Check platform compatibility separately when sharing `scroll-bar-enable` with native mobile renderers.
+
 <APIReference />
 
 ## Performance Optimization Suggestions
