@@ -255,6 +255,29 @@ export interface TextareaSetSelectionRangeMethod extends BaseMethod {
 
 主动设置输入框的光标
 
+## 区分粘贴输入
+
+从 Lynx SDK 4.3 起，Android、iOS 和 HarmonyOS 的 `bindinput` 事件 detail 中增加可选字段 `inputType`：
+
+| 值 | 含义 |
+| --- | --- |
+| `'paste'` | 本次输入变化检测到了平台粘贴操作。 |
+| `'normal'` | 本次输入变化未标记为粘贴操作。 |
+| `undefined` | 事件未提供该字段，例如运行在较早的 SDK 上。 |
+
+```tsx
+function onInput(event: {
+  detail: { inputType?: 'paste' | 'normal' };
+}) {
+  console.log(event.detail.inputType ?? 'unavailable');
+}
+
+<input bindinput={onInput} />
+<textarea bindinput={onInput} />
+```
+
+分别在两个控件中输入文字，再通过平台文本菜单粘贴，对比日志中的输入分类。两个控件使用同一个字段。`inputType` 只对输入变化进行分类，并非 Web `InputEvent` 的完整枚举。不要记录 `detail.value`，因为它包含输入后的文本。`inputType` 缺失时，已有输入处理仍应正常工作。
+
 ## 兼容性
 
 <APITable />

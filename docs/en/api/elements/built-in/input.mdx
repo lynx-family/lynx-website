@@ -42,6 +42,29 @@ Below is a basic usage example of the `<input>` component:
   highlight="{116-123}"
 />
 
+## Distinguish paste input
+
+Starting with Lynx SDK 4.3, the `bindinput` event detail includes the optional `inputType` field on Android, iOS, and HarmonyOS:
+
+| Value | Meaning |
+| --- | --- |
+| `'paste'` | The platform paste action was detected for this input change. |
+| `'normal'` | The input change was not marked as a paste action. |
+| `undefined` | The event does not provide this field, for example on an older SDK. |
+
+```tsx
+function onInput(event: {
+  detail: { inputType?: 'paste' | 'normal' };
+}) {
+  console.log(event.detail.inputType ?? 'unavailable');
+}
+
+<input bindinput={onInput} />
+<textarea bindinput={onInput} />
+```
+
+Type into each control, then paste from its platform text menu and compare the logged classifications. Both controls use the same field. `inputType` only classifies the change; it is not the full Web `InputEvent` enumeration. Avoid logging `detail.value`, which contains the resulting text. Keep existing input handling working when `inputType` is absent.
+
 <APIReference />
 
 ## Compatibility
