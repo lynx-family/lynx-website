@@ -8,6 +8,7 @@ import {
   SUBSITES_CONFIG,
   DROPDOWN_CORE,
   DROPDOWN_JS_FRAMEWORK,
+  DROPDOWN_COMMUNITY,
   DROPDOWN_NATIVE_FRAMEWORK,
   getSubItems,
   getLangPrefix,
@@ -253,6 +254,23 @@ function NavContent({
   };
 
   const t = (en: string, zh: string) => (lang === 'zh' ? zh : en);
+  const frameworkSize = isDrawer ? 'large' : 'default';
+  const uiFrameworks = (
+    <div className="space-y-2">
+      <NavColumn
+        label={t('UI Framework', 'UI 框架')}
+        items={DROPDOWN_JS_FRAMEWORK}
+        onNavigate={handleSubsiteClick}
+        size={frameworkSize}
+      />
+      <NavColumn
+        label={t('Community', '社区')}
+        items={DROPDOWN_COMMUNITY}
+        onNavigate={handleSubsiteClick}
+        size={frameworkSize}
+      />
+    </div>
+  );
 
   if (isDrawer) {
     return (
@@ -264,12 +282,7 @@ function NavContent({
           size="large"
         />
         <Separator />
-        <NavColumn
-          label={t('UI Framework', 'UI 框架')}
-          items={DROPDOWN_JS_FRAMEWORK}
-          onNavigate={handleSubsiteClick}
-          size="large"
-        />
+        {uiFrameworks}
         <Separator />
         <NavColumn
           label={t('App Framework', '应用框架')}
@@ -290,13 +303,7 @@ function NavContent({
           onNavigate={handleSubsiteClick}
         />
       </div>
-      <div className="px-3 pt-0 pb-3">
-        <NavColumn
-          label={t('UI Framework', 'UI 框架')}
-          items={DROPDOWN_JS_FRAMEWORK}
-          onNavigate={handleSubsiteClick}
-        />
-      </div>
+      <div className="px-3 pt-0 pb-3">{uiFrameworks}</div>
       <div className="px-3 pt-0 pb-3">
         <NavColumn
           label={t('App Framework', '应用框架')}
