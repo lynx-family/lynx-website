@@ -9,19 +9,30 @@ blog_hidden: true
 description: 'Build lightweight desktop apps with Electron-style main-process APIs, Lynx, and native extensions.'
 ---
 
-import { BlogHeader, Go } from '@lynx';
+import { BlogHeader, Caption, Go } from '@lynx';
 
 <BlogHeader />
 
-Electron lets front-end developers build desktop apps efficiently in JavaScript: Web technologies for the interface, Node.js for system capabilities. That efficiency rests on Chromium, and so does its cost — every app has to ship its own browser engine, which inflates the base download and runtime memory. To keep that efficiency at a lower cost, we built **[Lynxtron](/lynxtron/)**.
-
-It uses Node.js as the [host](/guide/spec#host-application-or-host-app) and Lynx to render the UI, so the base runtime ships without a browser engine. Developers keep using Electron-style main-process APIs to manage windows and the app lifecycle, and write Lynx components and styles the way they would write a web app. With Lynx for Web, developers can [work on the same UI in a browser](/lynxtron/learn/running-on-web).
+Today, we're excited to introduce **[Lynxtron](/lynxtron/)**, a framework for building desktop apps with Lynx and Node.js. If you know Electron, you can think of Lynxtron as _Electron with the Chromium rendering layer replaced by Lynx_: you keep the Electron main-process APIs that made desktop development productive for web developers, write the user interface with Lynx, and ship apps that download in a fraction of the size and hold far less memory, because each app no longer ships its own browser engine. With Lynx for Web, you can also [work on the same user interface in a browser](/lynxtron/learn/running-on-web).
 
 <span id="light-weight-and-fast" />
 
-- **Download size.** The Lynxtron 0.0.28 runtime ZIP is **24 MB on macOS arm64** and **35 MB on Windows x64**. Electron 44.3.0 is **130 MB** and **158 MB** on the same platforms. [Lynxtron release](https://github.com/lynx-family/lynxtron/releases/tag/v0.0.28) · [Electron release](https://github.com/electron/electron/releases/tag/v44.3.0)
-- **Idle memory.** In a 700×520 hello-world idle benchmark, Lynxtron 0.0.28 uses less than Electron 44.3.0: on macOS (Apple M5 Max MacBook Pro) it is **52 MB** of memory Footprint in one process, versus **86 MB** across Electron’s four processes — roughly **40% less**; on Windows (Windows 11 25H2, Core Ultra 7 155H) it is **68.3 MB** of Working Set - Private in one process, versus **158.7 MB** across Electron’s four processes — roughly **57% less**.
-- **Startup speed.** Douyin Desktop on Windows ships a Lynxtron-based startup entry alongside its existing Electron entry. Real-user data shows P50 time to first screen **27% shorter**; on cold start, P90 time to the first feed drops from **19.0 seconds** on Electron to **10.8 seconds**, a **43% reduction**.
+Lynxtron already runs in production. Douyin, TikTok's sister app in China, now launches its Windows desktop app with Lynxtron. Compared with its Electron launch, real-user data shows P50 time to first screen 27% shorter, and P90 cold-start time to the first feed down from 19.0 to 10.8 seconds, 43% faster.
+
+In our lab measurements, Lynxtron downloads at a fraction of Electron's size and idles in a single process:
+
+|                       | [Lynxtron 0.0.28](https://github.com/lynx-family/lynxtron/releases/tag/v0.0.28) | [Electron 44.3.0](https://github.com/electron/electron/releases/tag/v44.3.0) |
+| --------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Download, macOS arm64 | 24 MB (82% smaller)                                                             | 130 MB                                                                       |
+| Download, Windows x64 | 35 MB (78% smaller)                                                             | 158 MB                                                                       |
+| Idle memory, macOS    | 52 MB, 1 process (40% less)                                                     | 86 MB, 4 processes                                                           |
+| Idle memory, Windows  | 68.3 MB, 1 process (57% less)                                                   | 158.7 MB, 4 processes                                                        |
+
+<Caption>
+  Download is the runtime ZIP. Idle memory is a 700×520 hello-world window:
+  memory Footprint on an Apple M5 Max MacBook Pro, and Working Set - Private on
+  Windows 11 25H2 with a Core Ultra 7 155H.
+</Caption>
 
 <Go
   example="benchmark"
@@ -34,21 +45,25 @@ It uses Node.js as the [host](/guide/spec#host-application-or-host-app) and Lynx
   nativeFramework="lynxtron"
 />
 
-Run the Benchmark example in [Lynxtron Go](/lynxtron/go) to see download size, startup, and memory on your own machine. [See the separate startup benchmark and methodology.](https://github.com/lynx-family/lynxtron/issues/289)
+<Caption>
+  The Benchmark example measures download size, startup, and memory on your
+  machine. Run it in [Lynxtron Go](/lynxtron/go), or see the [startup benchmark
+  and methodology](https://github.com/lynx-family/lynxtron/issues/289).
+</Caption>
 
-## Familiar Electron APIs and Architecture \{#multiplatform}
+## Electron APIs with Lynx Rendering \{#multiplatform}
 
-### A Node.js host with Lynx rendering
+Lynxtron carries over [Electron's main-process API](/lynxtron/learn/Migrating-From-Electron), so the app lifecycle, menus, trays, and dialogs work as before. [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) from npm carry over too; rebuild them with [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/) instead of `@electron/rebuild` when the ABI requires it.
 
-Whether a developer or a coding agent is [adapting an Electron app](/lynxtron/learn/Migrating-From-Electron), the starting point stays the same: the existing Node.js main script. Lynxtron carries over Electron’s main-process API — app lifecycle, menus, trays, and dialogs keep the same usage. Existing [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) from npm carry over as well, using [`@lynx-js/lynxtron-rebuild`](/lynxtron/api/@lynx-js/lynxtron-rebuild/) in place of `@electron/rebuild` when ABI rebuilding is needed.
-
-The window layer is the most direct difference: `BrowserWindow` becomes `LynxWindow`, and window management methods such as creation, size, visibility, and full screen keep the naming and semantics of [`BaseWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.BaseWindow), but the window loads a Lynx bundle instead of HTML, and `webContents` is no longer available. Rendering changes with it: Electron renders web pages in a separate Chromium renderer process, while Lynxtron renders the user interface on the main thread of the same process and runs application logic on a background thread. [Explore the architecture.](/lynxtron/learn/what-is-lynxtron)
+The window is what changes. `BrowserWindow` becomes `LynxWindow`, which keeps [`BaseWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.BaseWindow)'s methods for creating, sizing, showing, and full-screening windows. It loads a Lynx bundle instead of HTML, and has no `webContents`.
 
 ![Lynxtron runs the Node.js host and Lynx rendering on the main thread, with UI logic on a background thread.](https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/lynxtron-architecture-en.png)
 
-### Use Electron APIs for your app and windows
+Lynx is already built around two threads, much as Electron is built around two processes: the main thread renders, and the background thread runs your application code in isolation. Lynxtron maps one onto the other and puts your main-process code on the main thread. The whole app then runs as one process, which is a large part of why it stays light. The trade-off is that every window shares that one main thread, so heavy rendering in one window, or long-running main-process code, can slow down the others. [What is Lynxtron](/lynxtron/learn/what-is-lynxtron) walks through the architecture in more detail.
 
-Across the main-process APIs Lynxtron implements — including [`app`](/lynxtron/api/@lynx-js/lynxtron/Variable.app), [`Menu`](/lynxtron/api/@lynx-js/lynxtron/Class.Menu), [`Tray`](/lynxtron/api/@lynx-js/lynxtron/Class.Tray), [`dialog`](/lynxtron/api/@lynx-js/lynxtron/Variable.dialog), [`clipboard`](/lynxtron/api/@lynx-js/lynxtron/Variable.clipboard), and [`shell`](/lynxtron/api/@lynx-js/lynxtron/Variable.shell) — signatures and behavior match Electron 1:1. Window management follows the same pattern: after `app.whenReady()`, create a [`LynxWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.LynxWindow) and load a compiled Lynx bundle using the familiar options and methods like `show()` and `loadFile()`, with only web-specific options and events (such as `webPreferences`, `webContents`, and page load events) replaced by Lynx equivalents.
+### Use Electron APIs for Your App and Windows
+
+Across the main-process APIs Lynxtron implements—including [`app`](/lynxtron/api/@lynx-js/lynxtron/Variable.app), [`Menu`](/lynxtron/api/@lynx-js/lynxtron/Class.Menu), [`Tray`](/lynxtron/api/@lynx-js/lynxtron/Class.Tray), [`dialog`](/lynxtron/api/@lynx-js/lynxtron/Variable.dialog), [`clipboard`](/lynxtron/api/@lynx-js/lynxtron/Variable.clipboard), and [`shell`](/lynxtron/api/@lynx-js/lynxtron/Variable.shell)—signatures and behavior match Electron 1:1. Window management follows the same pattern: after `app.whenReady()`, create a [`LynxWindow`](/lynxtron/api/@lynx-js/lynxtron/Class.LynxWindow) and load a compiled Lynx bundle using the familiar options and methods like `show()` and `loadFile()`, with only web-specific options and events (such as `webPreferences`, `webContents`, and page load events) replaced by Lynx equivalents.
 
 ```ts
 import { app, LynxWindow } from '@lynx-js/lynxtron';
@@ -60,11 +75,11 @@ app.whenReady().then(() => {
 });
 ```
 
-### Call Node.js objects directly from Lynx
+### Call Node.js Objects Directly from Lynx
 
-Lynxtron’s [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx) work the same way as [Electron’s](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload): gain Node.js access in an isolated context, then expose what the UI needs. What differs is what can pass between the host environment and Lynx. Electron’s [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) serializes, proxies, or copies values across contexts, so the page never receives the original objects from the preload context. Lynxtron’s [`contextBridge.exposeInLynxBTS()`](/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) exposes JS objects directly to Lynx’s [background thread (BTS)](/guide/spec#background-thread-scripting): the object can carry functions, and those functions can use closures from the preload context, take other functions as arguments, and return Promises.
+Lynxtron's [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx) work the same way as [Electron's](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload): gain Node.js access in an isolated context, then expose what the UI needs. What differs is what can pass between the host environment and Lynx. Electron's [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) serializes, proxies, or copies values across contexts, so the page never receives the original objects from the preload context. Lynxtron's [`contextBridge.exposeInLynxBTS()`](/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) exposes JS objects directly to Lynx's [background thread (BTS)](/guide/spec#background-thread-scripting): the object can carry functions, and those functions can use closures from the preload context, take other functions as arguments, and return Promises.
 
-Electron also offers `nodeIntegration`, which lets the page use Node.js directly, but it weakens isolation and is generally not recommended. Lynxtron doesn’t need that trade-off: the preload script uses Node.js in an isolated context, and the exposed objects stay directly callable — including context-aware [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) such as Node-API addons.
+Electron also offers `nodeIntegration`, which lets the page use Node.js directly, but it weakens isolation and is generally not recommended. Lynxtron doesn't need that trade-off: the preload script uses Node.js in an isolated context, and the exposed objects stay directly callable—including context-aware [Node.js native modules](/lynxtron/Native-Libraries/NodeJS-Native-Modules) such as Node-API addons.
 
 In the file explorer example below, the preload script exposes file APIs this way, and Lynx code calls them through [`NativeModules.nodejs.exposed`](/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs#exposed).
 
@@ -78,13 +93,17 @@ In the file explorer example below, the preload script exposes file APIs this wa
   nativeFramework="lynxtron"
 />
 
-## Extensible \{#natively-extensible}
+<Caption>
+  A preload script exposes file APIs; Lynx code calls them directly.
+</Caption>
 
-A desktop app’s existing native renderer, native views, and native modules can all be brought into Lynxtron, reusing native capabilities you already have.
+## Native Extensions \{#natively-extensible}
 
-### Bring in a native renderer with external textures
+A desktop app's existing native renderer, native views, and native modules can all be brought into Lynxtron, reusing native capabilities you already have.
 
-If your app already has a renderer, it can keep drawing. In the canvas example below, an [external texture](/api/lynx-native-api/lynx-extension-module) carries the renderer’s output into Lynx so the native canvas and Lynx controls share one interface.
+### Native Renderers with External Textures
+
+If your app already has a renderer, it can keep drawing. In the canvas example below, an [external texture](/api/lynx-native-api/lynx-extension-module) carries the renderer's output into Lynx so the native canvas and Lynx controls share one interface.
 
 <Go
   example="native-texture-canvas"
@@ -96,9 +115,13 @@ If your app already has a renderer, it can keep drawing. In the canvas example b
   nativeFramework="lynxtron"
 />
 
-### Embed native views in Lynxtron
+<Caption>
+  A native renderer draws into an external texture inside a Lynx interface.
+</Caption>
 
-Any native view can be wrapped as a [Lynx element](/guide/custom-native-component.html?platform=desktops) and placed directly in the user interface — a rich text editor, a large data grid, or a map control. The example below embeds a system WebView the same way; if your app needs to ship Chromium, use the [CEF WebView](/lynxtron/Native-Libraries/Officially-Maintained-Libraries/cef-webview-getting-started) we provide instead.
+### Native Views and WebViews
+
+Any native view can be wrapped as a [Lynx element](/guide/custom-native-component.html?platform=desktops) and placed directly in the user interface: a rich text editor, a large data grid, or a map control. The example below embeds a system WebView the same way; if your app needs to ship Chromium, use the [CEF WebView](/lynxtron/Native-Libraries/Officially-Maintained-Libraries/cef-webview-getting-started) we provide instead.
 
 <Go
   example="system-webview"
@@ -109,10 +132,16 @@ Any native view can be wrapped as a [Lynx element](/guide/custom-native-componen
   nativeFramework="lynxtron"
 />
 
-### Register native modules directly in Lynx with Node-API
+<Caption>A system WebView wrapped as a Lynx element.</Caption>
 
-Electron’s renderer process doesn’t expose a native extension ABI directly to web pages, so custom native code typically lives in the Node.js main process behind IPC. Lynx supports [Node-API](/guide/use-native-modules.html?platform=node-api) directly in the Lynx runtime via [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api): a [Lynx native library](/lynxtron/Native-Libraries/Lynx-Native-Libraries) can register C/C++ or Rust capabilities into [`NativeModules`](/guide/spec#native-module) for application code to call without routing through a separate process. Because this interface belongs to Lynx rather than desktop Node.js, we’re also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845) so the same native modules can be shared across desktop and mobile.
+### Node-API Modules in Lynx
 
-## Get started
+Electron's renderer process doesn't expose a native extension ABI directly to web pages, so custom native code typically lives in the Node.js main process behind IPC. Lynx supports [Node-API](/guide/use-native-modules.html?platform=node-api) directly in the Lynx runtime via [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api): a [Lynx native library](/lynxtron/Native-Libraries/Lynx-Native-Libraries) can register C/C++ or Rust capabilities into [`NativeModules`](/guide/spec#native-module) for application code to call without routing through a separate process. Because this interface belongs to Lynx rather than desktop Node.js, we're also [bringing Node-API to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845) so the same native modules can be shared across desktop and mobile.
 
-[Create your first Lynxtron app](/lynxtron/introduction) or [try the examples in Lynxtron Go](/lynxtron/go).
+## Try It Today
+
+Lynxtron 0.0.34 runs on macOS (Apple silicon and Intel), Windows x64, and Linux x64. [Create your first Lynxtron app](/lynxtron/introduction), or [try the examples in Lynxtron Go](/lynxtron/go) without setting up a project.
+
+Lynxtron already runs in production, and today it opens up to the community. From here, we'll keep building it in the open. Tell us what works and what gets in your way in [lynx-family/lynxtron](https://github.com/lynx-family/lynxtron/issues).
+
+_What will you build with Lynxtron?_
