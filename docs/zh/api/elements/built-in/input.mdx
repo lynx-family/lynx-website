@@ -162,38 +162,11 @@ export interface InputInputEvent {
   selectionStart: number;
   selectionEnd: number;
   isComposing?: boolean;
-  inputType?: 'paste' | 'normal';
 }
 bindinput?: (e: BaseEvent<'bindinput', InputInputEvent>) => void;
 ```
 
 输入框内容变化的回调
-
-#### 识别粘贴操作
-
-在 `<input>` 的 `bindinput` 回调中，可以通过 `event.detail.inputType` 判断本次输入是否来自粘贴。从 Lynx SDK 4.3 起，Android、iOS 和 HarmonyOS 支持这个可选字段。
-
-| 值 | 含义 |
-| --- | --- |
-| `'paste'` | 平台检测到了粘贴操作。 |
-| `'normal'` | 平台未将本次输入标记为粘贴。 |
-| `undefined` | 事件未提供该字段，例如使用较早版本的 SDK 时。 |
-
-字段缺失时，仍应按原有逻辑处理输入。该字段的取值与 Web 的 `InputEvent.inputType` 不同。
-
-```tsx
-function onInput(event: {
-  detail: { value: string; inputType?: 'paste' | 'normal' };
-}) {
-  console.log(event.detail.inputType ?? 'unavailable');
-}
-
-export function PasteExample() {
-  return <input bindinput={onInput} />;
-}
-```
-
-先键入文字，再通过系统文本菜单粘贴，对比日志中的输入类型。`detail.value` 包含用户输入的文本，请勿将其写入日志。
 
 ### `bindselection`
 
