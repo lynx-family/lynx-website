@@ -16,6 +16,7 @@
   `release/*`. Follow the documented backport direction and eligibility rules.
 - Preserve downstream interfaces and coordinate compatibility changes with
   consumers. Keep internal-only content and behavior in the in-house repository.
+- Import shared modules through their [stable entries](./src/README.md#ownership-and-naming).
 - Choose imports by what moves together downstream. Within one relocation
   unit, prefer relative paths; across units, use an entry the
   [import contract](./scripts/alias-contracts/README.md) permits for that
@@ -37,10 +38,14 @@
 | Commit messages and PRs                       | [Commits](./CONTRIBUTING.md#commits), [Pull Requests](./CONTRIBUTING.md#pull-requests)                                                                                                                     |
 | Release backports                             | [Release Cherry-picks and Backports](./CONTRIBUTING.md#release-cherry-picks-and-backports)                                                                                                                 |
 | Validation                                    | [Checks](./CONTRIBUTING.md#checks) and the owning module's guide                                                                                                                                           |
+| Version references in documentation           | [Version reference guide](./packages/lynx-doc-transform/VERSION_REFERENCES.md)                                                                                                                             |
+| SDK dependency checks for website releases    | [SDK dependency verification skill](./.agents/skills/verify-sdk-dependencies/SKILL.md)                                                                                                                     |
 | ESLint source and MDX gates                   | [ESLint Guide](./scripts/lint/README.md)                                                                                                                                                                   |
+| MDX component prop checks                     | [MDX Component Props](./CONTRIBUTING.md#mdx-component-props), [Checker Guide](./scripts/lint/README.md#mdx-component-prop-type-check)                                                                      |
 | Implementation and final review               | [Implementation Principles](./CONTRIBUTING.md#implementation-principles)                                                                                                                                   |
 | Rspress configuration and theme customization | [Agent Skills](./CONTRIBUTING.md#agent-skills)                                                                                                                                                             |
 | Documentation routes                          | [Documentation Routes](./CONTRIBUTING.md#documentation-routes)                                                                                                                                             |
+| Choosing components for MDX pages             | [Basic MDX Components](./CONTRIBUTING.md#basic-mdx-components)                                                                                                                                             |
 | Docs and shared content                       | [Generated Documentation](./CONTRIBUTING.md#generated-documentation), [Portable Documentation Imports](./CONTRIBUTING.md#portable-documentation-imports), [Writing Style](./CONTRIBUTING.md#writing-style) |
 | Documentation media                           | [Media Assets](./CONTRIBUTING.md#media-assets), [Public Asset References](./CONTRIBUTING.md#public-asset-references)                                                                                       |
 | CSS references                                | [CSS Reference Style](./CONTRIBUTING.md#css-reference-style)                                                                                                                                               |

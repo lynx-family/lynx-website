@@ -65,11 +65,15 @@ try {
 import assert from 'node:assert/strict';
 import {
   prepareDocumentation, parseDocumentation, compileDocumentation,
-  parseDocumentationCode, documentationRemarkPlugins,
+  parseDocumentationCode, parseDocumentationWithSourceMap, documentationRemarkPlugins,
 } from '${manifest.name}/parser';
 const source = '# Title {#title}\\n\\n\`example\`';
 const { tree, ranges } = parseDocumentationCode('guide.mdx', source);
 assert.deepEqual(tree, parseDocumentation('guide.mdx', source));
+const projected = parseDocumentationWithSourceMap('guide.mdx', source);
+assert.deepEqual(projected.tree, tree);
+assert.equal(projected.source, source);
+assert.deepEqual(projected.jsxTags, []);
 assert.deepEqual(ranges.map(({ start, end }) => source.slice(start, end)), ['example']);
 assert.equal(compileDocumentation('guide.mdx', source).type, 'Program');
 assert.ok(prepareDocumentation(source).value.includes('\\\\{#title}'));
@@ -109,7 +113,8 @@ await assert.rejects(import('${manifest.name}/src/version-bindings.mjs'), {
     `
 import {
   prepareDocumentation, parseDocumentation, compileDocumentation,
-  parseDocumentationCode, documentationRemarkPlugins, type CodeRange, type SourceSegment,
+  parseDocumentationCode, parseDocumentationWithSourceMap, documentationRemarkPlugins,
+  type CodeRange, type SourceSegment, type ParsedDocumentation, type PreparedRange,
 } from '${manifest.name}/parser';
 import {
   pluginVersionBindings, type VersionBindingsOptions,
@@ -120,6 +125,9 @@ const options: VersionBindingsOptions = { versionFile: '/consumer/version.json' 
 const plugin: RsbuildPlugin = pluginVersionBindings(options);
 const prepared: SourceSegment[] = prepareDocumentation('').segments;
 const ranges: CodeRange[] = parseDocumentationCode('guide.md', '').ranges;
+const parsed: ParsedDocumentation = parseDocumentationWithSourceMap('guide.mdx', '');
+const prefixes: PreparedRange[] = parsed.containerPrefixes;
+const tags: PreparedRange[] = parsed.jsxTags;
 const root: 'root' = parseDocumentation('guide.md', '').type;
 const program: 'Program' = compileDocumentation('guide.mdx', '').type;
 const syntaxPlugins: readonly unknown[] = documentationRemarkPlugins;

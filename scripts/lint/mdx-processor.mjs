@@ -3,19 +3,40 @@ import {
   prepareDocumentation,
 } from '@lynx-js/lynx-doc-transform/parser';
 
-function offsetAt(text, line, column) {
-  let offset = 0;
-  for (let current = 1; current < line; current++) {
-    const newline = text.indexOf('\n', offset);
-    if (newline < 0) return text.length;
-    offset = newline + 1;
-  }
-  return Math.min(offset + column - 1, text.length);
-}
+import {
+  mapPreparedPointToOriginal,
+  pointAt,
+} from '../documentation-source-map.mjs';
 
-function pointAt(text, offset) {
-  const lines = text.slice(0, offset).split('\n');
-  return { line: lines.length, column: lines.at(-1).length + 1 };
+function* leadingStyles(tree) {
+  for (const block of tree.children) {
+    // MDX can wrap a single-line JSX pair in a Markdown paragraph.
+    const nodes = block.type === 'paragraph' ? block.children : [block];
+    for (const node of nodes) {
+      // Skip prelude nodes that do not start the document body.
+      if (
+        node.type === 'mdxjsEsm' ||
+        node.type === 'definition' ||
+        node.type === 'footnoteDefinition' ||
+        (node.type === 'text' && !node.value.trim()) ||
+        ((node.type === 'mdxFlowExpression' ||
+          node.type === 'mdxTextExpression') &&
+          node.data.estree.body.length === 0)
+      ) {
+        continue;
+      }
+      // Report each leading style block until the first body node.
+      if (
+        (node.type === 'mdxJsxFlowElement' ||
+          node.type === 'mdxJsxTextElement') &&
+        node.name === 'style'
+      ) {
+        yield node.position.start;
+        continue;
+      }
+      return;
+    }
+  }
 }
 
 /** Adapt Rspress input to ESLint without offering edits to prepared text. */
@@ -42,23 +63,8 @@ export function createMdxProcessor() {
     postprocess([messages], filename) {
       const { source, value, segments } = inputs.get(filename);
       inputs.delete(filename);
-      function originalPoint(line, column) {
-        const offset = offsetAt(value, line, column);
-        const segment =
-          segments.find(({ start, end }) => start <= offset && offset < end) ??
-          // Inserted heading escapes point to the next original character;
-          // end-of-input diagnostics point to the end of the last slice.
-          segments.find(({ start }) => start >= offset) ??
-          segments.at(-1);
-        const original = segment
-          ? segment.originalStart +
-            Math.max(
-              0,
-              Math.min(offset - segment.start, segment.end - segment.start),
-            )
-          : source.length;
-        return pointAt(source, original);
-      }
+      const originalPoint = (line, column) =>
+        mapPreparedPointToOriginal({ source, value, segments }, line, column);
       const mappedMessages = messages.map((message) => {
         // Fixes and suggestions refer to prepared offsets. This adapter is
         // intentionally diagnostic-only, including when ESLint uses --fix.
@@ -74,11 +80,25 @@ export function createMdxProcessor() {
       });
       // Authoring policy belongs to the site; the shared compiler retains
       // legacy support for consuming sites that have not migrated yet.
+      const hasLegacyBinding = source.includes('{versionJson.');
       if (
-        source.includes('{versionJson.') &&
-        !messages.some(({ fatal }) => fatal)
+        messages.some(({ fatal }) => fatal) ||
+        (!hasLegacyBinding && !source.includes('<style'))
       ) {
-        const { ranges } = parseDocumentationCode(filename, source);
+        return mappedMessages;
+      }
+
+      const { tree, ranges } = parseDocumentationCode(filename, source);
+      for (const { line, column } of leadingStyles(tree)) {
+        mappedMessages.push({
+          ruleId: 'lynx/no-leading-style',
+          severity: 2,
+          message:
+            'Remove the leading <style> block. Use shared MDX components or move styles into a component stylesheet.',
+          ...originalPoint(line, column),
+        });
+      }
+      if (hasLegacyBinding) {
         for (const { start, end } of ranges) {
           for (const match of source
             .slice(start, end)

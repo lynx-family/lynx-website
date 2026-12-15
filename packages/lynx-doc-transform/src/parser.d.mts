@@ -18,6 +18,21 @@ export interface CodeRange {
   type: 'code' | 'inlineCode';
 }
 
+/** UTF-16 offsets in prepared text, including any enclosing container syntax. */
+export interface PreparedRange {
+  start: number;
+  end: number;
+}
+
+export interface ParsedDocumentation {
+  source: string;
+  value: string;
+  segments: SourceSegment[];
+  tree: Root;
+  containerPrefixes: PreparedRange[];
+  jsxTags: PreparedRange[];
+}
+
 /** Audited Rspress syntax plugins; no authoring rules or transformations. */
 export const documentationRemarkPlugins: Readonly<PluggableList>;
 
@@ -28,6 +43,12 @@ export function prepareDocumentation(content: string): {
 
 /** Parse .md or .mdx without evaluating document code. */
 export function parseDocumentation(file: string, content: string): Root;
+
+/** Parse and expose syntax boundaries without evaluating document code. */
+export function parseDocumentationWithSourceMap(
+  file: string,
+  content: string,
+): ParsedDocumentation;
 
 /** Compile for scope analysis without evaluating document code. */
 export function compileDocumentation(file: string, content: string): Program;

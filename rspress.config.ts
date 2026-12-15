@@ -19,10 +19,13 @@ import {
   removeBrokenLanguageAlternates,
 } from './scripts/build/generated-html.mts';
 import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
+import { pluginSdkSince } from './scripts/build/plugin-sdk-since';
+import { OG_SITE_ORIGIN } from './shared-og-config';
 import { SITE_BASE } from './shared-route-config';
 import { pluginGoogleAnalytics } from 'rsbuild-plugin-google-analytics';
 
-const PUBLISH_URL = 'https://lynxjs.org/';
+const PUBLISH_URL = `${OG_SITE_ORIGIN}/`;
+const versionFile = path.join(__dirname, 'docs/public/version.json');
 
 export default defineConfig({
   root: path.join(__dirname, 'docs'),
@@ -58,7 +61,11 @@ export default defineConfig({
     },
     plugins: [
       pluginVersionBindings({
-        versionFile: path.join(__dirname, 'docs/public/version.json'),
+        versionFile,
+        dependencyVersionsFile: path.join(
+          __dirname,
+          'dependency-versions.json',
+        ),
       }),
       pluginGoogleAnalytics({ id: 'G-WGP37JWP9M' }),
       // Open Graph / Twitter Card meta is injected per-page by the theme
@@ -73,12 +80,7 @@ export default defineConfig({
         '@site': path.join(__dirname),
         '@og-config$': path.join(__dirname, 'shared-og-config.ts'),
         '@route-config$': path.join(__dirname, 'shared-route-config.ts'),
-        '@version-data$': path.join(
-          __dirname,
-          'docs',
-          'public',
-          'version.json',
-        ),
+        '@version-data$': versionFile,
         '@': path.join(__dirname, 'src'),
         '@docs': path.join(__dirname, 'sharedDocs', 'packageDocs'),
         '@lynx': path.join(__dirname, 'src', 'components'),
@@ -125,9 +127,7 @@ export default defineConfig({
     dark: 'https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-light-logo.svg',
   },
   base: SITE_BASE,
-  sitemap: {
-    siteUrl: PUBLISH_URL,
-  },
+  siteOrigin: OG_SITE_ORIGIN,
   themeConfig: {
     editLink: {
       docRepoBaseUrl:
@@ -169,6 +169,11 @@ export default defineConfig({
     ],
   },
   plugins: [
+    pluginSdkSince(path.join(__dirname, 'docs'), {
+      versionFile,
+      baseline: '3.2',
+      showReleaseStatus: true,
+    }),
     pluginClientRedirects({
       redirects: [
         // Preserve locale/version prefixes for the former root-package page.
@@ -288,6 +293,24 @@ export default defineConfig({
 function pluginValidateAndSanitizeGeneratedHtml(): RspressPlugin {
   return {
     name: 'validate-and-sanitize-generated-html',
+    async modifySearchIndexData(pages, isProd) {
+      // Rspress supplies all routes with parsed frontmatter here, before
+      // excluding homepages and search-disabled documents from its index.
+      const manifest = process.env.LYNX_PAGE_ROUTES_FILE;
+      if (isProd && manifest) {
+        await fs.writeFile(
+          manifest,
+          JSON.stringify(
+            pages.map(({ routePath, _relativePath, lang, frontmatter }) => ({
+              routePath,
+              relativePath: _relativePath,
+              lang,
+              pageType: frontmatter.pageType || 'doc',
+            })),
+          ),
+        );
+      }
+    },
     async afterBuild(config, isProd) {
       if (!isProd) {
         return;

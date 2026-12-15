@@ -65,6 +65,9 @@ owning layers, reuse existing mechanisms, and address shared causes at their
 source. Choose a coherent solution instead of accumulating local exceptions,
 while keeping refactoring tied to the feature.
 
+Keep a module's import path and exports stable for its callers so its files
+can be reorganized without changing those callers.
+
 After completing a feature, review the cumulative diff from its starting
 point across all related commits. Consolidate overlapping logic and remove
 superseded code, comments, documentation, and tests that only served
@@ -93,9 +96,18 @@ their own contracts.
 `lint` runs both ESLint gates. `lint:react` covers duplicate imports, Hooks
 correctness, and the React authoring rules in the
 [theme and component guide](./src/README.md) for `src` and `theme`.
-`lint:mdx` checks duplicate imports and legacy version bindings in tracked,
-site-owned documentation.
+`lint:mdx` checks tracked, site-owned documentation for duplicate imports,
+legacy version bindings, and leading style blocks.
 See the [ESLint guide](./scripts/lint/README.md) for scope and parser contracts.
+
+### Asset References
+
+Public content must not reference domains in
+[`scripts/ci/blocked-domains.txt`](./scripts/ci/blocked-domains.txt) or their
+subdomains. CI checks the supported file types across the repository;
+pre-commit checks the staged files of those same types. See the
+[checker guide](./scripts/ci/README.md#asset-references) for local commands
+and matching rules.
 
 ### Documentation Imports
 
@@ -148,6 +160,38 @@ For changes to this checker, also run:
 node --test scripts/ci/check-doc-unused-imports.test.mjs
 ```
 
+### MDX Component Props
+
+Validate component usage in site-owned MDX against the component's TypeScript
+props before opening a pull request:
+
+```bash
+pnpm run check:mdx-component-props
+```
+
+This gate shares the documentation ownership selector with the MDX lint and
+unused-import checks, including `sharedDocs/introDocs/`. It reports original
+file, line, column, and TypeScript error code, and runs in Documentation
+Imports CI without `prepare`. Lint-staged checks changed documents; CI checks
+the entire maintained corpus, including after changes to component types.
+See the [MDX checker guide](./scripts/lint/README.md#mdx-component-prop-type-check)
+for supported expressions and limits.
+
+Keep interaction logic in TSX components. Executable JSX in maintained MDX
+must not bind event callback props (`onClick`, `onCopy`, and other `on` names
+followed by an uppercase letter), including through prop spreads. Spread
+props must have statically known keys so the gate can exclude event bindings.
+Content-generating expressions such as `items.map(...)` remain supported.
+Fenced and inline code examples may demonstrate event handlers.
+
+For checker or diagnostic-mapping changes, also run:
+
+```bash
+node --test scripts/ci/check-mdx-component-props.test.mjs scripts/lint/mdx.test.mjs
+```
+
+### Source Boundaries
+
 Keep runtime implementations in `src` / `theme` and documentation content and
 data in `docs` / `sharedDocs`. Check source placement and runtime dependencies:
 
@@ -161,6 +205,13 @@ for supported syntax, the temporary producer-directory exception and passing
 check limits.
 
 ### Writing Style
+
+Give each Markdown/MDX page using the `doc` (default) or `doc-wide` layout
+one nonempty H1 in both HTML and exported Markdown. Home and custom layouts
+own their heading structure. Prefer `# Title` for a hand-written guide.
+A frontmatter `title` rendered by the layout or a title supplied by imported
+content works equally well. Shared fragments do not need their own H1.
+**Validate** checks the [built pages and explicit exceptions](./scripts/ci/README.md#published-page-headings).
 
 Keep English and Chinese document headings consistent in count, order, and
 level. Heading text should follow the language of each page.
@@ -453,6 +504,25 @@ the target page exists in this checkout. The website build checks the resulting
 internal links; the package's standalone preview checks its own pages and
 anchors. The generated edit links point to the original files in skills.
 
+## Basic MDX Components
+
+Do not put `<style>` or `<style jsx>` blocks before the document body.
+(Frontmatter, imports, exports, and MDX comments do not count as body content.)
+Keep custom styles in the component's stylesheet.
+
+Prefer Markdown for simple content. When a page needs layout or media styling,
+use the shared components from `@lynx` instead of repeating long HTML blocks
+and inline styles:
+
+- Use `Figure` for a screenshot with an optional caption, `Image` for a
+  standalone block image, `Caption` for a media label, and `InlineIcon` for an
+  icon within a sentence.
+- Use `Columns` for content that should sit side by side and wrap on narrow
+  screens. Use `Table` when cells need block content or span rows or columns.
+
+See the MDX component reference in [English](./docs/en/help/components.mdx)
+or [Chinese](./docs/zh/help/components.mdx) for examples.
+
 ## Theme and Component Design
 
 For Sass styles under `src/` and `theme/`, use `.scss`. Do not add or import
@@ -505,12 +575,14 @@ pinned git submodule and local `file:` dependency.
 
 ### Consumed Paths and Tools
 
-The downstream prepare flow consumes these OSS paths:
+The downstream site consumes these OSS paths during preparation and build:
 
 - Copied or merged content: `docs/`, `i18n.json`, and `sharedDocs/`
 - Symlinked runtime: `src/` and `theme/`
 - Imported configuration: `tailwind.config.js`
 - Package contract: `package.json`
+- Shared guide build: [`packages/lynx-doc-transform/`](./packages/lynx-doc-transform/)
+  and the root [`dependency-versions.json`](./dependency-versions.json) manifest
 - Generated-data inputs: `packages/lynx-living-spec/`,
   `packages/lynx-compat-data/`, `packages/lynx-example-packages/`,
   `packages/lynx-ui-example-packages/`, and
@@ -518,6 +590,14 @@ The downstream prepare flow consumes these OSS paths:
 
 The downstream repository replaces `docs/public/lynx-examples` and applies
 internal content overlays after copying OSS content.
+
+Treat the manifest path, entry format, and binding keys as a downstream
+contract: shared guides reference the keys, and consumers can override
+independent defaults by name. Load the manifest and transform package from
+the same OSS revision as the guides. Each site supplies its own SDK metadata.
+Coordinate key renames, removals, or changes between SDK-derived and
+independent bindings with consumers. See the
+[plugin configuration](./packages/lynx-doc-transform/README.md#documentation-version-bindings).
 
 It directly executes `scripts/luna-demo.js`, `scripts/lynx-example.js`, and
 `scripts/lynxtron-examples.js`. It also imports `mountSkillsDocs` from
@@ -630,24 +710,12 @@ candidate revision. See the
 [understanding guide](./scripts/alias-contracts/UNDERSTANDING.md) for gate
 architecture and scope.
 
-### Version Bindings in Code Examples
+### Version References in Documentation
 
-Use `{{version:LYNX}}`, `{{version:LYNX_DEV}}`, and `{{version:PRIMJS}}` inside
-Markdown code examples when the example follows the site's native SDK
-versions. `LYNX_DEV` selects the Lynx version with the `-dev` suffix.
-These exact bindings resolve before both HTML and Markdown-export
-compilation; surrounding text and suffixes remain unchanged. Unknown uppercase
-keys and missing version values fail the build. This syntax does not evaluate
-arbitrary JavaScript.
-
-The metadata fields in `docs/public/version.json` remain `LYNX_VERSION` and
-`PRIMJS_VERSION`. Legacy `{versionJson.*}` code bindings remain supported by
-the shared compiler for downstream compatibility; the site's MDX gate rejects
-them in maintained documentation.
-
-See [Documentation version bindings](./packages/lynx-doc-transform/README.md) for supported
-code regions, literal examples, downstream configuration, and compiler
-boundaries.
+Use `{{version:KEY}}` for managed dependency versions in code snippets and
+version-aware components for release links or QR codes in MDX. Use the same
+reference in both languages. See the [version reference guide](./packages/lynx-doc-transform/VERSION_REFERENCES.md)
+for supported uses and where to update the underlying versions.
 
 ### Portable Documentation Imports
 
@@ -825,6 +893,11 @@ Open a pull request from a topic or development branch into the newest branch
 to which the change applies. The pull request base is normally `main`. Use a
 release branch as the base only in the rare case that the change is
 intentionally specific to that release and does not apply to `main`.
+
+When cutting an independently published `release/x.y` that includes SDK
+notices, set `showReleaseStatus: false` in that branch's `rspress.config.ts`.
+Keep it enabled on `main` and in PRs targeting `main`. See
+[SDK release status by publication target](./src/components/version-info/README.md#release-status-by-publication-target).
 
 When the same change is needed on older releases, cherry-pick it from the
 newest applicable branch toward older release branches. Never cherry-pick from

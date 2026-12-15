@@ -24,9 +24,10 @@ function formatUrlWithBase(url: string): string {
 
 interface HtmlViewerProps {
   path: string;
+  title?: string;
 }
 
-const HtmlViewer = ({ path }: HtmlViewerProps) => {
+const HtmlViewer = ({ path, title }: HtmlViewerProps) => {
   const location = useLocation();
   const formattedPath = formatUrlWithBase(path);
   const iframeSrc = `${formattedPath}?ts=${Date.now()}${location.hash}`;
@@ -48,6 +49,10 @@ const HtmlViewer = ({ path }: HtmlViewerProps) => {
       }
     };
   }, []);
+
+  if (import.meta.env.SSG_MD && title) {
+    return <a href={formattedPath}>{title}</a>;
+  }
 
   return (
     <div className={styles['html-viewer-frame']}>
@@ -73,7 +78,11 @@ const HtmlViewer = ({ path }: HtmlViewerProps) => {
           <path d="M7 9 14.5 1.5" />
         </svg>
       </a>
-      <iframe src={iframeSrc} className={styles['iframe-frame']} />
+      <iframe
+        src={iframeSrc}
+        title={title}
+        className={styles['iframe-frame']}
+      />
     </div>
   );
 };

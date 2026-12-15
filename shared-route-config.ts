@@ -66,7 +66,7 @@ export type SubsiteConfig = {
   /** When set, the subsite links to an external URL instead of an internal route. */
   external?: string;
   /** Category for dropdown column grouping. */
-  category?: 'core' | 'js-framework' | 'native-framework';
+  category?: 'core' | 'js-framework' | 'community' | 'native-framework';
   /** When set, this subsite is shown as a sub-item under the given parent in the dropdown. */
   parentValue?: string;
   /** Optional badge shown next to the label in the dropdown (e.g. "OSS", "Coming Soon"). */
@@ -150,6 +150,8 @@ export const SUBSITES_CONFIG: SubsiteConfig[] = [
       dark: 'https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/reactlynx-logo-dark.svg',
     },
   },
+
+  // ── Community ─────────────────────────────────────────────────
   {
     value: 'vue-lynx',
     label: 'Vue Lynx',
@@ -158,10 +160,24 @@ export const SUBSITES_CONFIG: SubsiteConfig[] = [
     external: 'https://vue.lynxjs.org',
     home: '',
     url: '',
-    category: 'js-framework',
+    category: 'community',
     logo: {
       light: 'https://vuejs.org/logo.svg',
       dark: 'https://vuejs.org/logo.svg',
+    },
+  },
+  {
+    value: 'angular-lynx',
+    label: 'AngularLynx',
+    description: 'Angular to Lynx',
+    descriptionZh: '用 Angular 开发 Lynx 应用',
+    external: 'https://angularlynx.js.org/',
+    home: '',
+    url: '',
+    category: 'community',
+    logo: {
+      light: 'https://angularlynx.js.org/logo.png',
+      dark: 'https://angularlynx.js.org/logo.png',
     },
   },
 
@@ -191,6 +207,23 @@ export const SUBSITES_CONFIG: SubsiteConfig[] = [
     logo: {
       light: 'https://tiktok.github.io/sparkling/sparkling_logo_144_light.png',
       dark: 'https://tiktok.github.io/sparkling/sparkling_logo_144.png',
+    },
+  },
+  {
+    value: 'douyin-mini-app',
+    label: 'Douyin Mini-App',
+    // The Douyin Mini-App docs are Chinese-only, so the English description
+    // flags it before the reader leaves the site.
+    description: 'Lynx in Douyin (CN)',
+    descriptionZh: '抖音小程序的 Lynx 渲染',
+    external:
+      'https://developer.open-douyin.com/docs/resource/zh-CN/mini-app/develop/tutorial/miniapp-framework/lynx/introduction',
+    home: '',
+    url: '',
+    category: 'native-framework',
+    logo: {
+      light: '/assets/douyin/douyin-logo-light.svg',
+      dark: '/assets/douyin/douyin-logo-dark.svg',
     },
   },
 ];
@@ -230,6 +263,7 @@ export const getSubItems = (parentValue: string) =>
 
 export const DROPDOWN_CORE = topLevel('core');
 export const DROPDOWN_JS_FRAMEWORK = topLevel('js-framework');
+export const DROPDOWN_COMMUNITY = topLevel('community');
 export const DROPDOWN_NATIVE_FRAMEWORK = topLevel('native-framework');
 
 /**

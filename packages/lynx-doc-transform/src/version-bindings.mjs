@@ -3,11 +3,11 @@ import MagicString from 'magic-string';
 import { parseDocumentationCode } from './parser.mjs';
 
 const keys = new Set(['LYNX_VERSION', 'PRIMJS_VERSION']);
-const bindings = new Map([
-  ['LYNX', ['LYNX_VERSION', '']],
-  ['LYNX_DEV', ['LYNX_VERSION', '-dev']],
-  ['PRIMJS', ['PRIMJS_VERSION', '']],
-]);
+const defaultBindings = parseDependencyVersions({
+  LYNX: { from: 'LYNX_VERSION' },
+  LYNX_DEV: { from: 'LYNX_VERSION', suffix: '-dev' },
+  PRIMJS: { from: 'PRIMJS_VERSION' },
+});
 const bindingPattern =
   /\{\{version:([A-Z][A-Z0-9_]*)\}\}|\{versionJson\.([A-Z][A-Z0-9_]*)\}/g;
 
@@ -15,14 +15,83 @@ export function hasVersionBindings(source) {
   return source.includes('{{version:') || source.includes('{versionJson.');
 }
 
-/** Copy only the supported build inputs; never retain a mutable JSON object. */
-export function createVersionContext(metadata) {
-  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
-    throw new Error('Version metadata must be a JSON object');
+function isJsonObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isVersion(value) {
+  return (
+    typeof value === 'string' && /^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(value)
+  );
+}
+
+export function parseDependencyVersions(manifest) {
+  if (!isJsonObject(manifest)) {
+    throw new Error('Dependency versions must be a JSON object');
   }
   return Object.freeze(
-    Object.fromEntries([...keys].map((key) => [key, metadata[key]])),
+    Object.fromEntries(
+      Object.entries(manifest).map(([key, entry]) => {
+        if (!/^[A-Z][A-Z0-9_]*$/.test(key)) {
+          throw new Error(`Invalid dependency version key: ${key}`);
+        }
+        if (
+          isJsonObject(entry) &&
+          Object.keys(entry).length === 1 &&
+          isVersion(entry.value)
+        ) {
+          return [key, Object.freeze({ value: entry.value })];
+        }
+        if (
+          !isJsonObject(entry) ||
+          !keys.has(entry.from) ||
+          Object.keys(entry).some(
+            (field) => field !== 'from' && field !== 'suffix',
+          ) ||
+          (Object.hasOwn(entry, 'suffix') &&
+            (typeof entry.suffix !== 'string' ||
+              !/^-[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(entry.suffix)))
+        ) {
+          throw new Error(`Invalid dependency version binding: ${key}`);
+        }
+        return [
+          key,
+          Object.freeze({ from: entry.from, suffix: entry.suffix ?? '' }),
+        ];
+      }),
+    ),
   );
+}
+
+/** A consumer can pin selected independent components without copying the manifest. */
+export function applyVersionOverrides(bindings, overrides) {
+  if (!isJsonObject(overrides))
+    throw new Error('Version overrides must be a JSON object');
+  const result = { ...bindings };
+  for (const [key, value] of Object.entries(overrides)) {
+    if (
+      !Object.hasOwn(bindings, key) ||
+      !Object.hasOwn(bindings[key], 'value') ||
+      !isVersion(value)
+    ) {
+      throw new Error(`Invalid independent version override: ${key}`);
+    }
+    result[key] = Object.freeze({ value });
+  }
+  return Object.freeze(result);
+}
+
+/** Copy only the supported build inputs; never retain a mutable JSON object. */
+export function createVersionContext(metadata, bindings = defaultBindings) {
+  if (!isJsonObject(metadata)) {
+    throw new Error('Version metadata must be a JSON object');
+  }
+  return Object.freeze({
+    metadata: Object.freeze(
+      Object.fromEntries([...keys].map((key) => [key, metadata[key]])),
+    ),
+    bindings,
+  });
 }
 
 function fail(file, source, offset, message) {
@@ -47,27 +116,23 @@ export function resolveVersionBindings(file, source, context) {
       const start = range.start + match.index;
       const key = match[1] ?? match[2];
       const binding = match[1]
-        ? bindings.get(key)
+        ? context?.bindings[key]
         : keys.has(key)
-          ? [key, '']
+          ? { from: key, suffix: '' }
           : undefined;
       if (!binding)
         fail(file, source, start, `Unknown version binding: ${key}`);
-      const [metadataKey, suffix] = binding;
-      const value = context?.[metadataKey];
+      const value = binding.value ?? context?.metadata[binding.from];
       // Version strings are inserted verbatim into Markdown code. Reject
       // delimiters and whitespace that could change the document's syntax.
-      if (
-        typeof value !== 'string' ||
-        !/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(value)
-      ) {
+      if (!isVersion(value)) {
         fail(file, source, start, `Missing or invalid version value: ${key}`);
       }
       edits.push({
         start,
         end: start + match[0].length,
         expected: match[0],
-        value: value + suffix,
+        value: value + (binding.suffix ?? ''),
       });
     }
   }

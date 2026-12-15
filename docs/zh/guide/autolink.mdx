@@ -1,12 +1,15 @@
 ---
 description: '为 Lynx 应用接入 Autolink 并开发原生库。'
+since: '4.0'
 ---
 
 import { APITable, PlatformTabs } from '@lynx';
 
 # 原生库与 Autolink
 
-Lynx 原生库为宿主 Lynx 应用提供可复用的原生能力。在 Lynx Autolink 的接入流程中，原生库以 [npm](https://docs.npmjs.com/about-npm) 包的形式分发。要通过 Autolink 使用原生库，请先在宿主应用中为对应平台配置一次 Autolink，再通过 npm 安装库。Autolink 工具会从 `node_modules` 中找到库并接入其原生能力，无需逐个手动注册元件、原生模块或 Service。
+你可以将元件、原生模块或 Service 封装成 Lynx 原生库，以 [npm](https://docs.npmjs.com/about-npm) 包的形式分发，供不同宿主应用复用。要让 Autolink 接入这个库，请在包根目录提供 `lynx.lib.json` 清单，声明各受支持平台的原生文件位置。
+
+在宿主应用中，为对应平台配置一次 Autolink，再通过 npm 安装所需的库。构建宿主应用时，Autolink 会从 `node_modules` 中找到已安装的库，根据清单接入原生代码，无需逐项手动注册。
 
 在 Android、iOS 和 HarmonyOS 上，Autolink 在宿主应用中全局注册原生库，不会生成仅作用于单个 `LynxView` 的注册代码。
 
@@ -40,7 +43,7 @@ iOS CocoaPods gem 和 Android Gradle 插件应与应用的 Lynx SDK 版本一致
 
 ## 平台兼容性
 
-下表根据 [Lynx Compatibility Data](https://github.com/lynx-family/lynx-website/tree/main/packages/lynx-compat-data)（LCD）列出 Autolink 的支持情况及所需的最低 Lynx SDK 版本。Lynxtron 的 Autolink 支持取决于宿主工具版本，具体要求见[接入 Autolink](#接入-autolink)。
+使用 Autolink 需要在宿主构建中启用对应的插件。下表根据 [Lynx Compatibility Data](https://github.com/lynx-family/lynx-website/tree/main/packages/lynx-compat-data)（LCD）列出 iOS、Android 和 HarmonyOS 支持 Autolink 所需的最低 Lynx SDK 版本。Lynxtron 通过宿主构建插件 `pluginLynxtron()` 提供 Autolink，因此支持情况取决于 Lynxtron 工具链版本。各平台的配置见[接入 Autolink](#接入-autolink)。
 
 <APITable query="features/autolink" />
 
@@ -52,9 +55,9 @@ Lynx 原生库可以为宿主应用提供以下一种或多种能力：
 - **原生模块**：可以在 Lynx 应用代码中调用的、带类型声明的 JavaScript-to-native API。
 - **Service**：应用级的原生单例，可以被库内的其他能力依赖。
 
-要让 Autolink 发现原生库，请将库打包为 npm 包，并在包根目录提供 `lynx.lib.json` 清单。清单会声明各受支持平台的原生文件位置。
+[原生模块](/guide/use-native-modules)和[自定义元件](/guide/custom-native-component)指南介绍了如何直接在宿主应用中实现模块或元件。要让其他宿主应用也能安装并复用这份实现，可以将它封装成 Lynx 原生库，以 npm 包的形式分发。在包根目录提供 `lynx.lib.json` 清单，Autolink 就能找到各受支持平台的原生文件。
 
-Lynx 为 Gradle、CocoaPods 和 Hvigor 提供的 Autolink 插件会读取这份清单，把原生代码链接到宿主应用。Lynxtron 会从已安装包中读取同一份清单，把匹配到的包文件收集到宿主输出目录，并在宿主 bundle 前置生成代码，加载每个已收集包的 `./lynxtron` 入口。
+Lynx 为 Gradle、CocoaPods 和 Hvigor 提供的 Autolink 插件会读取已安装包的清单，将包中的原生代码链接到宿主应用。Lynxtron 会从已安装包中读取同一份清单，把匹配到的包文件收集到宿主输出目录，并在宿主 bundle 前置生成代码，加载每个已收集包的 `./lynxtron` 入口。
 
 ## 使用库
 
@@ -164,7 +167,7 @@ HarmonyOS SDK 支持范围见[平台兼容性](#平台兼容性)。[Hvigor 插�
 {
   modelVersion: '5.0.0',
   dependencies: {
-    '@lynx-js/lynx-library-plugin': '^0.1.0',
+    '@lynx-js/lynx-library-plugin': '^{{version:HARMONY_LYNX_LIBRARY_PLUGIN}}',
   },
 }
 ```
@@ -192,7 +195,18 @@ enableHarmonyLynxAutolink(hvigorApi, {
 
 :::note Lynxtron 工具链版本
 
-下文的 `targets` 清单和原生产物自动打包已包含在 `@lynx-js/create-lynxtron`、`@lynx-js/lynxtron`、`@lynx-js/lynxtron-dev-plugins` 和 `@lynx-js/lynxtron-builder` 的 `0.0.22` 正式发布版本中。库创建流程已使用 `create-lynx-library@0.6.1` 和 `@lynx-js/autolink-codegen@0.6.0` 验证。复现本教程时，请配套使用这些版本并保留锁文件。
+下文的 `targets` 清单和原生产物自动打包已包含在 [Lynxtron `0.0.22`](https://github.com/lynx-family/lynxtron/releases/tag/v0.0.22) 中。本教程配套使用以下已发布的包：
+
+| 包                              | 版本     | 职责                                              |
+| ------------------------------- | -------- | ------------------------------------------------- |
+| `@lynx-js/create-lynxtron`      | `0.0.22` | 创建应用项目，固定下列配套工具的版本。            |
+| `@lynx-js/lynxtron`             | `0.0.22` | 提供宿主 API 和启动 CLI，下载原生 runtime。       |
+| `@lynx-js/lynxtron-dev-plugins` | `0.0.22` | 通过 `pluginLynxtron()` 接入宿主构建和 Autolink。 |
+| `@lynx-js/lynxtron-builder`     | `0.0.22` | 打包应用及其原生库，供分发使用。                  |
+
+这些版本属于 Lynxtron 发布版本。Lynxtron `0.0.22` 在 [`DEPS.lynx`](https://github.com/lynx-family/lynxtron/blob/v0.0.22/src/dependencies/DEPS.lynx) 中固定了 [Lynx commit `00a051d9`](https://github.com/lynx-family/lynx/commit/00a051d9d6055624a0e77a10edbc2d9bd8696a23)，并应用 [Lynxtron 补丁](https://github.com/lynx-family/lynxtron/blob/v0.0.22/src/patches/lynx/config.json)。核对引擎兼容性时应使用这份源码 pin；这些 npm 版本不代表移动端 Lynx SDK 版本。升级时需重新核对发布源码。
+
+库创建流程已使用 `create-lynx-library@0.6.1` 和 `@lynx-js/autolink-codegen@0.6.0` 验证。复现本教程时，请配套使用这些版本并保留锁文件。
 
 :::
 

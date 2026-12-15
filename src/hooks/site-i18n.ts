@@ -6,6 +6,10 @@ export type SiteI18nText = Record<
   | 'edit.cloud-ide'
   | 'edit.source'
   | 'api.reference'
+  | 'copy-button.copy'
+  | 'copy-button.copy-content'
+  | 'copy-button.copied'
+  | 'copy-button.error'
   | 'homepage.footer.license'
   | 'css-api.property.initial_value'
   | 'css-api.property.applies_to'
@@ -22,6 +26,11 @@ export type SiteI18nText = Record<
   | 'all_versions'
   | 'rspeedy.migration.notice'
   | 'rspeedy.migration.action'
+  | 'sdk.since.released'
+  | 'sdk.since.tooltip'
+  | 'sdk.since.ahead'
+  | 'sdk.since.description'
+  | 'sdk.since.releases'
   | 'learn.gallery'
   | 'learn.product-detail',
   Record<string, string>
