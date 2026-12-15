@@ -1,1 +1,28 @@
 # `<scroll-view>`
+
+## Mouse drag scrolling on Clay
+
+`enableMouseDragScroll` controls whether dragging scrollable content with a mouse scrolls it. It applies to Clay on macOS, Windows, Android, and iOS. It is a page configuration, so it also affects nested scrolling and paging in that page.
+
+The default depends on the **target SDK of the compiled page**, rather than only the SDK installed in the host:
+
+| Page target SDK  | Default |
+| ---------------- | ------- |
+| Earlier than 4.3 | `true`  |
+| 4.3 or later     | `false` |
+
+To retain mouse dragging when targeting 4.3 or later, set the configuration explicitly:
+
+```ts
+import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin';
+
+pluginReactLynx({
+  enableMouseDragScroll: true,
+});
+```
+
+Set it to `false` to leave content dragging available for other interactions, such as desktop text selection. Mouse wheel, trackpad, touch, and scrollbar input remain available; this switch only controls mouse dragging of the scrollable content.
+
+### Check the interaction
+
+Use a scrollable page with more content than its viewport. Compare dragging the content with the mouse button held down, scrolling with the wheel or trackpad, and dragging the scrollbar. After changing the page configuration, rebuild and reload the page. Test a nested scroll container or pager too if the page uses one.
