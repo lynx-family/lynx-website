@@ -1,0 +1,58 @@
+# `__RemoveEventListeners`
+
+## Purpose
+
+From SDK 4.3, remove all events bound to one Element and all registered listener callbacks on that Element. This low-level Element PAPI is for framework main-thread code. The declarations are available in `@lynx-js/type-element-api` 0.0.10 or later; installing declarations alone does not add runtime support.
+
+## Syntax
+
+```ts
+__RemoveEventListeners(node: ElementRef): void;
+```
+
+`node` is the Element whose listeners should be removed. This call does not recursively clean its descendants or remove the Element from the tree. Use [\_\_RemoveElement](./__RemoveElement.mdx) for tree removal.
+
+## Example
+
+```ts
+function installListeners(node: ElementRef) {
+  __AddEventListener(
+    node,
+    'tap',
+    () => {
+      console.log('first');
+      __RemoveEventListeners(node);
+    },
+    {},
+  );
+  __AddEventListener(
+    node,
+    'tap',
+    () => {
+      console.log('second');
+    },
+    {},
+  );
+}
+```
+
+Call this from the framework's main-thread script with an Element it owns. On the first tap, the first callback runs and clears the listeners; the second callback is skipped even though the event dispatch has already started. Later taps do not invoke either callback until listeners are registered again. Already executed callbacks are not undone.
+
+The cleanup includes bound events and global-bound events associated with this Element, in addition to callbacks added through `__AddEventListener`. It does not remove listeners owned by other Elements. Use a callback-specific removal API when only one listener should be removed.
+
+## Related event APIs
+
+The listener and event types added with the declaration update also describe:
+
+```ts
+__AddEventListener(node, name, callback, options): void;
+__RemoveEventListener(node, name, callback, options): void;
+__CreateEvent(type, name, options, detail): ElementEventRef;
+__DispatchEvent(node, event): boolean;
+__StopPropagation(event): void;
+__StopImmediatePropagation(event): void;
+```
+
+Pass an options object, including `{}` when no options are needed. For callback-specific removal, retain the same callback reference and matching capture/binding mode. `capture`, `once`, and `passive` describe listener behavior; `closure_type` and `bind_type` select framework binding forms. The declared `signal` option is a boolean, not a Web `AbortSignal`.
+
+`__DispatchEvent` returns whether dispatch completed without cancellation. Propagation controls operate on `ElementEventRef`; an event callback can obtain that reference through `event.ref`. The presence of a type field is not a promise that it has the same semantics as the browser DOM API. Keep application-level ReactLynx event handlers separate from this framework-level API.

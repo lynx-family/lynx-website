@@ -1,0 +1,58 @@
+# `__RemoveEventListeners`
+
+## 用途
+
+从 SDK 4.3 起，清理单个 Element 上绑定的全部事件和注册的监听回调。该底层 Element PAPI 面向框架的主线程代码。类型声明从 `@lynx-js/type-element-api` 0.0.10 起提供；只安装声明不会增加运行时能力。
+
+## 语法
+
+```ts
+__RemoveEventListeners(node: ElementRef): void;
+```
+
+`node` 是待清理监听器的 Element。该调用不会递归清理后代，也不会将 Element 从树中移除。树节点移除见 [\_\_RemoveElement](./__RemoveElement.mdx)。
+
+## 示例
+
+```ts
+function installListeners(node: ElementRef) {
+  __AddEventListener(
+    node,
+    'tap',
+    () => {
+      console.log('first');
+      __RemoveEventListeners(node);
+    },
+    {},
+  );
+  __AddEventListener(
+    node,
+    'tap',
+    () => {
+      console.log('second');
+    },
+    {},
+  );
+}
+```
+
+在框架的主线程脚本中，传入框架拥有的 Element。第一次点击时，第一个回调执行并清理监听器；即使事件分发已经开始，第二个回调也会被跳过。重新注册监听器前，后续点击不会再调用这两个回调。已经执行的回调不会被撤销。
+
+清理范围包括该 Element 的绑定事件、全局绑定事件，以及通过 `__AddEventListener` 注册的回调，不影响其他 Element 拥有的监听器。只需删除单个监听器时，应使用针对具体回调的移除 API。
+
+## 相关事件 API
+
+同一轮声明更新补充了以下监听器和事件 API 的类型：
+
+```ts
+__AddEventListener(node, name, callback, options): void;
+__RemoveEventListener(node, name, callback, options): void;
+__CreateEvent(type, name, options, detail): ElementEventRef;
+__DispatchEvent(node, event): boolean;
+__StopPropagation(event): void;
+__StopImmediatePropagation(event): void;
+```
+
+调用时应传入 options 对象；不需要选项时传 `{}`。移除具体回调时，需要保留相同的回调引用，并匹配 capture/binding 模式。`capture`、`once`、`passive` 描述监听行为，`closure_type`、`bind_type` 选择框架绑定形式。声明中的 `signal` 是 boolean，不是 Web `AbortSignal`。
+
+`__DispatchEvent` 返回事件分发是否未被取消。传播控制操作接收 `ElementEventRef`，事件回调可以通过 `event.ref` 获取该引用。类型字段的存在不代表其语义与浏览器 DOM API 完全相同。请区分应用层 ReactLynx 事件处理器和此处的框架底层 API。
