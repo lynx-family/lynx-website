@@ -122,7 +122,7 @@ test('both default and explicit version files use the host’s marked release, i
       current_version: 'next',
       LYNX_VERSION: '4.10.2',
       versions: [
-        { type: 'developing', version_number: 'next' },
+        { type: 'developing', version_number: 'next', docs_link: '/next' },
         { type: 'previous', version_number: '4.8' },
         { type: 'latest', version_number: latest },
       ],
@@ -146,6 +146,60 @@ test('both default and explicit version files use the host’s marked release, i
     () => pluginSdkSince(root),
     (error: Error) => error.message.includes(file),
   );
+});
+
+test('mainline recommends the Guide pin series unless explicitly overridden', async (t) => {
+  const {
+    root,
+    files: [file],
+  } = await fixture(t, { 'public/version.json': '{}' });
+  const next = { version_number: 'next', docs_link: '/' };
+  const latest = { type: 'latest', version_number: '4.3', docs_link: '/4.3' };
+  const metadata = {
+    current_version: 'next',
+    LYNX_VERSION: '4.10.2',
+    versions: [latest, next],
+  };
+  for (const [input, expected] of [
+    [metadata, '4.10'],
+    [{ ...metadata, versions: [next], LYNX_VERSION: '4.11.0' }, '4.11'],
+    [{ ...metadata, LATEST_STABLE_SDK: '4.9' }, '4.9'],
+    [{ ...metadata, current_version: '4.3' }, '4.3'],
+  ] as const) {
+    await writeFile(file, JSON.stringify(input));
+    const config = await pluginSdkSince(root).config!({}, configUtils, false);
+    assert.deepEqual(config.themeConfig, {
+      sdkVersioning: { latestStable: expected },
+    });
+  }
+  for (const LYNX_VERSION of [undefined, 4.1, 'next', '4.10.bad']) {
+    await writeFile(file, JSON.stringify({ ...metadata, LYNX_VERSION }));
+    assert.throws(() => pluginSdkSince(root), /version\.json: .*LYNX_VERSION/);
+  }
+});
+
+test('an explicit stable series takes precedence and invalid values fail without fallback', async (t) => {
+  const {
+    root,
+    files: [file],
+  } = await fixture(t, { 'public/version.json': '{}' });
+  const versions = [{ type: 'latest', version_number: '4.3' }];
+  await writeFile(file, JSON.stringify({ versions, LATEST_STABLE_SDK: '4.5' }));
+  const config = await pluginSdkSince(root, { versionFile: file }).config!(
+    {},
+    configUtils,
+    false,
+  );
+  assert.deepEqual(config.themeConfig, {
+    sdkVersioning: { latestStable: '4.5' },
+  });
+  for (const LATEST_STABLE_SDK of [null, 4.1, 'next', '4.10.0', '']) {
+    await writeFile(file, JSON.stringify({ versions, LATEST_STABLE_SDK }));
+    assert.throws(
+      () => pluginSdkSince(root),
+      /version\.json: LATEST_STABLE_SDK must be a quoted SDK version/,
+    );
+  }
 });
 
 test('missing, ambiguous and malformed latest releases fail with the metadata source', async (t) => {
