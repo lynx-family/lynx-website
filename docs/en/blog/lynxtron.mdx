@@ -140,7 +140,7 @@ Any native view can be wrapped as a [Lynx element](/guide/custom-native-componen
 
 ### Node-API Modules in Lynx
 
-The Lynx runtime embeds [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api), a decoupled [Node-API](/guide/use-native-modules.html?platform=node-api) implementation that binds at runtime without linking against a specific JS engine or Node.js binary. A [Lynx native library](/lynxtron/Native-Libraries/Lynx-Native-Libraries) registers C/C++ or Rust functions into [`NativeModules`](/guide/spec#native-module) via `LYNX_REGISTER_NATIVE_MODULE`, and background-thread code calls them synchronously in place—reading arguments and returning JS values directly in the runtime with no cross-process IPC. In the example below, a single C++17 module exposes SHA-256 and CRC-32 hashing on `NativeModules.NativeHash`.
+The Lynx runtime embeds [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api), a decoupled [Node-API](/guide/use-native-modules.html?platform=node-api) implementation that binds at runtime without linking against a specific JS engine or Node.js binary. A [Lynx native library](/lynxtron/Native-Libraries/Lynx-Native-Libraries) registers C/C++ or Rust functions into [`NativeModules`](/guide/spec#native-module) via `LYNX_REGISTER_NATIVE_MODULE`, and background-thread code calls them synchronously in place—reading arguments and returning JS values directly in the runtime with no cross-process IPC.
 
 <Go
   example="node-api-module"
@@ -154,8 +154,7 @@ The Lynx runtime embeds [Weak Node-API](https://www.npmjs.com/package/@lynx-js/w
 />
 
 <Caption>
-  A C++17 Weak Node-API module registered into NativeModules and called in
-  place.
+  A Node-API module exposes hashing APIs; Lynx code calls them directly.
 </Caption>
 
 Because Node-API belongs to Lynx rather than desktop Node.js, we're [bringing it to all Lynx native platforms](https://github.com/lynx-family/lynx/discussions/845) so the same native modules can be shared across desktop and mobile. We'll take a closer look at Weak Node-API and cross-platform native modules in a dedicated follow-up post.

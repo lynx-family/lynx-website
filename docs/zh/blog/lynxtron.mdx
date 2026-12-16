@@ -135,7 +135,7 @@ Node.js 留在 preload script 的隔离上下文中，Lynx 代码直接调用暴
 
 ### Lynx 中的 Node-API 模块
 
-Lynx 运行时内置了 [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api)，在不强绑定特定 JS 引擎或 Node.js 二进制的前提下直接支持 [Node-API](/zh/guide/use-native-modules.html?platform=node-api)。[Lynx 原生库](/zh/lynxtron/Native-Libraries/Lynx-Native-Libraries)通过 `LYNX_REGISTER_NATIVE_MODULE` 把 C/C++ 或 Rust 编写的原生能力注册到 [`NativeModules`](/guide/spec#native-module) 中，后台线程代码就地同步调用，直接在当前运行时读写 JS 值，不经过跨进程 IPC。在下面的示例中，同一份 C++17 模块直接在 `NativeModules.NativeHash` 上暴露 SHA-256 与 CRC-32 计算能力。
+Lynx 运行时内置了 [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api)，在不强绑定特定 JS 引擎或 Node.js 二进制的前提下直接支持 [Node-API](/zh/guide/use-native-modules.html?platform=node-api)。[Lynx 原生库](/zh/lynxtron/Native-Libraries/Lynx-Native-Libraries)通过 `LYNX_REGISTER_NATIVE_MODULE` 把 C/C++ 或 Rust 编写的原生能力注册到 [`NativeModules`](/guide/spec#native-module) 中，后台线程代码就地同步调用，直接在当前运行时读写 JS 值，不经过跨进程 IPC。
 
 <Go
   example="node-api-module"
@@ -148,9 +148,7 @@ Lynx 运行时内置了 [Weak Node-API](https://www.npmjs.com/package/@lynx-js/w
   nativeFramework="lynxtron"
 />
 
-<Caption>
-  通过 Weak Node-API 注册到 NativeModules 并就地调用的 C++17 原生模块。
-</Caption>
+<Caption>Node-API 模块暴露哈希计算能力，Lynx 代码直接调用。</Caption>
 
 Node-API 是 Lynx 自身的接口，而非绑定于桌面端 Node.js。我们也在为所有 Lynx 原生平台[引入 Node-API](https://github.com/lynx-family/lynx/discussions/845)，让同一套原生模块在桌面端与移动端复用；关于 Weak Node-API 的设计与跨端原生模块实践，我们会在后续的独立文章中展开介绍。
 
