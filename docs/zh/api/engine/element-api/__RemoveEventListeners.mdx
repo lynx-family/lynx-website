@@ -1,0 +1,55 @@
+---
+api: elements/element-api/event-papi.__RemoveEventListeners
+---
+
+import { APISummary, APITable } from '@lynx';
+
+# `__RemoveEventListeners`
+
+<APISummary />
+
+## 用途
+
+清理单个 Element 上的所有事件绑定和已注册的监听回调。该 Element PAPI 供框架主线程代码使用。
+
+运行下面的 `tap` 示例前，请开启页面的[新版事件监听与分发流程](../element-api.md#事件监听与分发)。
+
+## 语法
+
+```ts
+__RemoveEventListeners(node: ElementRef): void;
+```
+
+`node` 是待清理监听器的 Element。该调用不会递归清理后代，也不会将 Element 从树中移除。树节点移除见 [\_\_RemoveElement](./__RemoveElement.mdx)。
+
+## 示例
+
+```ts
+function installListeners(node: ElementRef) {
+  __AddEventListener(
+    node,
+    'tap',
+    () => {
+      console.log('first');
+      __RemoveEventListeners(node);
+    },
+    {},
+  );
+  __AddEventListener(
+    node,
+    'tap',
+    () => {
+      console.log('second');
+    },
+    {},
+  );
+}
+```
+
+在框架的主线程脚本中，传入框架拥有的 Element。第一次点击时，第一个回调执行并清理监听器；即使事件分发已经开始，第二个回调也会被跳过。重新注册监听器前，后续点击不会再调用这两个回调。已经执行的回调不会被撤销。
+
+清理范围包括该 Element 的绑定事件、全局绑定事件，以及通过 [`__AddEventListener`](./__AddEventListener.mdx) 注册的回调。要移除匹配的回调，请使用 [`__RemoveEventListener`](./__RemoveEventListener.mdx)。
+
+## 兼容性
+
+<APITable />
