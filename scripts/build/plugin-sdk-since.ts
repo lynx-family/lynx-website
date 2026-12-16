@@ -3,6 +3,7 @@ import matter from 'gray-matter';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { parse } from 'semver';
 
 import {
   canRenderPageSince,
@@ -80,13 +81,34 @@ function readLatestStable(file: string): string {
   } catch (error) {
     throw new Error(`Cannot read SDK version metadata ${file}: ${error}`);
   }
+  const metadata = data && typeof data === 'object' ? data : {};
+  if ('LATEST_STABLE_SDK' in metadata) {
+    return parseSdkVersion(
+      metadata.LATEST_STABLE_SDK,
+      `${file}: LATEST_STABLE_SDK`,
+    ).join('.');
+  }
   const versions =
-    data && typeof data === 'object' && 'versions' in data
-      ? data.versions
-      : undefined;
-  const latest = Array.isArray(versions)
-    ? versions.filter((entry) => entry?.type === 'latest')
-    : [];
+    'versions' in metadata && Array.isArray(metadata.versions)
+      ? metadata.versions
+      : [];
+  // Both mainline mounts declare the same root home. A separate development
+  // build can upgrade the pin before the documentation recommends that SDK.
+  if (
+    'current_version' in metadata &&
+    metadata.current_version === 'next' &&
+    versions.find((entry) => entry?.version_number === 'next')?.docs_link ===
+      '/'
+  ) {
+    const pin = 'LYNX_VERSION' in metadata ? metadata.LYNX_VERSION : undefined;
+    const version = typeof pin === 'string' && parse(pin);
+    if (!version)
+      throw new Error(
+        `${file}: expected a semantic version in LYNX_VERSION for mainline`,
+      );
+    return `${version.major}.${version.minor}`;
+  }
+  const latest = versions.filter((entry) => entry?.type === 'latest');
   if (latest.length !== 1) {
     throw new Error(
       `${file}: expected exactly one 'latest' release in versions`,

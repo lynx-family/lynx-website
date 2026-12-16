@@ -899,9 +899,10 @@ to which the change applies. The pull request base is normally `main`. Use a
 release branch as the base only in the rare case that the change is
 intentionally specific to that release and does not apply to `main`.
 
-When cutting an independently published `release/x.y` that includes SDK
-notices, set `showReleaseStatus: false` in that branch's `rspress.config.ts`.
-Keep it enabled on `main` and in PRs targeting `main`. See
+Keep SDK availability notices enabled while a release serves the site root.
+Disable them only when the site becomes a frozen archive. The site config
+uses the declared documentation home, so cutting a branch requires no
+manual toggle. See
 [SDK release status by publication target](./src/components/version-info/README.md#release-status-by-publication-target).
 
 When the same change is needed on older releases, cherry-pick it from the

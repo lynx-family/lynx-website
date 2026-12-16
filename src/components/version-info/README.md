@@ -124,11 +124,32 @@ The plugin shares these settings with the theme through
 Both versions must be quoted `x.y` strings, and `baseline` must not exceed
 `latestStable`. Omitting `baseline` displays every annotated version.
 
-In [version.json](../../../docs/public/version.json), exactly one `versions`
-entry must have `type: "latest"`. Its `version_number` supplies the stable
-SDK series. `current_version` selects the site entry; `LYNX_VERSION` and
-`PRIMJS_VERSION` are install targets used by [code bindings](../../../packages/lynx-doc-transform/VERSION_REFERENCES.md).
-Neither selects the latest stable series.
+Updating the SDK dependency of the Current Guide promotes that SDK series as the recommended stable version for the documentation.
+
+On mainline, `current_version` is `next` and its matching `docs_link` is
+`/`. Both mounts use the same [version.json](../../../docs/public/version.json).
+
+```text
+    LYNX_VERSION = "4.10.2"
+              │
+              ├── Install examples           4.10.2
+              └── major.minor                4.10
+                       ├── Guide label       4.10
+                       └── SDK recommendation 4.10  ← optional override
+                                │
+                                ├── since: '4.9'   meets the requirement
+                                └── since: '4.11'  requires a newer SDK
+```
+
+Leave `LATEST_STABLE_SDK` unset during normal updates. If the recommendation
+must temporarily differ from the pin, set this top-level field to a quoted
+series such as `"4.9"`. It takes precedence for SDK notices only. Remove it
+to resume automatic updates. Invalid overrides fail the build.
+
+Outside mainline, the default remains the `version_number` of the single
+`versions` entry with `type: "latest"`. This lets development builds preview
+a dependency upgrade independently. Only publish site numbers with real
+routes because older menus construct links from them.
 
 `pluginSdkSince(docsRoot)` defaults to the host's `public/version.json`
 under `docsRoot`, without the OSS baseline. Hosts with a different metadata
@@ -150,31 +171,31 @@ and should not advance automatically with each release.
 
 ### Release status by publication target
 
-- **`main` and PR previews targeting `main`:** Keep `showReleaseStatus: true`.
-  The `latest` entry in `main`'s `docs/public/version.json` identifies the
-  stable SDK series. Build from the checked-out revision so a PR that moves
-  `latest` from `4.2` to `4.3` previews `since: '4.3'` as released in both
-  HTML and Markdown. Neither output fetches `/next/version.json` or
-  `/version.json` from the live site.
-- **Independently published `release/x.y` or frozen archives:** When cutting
-  a release branch that includes this plugin, set `showReleaseStatus: false`
-  in the `pluginSdkSince` options in that branch's `rspress.config.ts`.
-  The snapshot's stable series can become stale. The plugin still validates
-  the metadata, but the renderer hides the availability notice and preserves
-  the authored SDK requirements.
-  Archives that predate the plugin need no change.
+The OSS [site config](../../../rspress.config.ts) sets `showReleaseStatus`
+from the local site's declared `docs_link`. This applies to production and
+previews, including a mainline compatibility build mounted at `/next/`.
 
-Set this policy explicitly for the published site. The plugin does not
-inspect the Git branch name or URL. If a downstream site needs current
-release status, pass the plugin a `versionFile` from a pinned `main`
-revision, or the `latestStable` derived from it, and rebuild when that input
-changes. Its code snippets can still use the site's own install targets.
+| Site           | Declared home | Availability notices   |
+| -------------- | ------------- | ---------------------- |
+| Stable release | `/`           | Enabled                |
+| Development    | `/next`       | Enabled                |
+| Mainline       | `/`           | Enabled on both mounts |
+| Frozen archive | `/x.y`        | Disabled               |
 
-This feature does not change deployment or release-branch policy. Making
-`main` the default documentation entry and ending routine release-site
-branching first requires validated scoped snapshots for historical content,
-including necessary dependency, example, and artifact bindings, and a
-version-retention strategy for synced/generated documentation.
+For a stable 4.3 site, `since: '4.3'` shows the ordinary minimum version.
+`since: '4.4'` adds the availability notice in HTML and Markdown. Moving
+the declared home from `/` to `/4.3` hides that notice while preserving
+the version requirement. An override changes the comparison series only.
+The build still validates archived metadata. Existing deployments stay
+unchanged until rebuilt.
+
+Downstream hosts can pass a `versionFile` from a pinned `main` revision or
+the `latestStable` derived from it. Rebuild when that input changes. Code
+snippets can still use the host's own install targets.
+
+Switching production to `main` is a separate deployment decision. Before
+cutover, verify that historical pages retain the dependencies, examples
+and artifacts they need, including synced and generated documentation.
 
 ## Verification
 

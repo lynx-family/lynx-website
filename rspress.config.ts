@@ -21,7 +21,7 @@ import {
 import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
 import { pluginSdkSince } from './scripts/build/plugin-sdk-since';
 import { OG_SITE_ORIGIN } from './shared-og-config';
-import { SITE_BASE } from './shared-route-config';
+import { SITE_BASE, SITE_BASE_PREFIX } from './shared-route-config';
 import { pluginGoogleAnalytics } from 'rsbuild-plugin-google-analytics';
 
 const PUBLISH_URL = `${OG_SITE_ORIGIN}/`;
@@ -172,7 +172,8 @@ export default defineConfig({
     pluginSdkSince(path.join(__dirname, 'docs'), {
       versionFile,
       baseline: '3.2',
-      showReleaseStatus: true,
+      // Only a numbered archive has a frozen recommendation.
+      showReleaseStatus: !/^\/\d+\.\d+$/.test(SITE_BASE_PREFIX),
     }),
     pluginClientRedirects({
       redirects: [
