@@ -121,6 +121,34 @@ utility class being emitted.
   boundaries using `getDerivedStateFromError` or `componentDidCatch`. Preserve
   existing error handling when modernizing components.
 
+## Guide version indicator
+
+While the development site is separate, its Guide trigger reads `next`.
+The selected `next` row explains which SDK series the guide examples use.
+The stable and mainline triggers show the reference SDK series from the
+installation pin (`LYNX_VERSION` of `4.10.2` gives `4.10`). Page and
+section `since` labels express minimum requirements independently.
+Other subsites keep their own identity.
+
+Match local `current_version` to its `docs_link` to determine the role.
+The Rspress mount path can differ from that declared home.
+
+| Role        | Local site and home | Guide trigger        | Menu data         |
+| ----------- | ------------------- | -------------------- | ----------------- |
+| Stable      | `4.3` at `/`        | `4.3`                | Shared            |
+| Development | `next` at `/next`   | `next`               | Shared            |
+| Archive     | `4.3` at `/4.3`     | `4.3 · Archived`     | Frozen local list |
+| Mainline    | `next` at `/`       | `4.3` on both mounts | Local list        |
+
+Shared menus fetch `/next/version.json` and always include the local site
+once, even during promotion or an outage. Keep this endpoint and the numbered
+routes available for older builds. Both mainline mounts select **Current
+guide (4.3)** when the Guide uses SDK 4.3.x. Archives select their own number.
+Their **Latest guide** entry opens the same page under `/next/`, keeping
+the language, query and fragment. That path reaches the maintained guide
+whether a release branch or `main` serves `/`. An archive does not need to
+fetch the shared menu or know the maintained guide's SDK series.
+
 ## Checks
 
 Run both gates for changes under `src/` or `theme/`:
