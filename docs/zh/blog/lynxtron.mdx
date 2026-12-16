@@ -1,27 +1,45 @@
 ---
-title: '正式发布 Lynxtron：熟悉的 Electron API，更轻的桌面框架'
+title: 'Lynxtron 正式发布'
 date: 2026-11-30
 sidebar: false
-authors: ['icecreamx10', 'GuoXi', 'lynx']
+authors:
+  [
+    'icecreamx10',
+    'GuoXi',
+    'shengweilin',
+    'givemefive9',
+    'lidadating',
+    'zsy-jason',
+    'lij0511',
+    'HzykLouis',
+    'lynx',
+  ]
 badge_text: 'Lynxtron 框架介绍'
 featured: true
 blog_hidden: true
 description: '沿用 Electron 的主进程 API，用 Lynx 构建轻量桌面应用，并按需接入原生能力。'
 ---
 
-import { BlogHeader, Go } from '@lynx';
+import { BlogHeader, Caption, Go, LynxtronArchitecture } from '@lynx';
 
 <BlogHeader />
 
-Electron 让前端开发者可以用 JavaScript 高效地开发桌面应用：界面用 Web 技术编写，系统能力通过 Node.js 调用。这份效率建立在 Chromium 之上，代价也同样来自它：每个应用都要随包分发一份浏览器内核，基础包体因此偏大，运行时内存占用也偏高。为了在保留这份效率的同时减轻这些代价，我们开发了 **[Lynxtron](/zh/lynxtron/)**。
-
-它以 Node.js 为[宿主](/guide/spec#host-application-or-host-app)，由 Lynx 渲染界面，基础运行时不内置浏览器内核。开发者可以继续使用 Electron 风格的主进程 API 管理窗口和应用生命周期，并以开发 Web 应用的方式编写 Lynx 组件和样式。借助 Lynx for Web，开发者也可以[在浏览器里开发同一套界面](/zh/lynxtron/learn/running-on-web)。
+今天，我们正式发布 **[Lynxtron](/zh/lynxtron/)**：一个使用 Lynx 和 Node.js 构建桌面应用的框架。如果你熟悉 Electron，可以把 Lynxtron 理解为**把 Chromium 渲染层替换为 Lynx 的 Electron**：你可以继续使用让 Web 开发者高效开发桌面应用的 Electron 主进程 API，用 Lynx 编写用户界面；由于每个应用不再自带浏览器内核，下载体积只有原来的一小部分，内存占用也低得多。借助 Lynx for Web，你还可以[在浏览器里开发同一套界面](/zh/lynxtron/learn/running-on-web)。
 
 <span id="light-weight-and-fast" />
 
-- **下载体积**：Lynxtron 0.0.28 的运行时压缩包在 macOS arm64 上为 **24 MB**，在 Windows x64 上为 **35 MB**。相同平台上，Electron 44.3.0 分别为 **130 MB** 和 **158 MB**。[Lynxtron 发布包](https://github.com/lynx-family/lynxtron/releases/tag/v0.0.28) · [Electron 发布包](https://github.com/electron/electron/releases/tag/v44.3.0)
-- **空闲内存**：在 700×520 的 hello-world 空闲基准中，Lynxtron 0.0.28 的占用低于 Electron 44.3.0：macOS 上（Apple M5 Max MacBook Pro）单进程为 **52 MB** 内存 Footprint，Electron 四个进程合计 **86 MB**，约低 **40%**；Windows 上（Windows 11 25H2、Core Ultra 7 155H）单进程为 **68.3 MB** Working Set - Private，Electron 四个进程合计 **158.7 MB**，约低 **57%**。
-- **启动速度**：抖音 PC Windows 版已上线 Lynxtron 启动入口，与原有的 Electron 启动入口并存。线上真实用户数据显示，首屏展现耗时 P50 缩短 **27%**；冷启动场景下，首刷耗时 P90 从 Electron 的 **19.0 秒**降至 **10.8 秒**，降幅 **43%**。
+Lynxtron 已经在生产环境中运行。抖音 Windows 桌面端现已通过 Lynxtron 启动。与 Electron 启动相比，线上真实用户数据显示：首屏展现耗时 P50 缩短 27%；冷启动首刷耗时 P90 从 19.0 秒降至 10.8 秒，降幅 43%。
+
+在我们的实验室里，以 700×520 的 hello-world 窗口测量，Lynxtron 的下载体积只有 Electron 的一小部分，空闲时也只占用一个进程：
+
+|                                   | [Lynxtron 0.0.28](https://github.com/lynx-family/lynxtron/releases/tag/v0.0.28) | [Electron 44.3.0](https://github.com/electron/electron/releases/tag/v44.3.0) |
+| --------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 运行时压缩包，macOS arm64         | 24 MB（**小 82%**）                                                             | 130 MB                                                                       |
+| 运行时压缩包，Windows x64         | 35 MB（**小 78%**）                                                             | 158 MB                                                                       |
+| 空闲内存，macOS（M5 Max）         | 52 MB，1 个进程（**低 40%**）                                                   | 86 MB，4 个进程                                                              |
+| 空闲内存，Windows（Core Ultra 7） | 68.3 MB，1 个进程（**低 57%**）                                                 | 158.7 MB，4 个进程                                                           |
+
+想在自己的机器上测量，可以在 [Lynxtron Go](/zh/lynxtron/go) 中运行下面的 Benchmark 示例，查看下载体积、启动耗时和内存占用。测量方法见[启动基准测试](https://github.com/lynx-family/lynxtron/issues/289)。
 
 <Go
   example="benchmark"
@@ -34,17 +52,19 @@ Electron 让前端开发者可以用 JavaScript 高效地开发桌面应用：�
   nativeFramework="lynxtron"
 />
 
-在 [Lynxtron Go](/zh/lynxtron/go) 中运行 Benchmark 示例，即可查看本机的下载体积、启动耗时和内存占用。另见[启动基准测试与测量方法](https://github.com/lynx-family/lynxtron/issues/289)。
+## Electron API 与 Lynx 渲染 \{#multiplatform}
 
-## 延续 Electron 的 API 与架构模型 \{#multiplatform}
+Lynxtron 沿用 [Electron 的主进程 API](/zh/lynxtron/learn/Migrating-From-Electron)，应用生命周期、菜单、托盘、对话框等保持同样的用法。npm 上的 [Node.js 原生模块](/zh/lynxtron/Native-Libraries/NodeJS-Native-Modules)同样可以沿用，需要按 ABI 重编时将 `@electron/rebuild` 换成 [`@lynx-js/lynxtron-rebuild`](/zh/lynxtron/api/@lynx-js/lynxtron-rebuild/) 即可。
 
-### Node.js 宿主与 Lynx 渲染架构
+窗口使用 `LynxWindow`：创建、尺寸、显隐和全屏等方法沿用 [`BaseWindow`](/zh/lynxtron/api/@lynx-js/lynxtron/Class.BaseWindow) 的命名与语义，窗口内容是一个 Lynx bundle。
 
-无论是开发者还是 coding agent，[迁移 Electron 应用](/zh/lynxtron/learn/Migrating-From-Electron)都可以直接从现有的 Node.js 主进程脚本入手。Lynxtron 沿用 Electron 的主进程 API，应用生命周期、菜单、托盘、对话框等保持同样的用法；npm 上的 [Node.js 原生模块](/zh/lynxtron/Native-Libraries/NodeJS-Native-Modules)同样可以沿用，需要按 ABI 重编时将 `@electron/rebuild` 换成 [`@lynx-js/lynxtron-rebuild`](/zh/lynxtron/api/@lynx-js/lynxtron-rebuild/) 即可。
+<LynxtronArchitecture />
 
-最直接的差异在窗口这一层：`BrowserWindow` 换成 `LynxWindow`，窗口的创建、尺寸、显隐和全屏等管理方法沿用 [`BaseWindow`](/zh/lynxtron/api/@lynx-js/lynxtron/Class.BaseWindow) 的命名与语义，但加载的是 Lynx bundle 而非 HTML，`webContents` 也不再提供。渲染架构也随之改变：Electron 在独立的 Chromium 渲染进程里渲染网页，Lynxtron 则在同一进程的主线程上渲染界面，在后台线程执行应用业务逻辑。[了解 Lynxtron 架构](/zh/lynxtron/learn/what-is-lynxtron)。
+<Caption>
+  Electron 与 Lynxtron 对照：哪些沿用，哪些改变，渲染进程的工作分别去了哪里。
+</Caption>
 
-![在 Lynxtron 中，Node.js 宿主和 Lynx 渲染共用主线程，UI 业务逻辑运行在后台线程。](https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/lynxtron-architecture.png)
+Lynx 本身就围绕两个线程构建，正如 Electron 围绕两个进程构建：主线程负责渲染，后台线程在隔离的环境中运行应用代码。Lynxtron 把二者对应起来，让主进程代码运行在主线程上。整个应用因此只需要一个进程，这也是它保持轻量的重要原因。代价是所有窗口共用这一个主线程，某个窗口渲染繁重，或主进程代码长时间运行，都可能拖慢其他窗口。[什么是 Lynxtron](/zh/lynxtron/learn/what-is-lynxtron) 一文详细介绍了这套架构。
 
 ### 沿用 Electron API 管理应用与窗口
 
@@ -62,9 +82,9 @@ app.whenReady().then(() => {
 
 ### 在 Lynx 中直接调用 Node.js 对象
 
-Lynxtron 的 [preload script](/zh/lynxtron/learn/Communication-Between-Node-And-Lynx) 与 [Electron 的做法](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload)一致：在隔离的上下文中获得 Node.js 能力，再暴露给界面。区别在于宿主环境与界面之间能传递什么。Electron 的 [`contextBridge`](https://www.electronjs.org/docs/latest/api/context-bridge) 会按自己的规则序列化、代理或拷贝跨上下文的值，页面拿不到 preload 上下文里的原始对象。Lynxtron 的 [`contextBridge.exposeInLynxBTS()`](/zh/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) 则把 JS 对象直接暴露给 Lynx 的[后台线程（BTS）](/guide/spec#background-thread-scripting)：对象上可以带函数，函数可以使用 preload 上下文中的闭包、接收其他函数作为参数，也可以返回 Promise。
+Lynxtron 的 [preload script](/zh/lynxtron/learn/Communication-Between-Node-And-Lynx) 与 [Electron 的 preload](https://www.electronjs.org/docs/latest/tutorial/tutorial-preload) 用法相同：在隔离的上下文中获得 Node.js 能力，再把界面需要的部分暴露出去。[`contextBridge.exposeInLynxBTS()`](/zh/lynxtron/api/@lynx-js/lynxtron/context-bridge/Interface.ContextBridge#exposeinlynxbts) 会把 JS 对象原样交给 Lynx 的[后台线程（BTS）](/guide/spec#background-thread-scripting)。暴露的对象可以带函数，函数可以使用 preload 上下文中的闭包、接收其他函数作为参数，也可以返回 Promise。
 
-Electron 也提供 `nodeIntegration`，让页面直接使用 Node.js 能力，但开启后隔离性变差，通常不被推荐。Lynxtron 不需要这个取舍：preload script 在隔离的上下文中使用 Node.js，暴露出来的对象依然可以直接调用——支持多环境的 [Node.js 原生模块](/zh/lynxtron/Native-Libraries/NodeJS-Native-Modules)（例如 Node-API 模块）也同样适用。
+Node.js 留在 preload script 的隔离上下文中，Lynx 代码直接调用暴露出来的对象，支持多环境的 [Node.js 原生模块](/zh/lynxtron/Native-Libraries/NodeJS-Native-Modules)（例如 Node-API 模块）也可以这样调用。
 
 在下面的文件浏览器示例中，preload script 正是通过这种方式暴露文件读写能力，Lynx 代码经由 [`NativeModules.nodejs.exposed`](/zh/lynxtron/api/@lynx-js/lynxtron/lynx/Interface.LynxtronNodejs#exposed) 直接调用。
 
@@ -78,11 +98,13 @@ Electron 也提供 `nodeIntegration`，让页面直接使用 Node.js 能力，�
   nativeFramework="lynxtron"
 />
 
-## 可扩展性 \{#natively-extensible}
+<Caption>preload script 暴露文件读写能力，Lynx 代码直接调用。</Caption>
+
+## 原生扩展 \{#natively-extensible}
 
 桌面应用已有的原生渲染器、原生视图和原生模块，都可以接入 Lynxtron，复用已有的原生能力。
 
-### 用外部纹理接入原生渲染器
+### 基于外部纹理的原生渲染器
 
 如果应用已经有自己的渲染器，可以让它继续绘制。下面的画布示例通过[外部纹理](/zh/api/lynx-native-api/lynx-extension-module)把绘制结果交给 Lynx，让原生画布和 Lynx 控件出现在同一个界面里。
 
@@ -96,9 +118,11 @@ Electron 也提供 `nodeIntegration`，让页面直接使用 Node.js 能力，�
   nativeFramework="lynxtron"
 />
 
-### 把原生视图嵌入 Lynxtron
+<Caption>原生渲染器绘制到外部纹理，与 Lynx 界面显示在一起。</Caption>
 
-任何原生视图都可以封装为 [Lynx 元素](/zh/guide/custom-native-component.html?platform=desktops)直接嵌入界面——无论是富文本编辑器、大数据量表格，还是地图控件。下面的示例演示了如何嵌入系统 WebView；如果应用需要随包携带 Chromium 内核，也可以改用我们提供的 [CEF WebView](/zh/lynxtron/Native-Libraries/Officially-Maintained-Libraries/cef-webview-getting-started)。
+### 原生视图与 WebView
+
+任何原生视图都可以封装为 [Lynx 元素](/zh/guide/custom-native-component.html?platform=desktops)直接嵌入界面：无论是富文本编辑器、大数据量表格，还是地图控件。下面的示例用这种方式嵌入了系统 WebView。需要随包携带 Chromium 的应用，可以使用我们提供的 [CEF WebView](/zh/lynxtron/Native-Libraries/Officially-Maintained-Libraries/cef-webview-getting-started)。
 
 <Go
   example="system-webview"
@@ -109,10 +133,31 @@ Electron 也提供 `nodeIntegration`，让页面直接使用 Node.js 能力，�
   nativeFramework="lynxtron"
 />
 
-### 用 Node-API 在 Lynx 中直接注册原生模块
+<Caption>封装为 Lynx 元素的系统 WebView。</Caption>
 
-Electron 的渲染进程不向网页直接暴露原生扩展 ABI，因此自定义原生代码通常只能放在 Node.js 主进程并通过 IPC 转发。Lynx 通过 [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api) 在 Lynx 运行时内直接支持 [Node-API](/zh/guide/use-native-modules.html?platform=node-api)：[Lynx 原生库](/zh/lynxtron/Native-Libraries/Lynx-Native-Libraries)可以直接将 C/C++ 或 Rust 编写的原生能力注册并注入到 [`NativeModules`](/guide/spec#native-module) 中，供应用代码直接调用，无需跨进程转发。由于这套接口属于 Lynx 自身而非绑定于桌面端 Node.js，我们也在为所有 Lynx 原生平台[引入 Node-API](https://github.com/lynx-family/lynx/discussions/845)，让同一套原生模块可以在桌面端与移动端复用。
+### Lynx 中的 Node-API 模块
 
-## 开始使用
+Lynx 运行时内置了 [Weak Node-API](https://www.npmjs.com/package/@lynx-js/weak-node-api)，在不强绑定特定 JS 引擎或 Node.js 二进制的前提下直接支持 [Node-API](/zh/guide/use-native-modules.html?platform=node-api)。[Lynx 原生库](/zh/lynxtron/Native-Libraries/Lynx-Native-Libraries)通过 `LYNX_REGISTER_NATIVE_MODULE` 把 C/C++ 或 Rust 编写的原生能力注册到 [`NativeModules`](/guide/spec#native-module) 中，后台线程代码就地同步调用，直接在当前运行时读写 JS 值，不经过跨进程 IPC。
 
-[创建你的第一个 Lynxtron 应用](/zh/lynxtron/introduction)，或[在 Lynxtron Go 中体验示例](/zh/lynxtron/go)。
+<Go
+  example="node-api-module"
+  deepLinkUrl="lynxtron-go://showcase/open?id=@lynxtron-examples/node-api-module"
+  defaultFile="native_hash.cc"
+  defaultEntryName="main"
+  defaultTab="preview"
+  entry={['native_hash.cc', 'src/app/App.tsx', 'main.cjs']}
+  highlight="{216-226,230-231}"
+  nativeFramework="lynxtron"
+/>
+
+<Caption>Node-API 模块暴露哈希计算能力，Lynx 代码直接调用。</Caption>
+
+Node-API 是 Lynx 自身的接口，而非绑定于桌面端 Node.js。我们也在为所有 Lynx 原生平台[引入 Node-API](https://github.com/lynx-family/lynx/discussions/845)，让同一套原生模块在桌面端与移动端复用；关于 Weak Node-API 的设计与跨端原生模块实践，我们会在后续的独立文章中展开介绍。
+
+## 立即试用
+
+Lynxtron 0.0.34 支持 macOS（Apple 芯片与 Intel）和 Windows x64。在 Linux x64 上，目前支持无界面（headless）运行，窗口化应用的支持正在推进中。你可以[创建第一个 Lynxtron 应用](/zh/lynxtron/introduction)，也可以无需新建项目，直接[在 Lynxtron Go 中体验示例](/zh/lynxtron/go)。
+
+Lynxtron 已经在生产环境中运行，今天起向社区开放。接下来，我们会继续以开源的方式推进它的开发。欢迎在 [lynx-family/lynxtron](https://github.com/lynx-family/lynxtron/issues) 告诉我们哪些好用、哪些还不顺手。
+
+_你会用 Lynxtron 构建什么？_
