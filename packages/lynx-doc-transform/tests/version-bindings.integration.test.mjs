@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import {
   mkdtemp,
   mkdir,
   readdir,
   readFile,
-  rename,
   rm,
   symlink,
   writeFile,
@@ -192,14 +192,6 @@ test(
   },
 );
 
-// Publish each test state in one step so a rebuild cannot read an empty
-// file between creation (or truncation) and the write.
-async function writeWatchedFile(file, content) {
-  const temporary = `${file}.tmp`;
-  await writeFile(temporary, content);
-  await rename(temporary, file);
-}
-
 for (const mode of ['build', 'dev']) {
   for (const { input, initial } of [
     ...['valid', 'invalid', 'missing'].map((initial) => ({
@@ -229,13 +221,24 @@ for (const mode of ['build', 'dev']) {
             ? path.join(fixture, 'dependency-versions.json')
             : undefined;
         const watchedInput = dependencyVersionsFile ?? versionFile;
+        const compilationCycles = new WeakMap();
+        let cycle;
+        // Publish the input and advance the test cycle before watch callbacks run.
+        function publishInput(file, content) {
+          if (content === undefined) unlinkSync(file);
+          else {
+            writeFileSync(`${file}.tmp`, content);
+            renameSync(`${file}.tmp`, file);
+          }
+          cycle = { ...Promise.withResolvers(), file };
+        }
         const entry = path.join(fixture, 'example.md');
         await writeFile(
           entry,
           '`{{version:LYNX}} {{version:LYNX_DEV}} {{version:PRIMJS}} {versionJson.LYNX_VERSION}`',
         );
         const writeVersion = (version) =>
-          writeWatchedFile(
+          publishInput(
             versionFile,
             JSON.stringify({
               LYNX_VERSION: version,
@@ -244,7 +247,7 @@ for (const mode of ['build', 'dev']) {
           );
         const writeInput = (value) =>
           dependencyVersionsFile
-            ? writeWatchedFile(
+            ? publishInput(
                 dependencyVersionsFile,
                 JSON.stringify({
                   LYNX: { from: 'LYNX_VERSION' },
@@ -253,13 +256,11 @@ for (const mode of ['build', 'dev']) {
                 }),
               )
             : writeVersion(value);
-        if (dependencyVersionsFile) await writeVersion('4.2.0');
-        if (initial === 'valid') await writeInput('4.2.0');
+        if (dependencyVersionsFile) writeVersion('4.2.0');
+        if (initial === 'valid') writeInput('4.2.0');
         else if (initial === 'invalid')
-          await writeWatchedFile(watchedInput, '{invalid json');
-        const seen = new Map();
-        const compiled = new Map();
-        let cycle = Promise.withResolvers();
+          publishInput(watchedInput, '{invalid json');
+        cycle = Promise.withResolvers(); // Startup has no changed file.
         const waitForCycle = async (hasErrors, value, sdk = '4.2.0') => {
           let timer;
           try {
@@ -276,28 +277,44 @@ for (const mode of ['build', 'dev']) {
               }),
             ]);
             assert.equal(stats.hasErrors(), hasErrors, stats.toString());
-            for (const name of ['web', 'node', 'node_md']) {
-              assert.equal(compiled.get(name).hasErrors(), hasErrors);
+            assert.deepEqual(
+              stats.stats.map((s) => s.compilation.name).sort(),
+              ['node', 'node_md', 'web'],
+            );
+            for (const child of stats.stats) {
+              const name = child.compilation.name;
+              const { modules } = child.toJson({
+                all: false,
+                modules: true,
+                cachedModules: true,
+                source: true,
+              });
+              const md = modules.find((m) => m.name?.endsWith('/example.md'));
+              assert.ok(md, `${name}: missing Markdown entry`);
+              assert.equal(child.hasErrors(), hasErrors, name);
+              assert.equal(md.failed, hasErrors, name);
               if (hasErrors) {
                 assert.match(
-                  compiled.get(name).toString(),
+                  child.toString(),
                   new RegExp(`Cannot load ${input}`),
                 );
-                assert.ok(!seen.has(name), `${name}: used a stale snapshot`);
+                assert.equal(
+                  md.source,
+                  undefined,
+                  `${name}: used a stale snapshot`,
+                );
               } else
                 assert.equal(
-                  seen.get(name),
+                  md.source,
                   dependencyVersionsFile
                     ? `\`${sdk} ${sdk}-${value} 4.2.1 ${sdk}\``
                     : `\`${value} ${value}-dev 4.2.1 ${value}\``,
+                  name,
                 );
             }
           } finally {
             clearTimeout(timer);
           }
-          cycle = Promise.withResolvers();
-          seen.clear();
-          compiled.clear();
         };
         const rsbuild = await createRsbuild({
           cwd: fixture,
@@ -307,18 +324,16 @@ for (const mode of ['build', 'dev']) {
             plugins: [
               pluginVersionBindings({ versionFile, dependencyVersionsFile }),
               {
-                name: 'observe-transformed-markdown',
+                name: 'observe-watch-results',
                 setup(api) {
-                  api.transform({ test: /\.md$/ }, ({ code, environment }) => {
-                    seen.set(environment.name, code);
-                    return code;
-                  });
-                  api.onAfterEnvironmentCompile(({ stats, environment }) => {
-                    compiled.set(environment.name, stats);
-                  });
-                  // File watchers can invalidate the compilers in separate batches.
                   const finish = ({ stats }) => {
-                    if (compiled.size === 3) cycle.resolve(stats);
+                    // A batch can include children from an earlier watch event.
+                    if (
+                      stats.stats.every(
+                        (s) => compilationCycles.get(s.compilation) === cycle,
+                      )
+                    )
+                      cycle.resolve(stats);
                   };
                   api.onAfterBuild(finish);
                   api.onAfterDevCompile(finish);
@@ -346,6 +361,26 @@ for (const mode of ['build', 'dev']) {
                 plugins: [
                   {
                     apply(compiler) {
+                      let observedCycle;
+                      // Tag the watch event before Rsbuild starts refreshing inputs.
+                      compiler.hooks.watchRun.tap(
+                        { name: 'observe-watch-cycle', stage: -Infinity },
+                        () => {
+                          if (
+                            !cycle.file ||
+                            compiler.modifiedFiles?.has(cycle.file) ||
+                            compiler.removedFiles?.has(cycle.file)
+                          )
+                            observedCycle = cycle;
+                        },
+                      );
+                      compiler.hooks.thisCompilation.tap(
+                        'observe-watch-cycle',
+                        (compilation) => {
+                          // An unrelated rebuild still sees the last observed input.
+                          compilationCycles.set(compilation, observedCycle);
+                        },
+                      );
                       compiler.hooks.failed.tap(
                         'observe-fatal-watch-error',
                         (error) => {
@@ -364,18 +399,18 @@ for (const mode of ['build', 'dev']) {
         if (mode === 'build') build = await rsbuild.build({ watch: true });
         else build = await rsbuild.createDevServer();
         await waitForCycle(initial !== 'valid', '4.2.0');
-        await writeInput('5.1.0');
+        writeInput('5.1.0');
         await waitForCycle(false, '5.1.0');
-        await writeWatchedFile(watchedInput, '{invalid json');
+        publishInput(watchedInput, '{invalid json');
         await waitForCycle(true);
-        await writeInput('6.0.0');
+        writeInput('6.0.0');
         await waitForCycle(false, '6.0.0');
-        await rm(watchedInput);
+        publishInput(watchedInput);
         await waitForCycle(true);
-        await writeInput('7.0.0');
+        writeInput('7.0.0');
         await waitForCycle(false, '7.0.0');
         if (dependencyVersionsFile) {
-          await writeVersion('8.0.0');
+          writeVersion('8.0.0');
           await waitForCycle(false, '7.0.0', '8.0.0');
         }
       },
