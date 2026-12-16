@@ -99,24 +99,15 @@ Lynx SVG 专为高性能的静态渲染而设计。它不会在主线程上为�
 
 ## 使用 currentColor 为 SVG 内容着色
 
-Android、iOS 和 HarmonyOS 上，使用 `currentColor` 的 SVG 内容可以从 Lynx 元素的 CSS `color` 取色。在 SDK 4.3 中，未声明 `current-color` 属性时，会使用 CSS color 作为兜底。
+从 Lynx SDK 4.3 开始，在 Android、iOS 和 HarmonyOS 上，可以通过 Lynx `<svg>` 元素的 CSS `color` 为 SVG 内容着色。
 
 ```tsx
 const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16v16H4z"/></svg>';
 
 <svg content={icon} style="width: 24px; height: 24px; color: #dc2626;" />
-<svg
-  content={icon}
-  current-color="#2563eb"
-  style="width: 24px; height: 24px; color: #dc2626;"
-/>
 ```
 
-第一个图标使用 CSS 中的红色，第二个使用 `current-color` 显式指定的蓝色。SVG 内容本身需要使用 `fill="currentColor"` 或 `stroke="currentColor"`；填充颜色固定的 path 不会因为该兜底逻辑而改变颜色。
-
-### 更新与重置
-
-显式声明的 `current-color` 优先级更高，即使 CSS color 更新也仍然使用该属性。移除这个属性后，恢复使用最新的 CSS color。显式空字符串仍属于已声明属性，不会请求 CSS 兜底。请覆盖有覆盖值时更新 CSS、移除覆盖值，以及复用同一个 SVG 元素的过程，检查旧颜色是否被正确清除。
+示例中的 `fill="currentColor"` 让路径使用 CSS `color` 作为填充颜色。描边可以使用 `stroke="currentColor"`。指定了固定填充色或描边色的路径会保留对应颜色。
 
 <APIReference />
 
