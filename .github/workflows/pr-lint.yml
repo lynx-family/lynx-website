@@ -11,6 +11,8 @@ on:
 permissions:
   # Allow `amannn/action-semantic-pull-request` to read pull requests.
   pull-requests: read
+  # Allow commit validation to compare the PR base and head.
+  contents: read
 
 jobs:
   validate-pr-title:
@@ -90,3 +92,69 @@ jobs:
             echo "::error title=Pull request title is too long::The subject must be no longer than ${MAX_SUBJECT_LENGTH} characters; received ${SUBJECT_LENGTH}."
             exit 1
           fi
+
+      - name: Validate PR Head Branch Name
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            if (/[^\x00-\x7F]/u.test(context.payload.pull_request.head.ref)) {
+              core.setFailed('Use an ASCII-only branch name and resubmit the pull request.');
+            }
+
+      - name: Validate PR Commit Messages
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { base, head } = context.payload.pull_request;
+            // Unlike the PR commits endpoint, a paginated comparison can exceed 250 commits.
+            const pages = github.paginate.iterator(github.rest.repos.compareCommitsWithBasehead, {
+              ...context.repo,
+              basehead: `${base.sha}...${head.sha}`,
+              per_page: 100,
+            });
+
+            const han = /\p{Script=Han}/u;
+            const url = /(?:^|[^a-z0-9])https?:\/\/[^\s<>]+/iu;
+            const openingFence = /^(`{3,}|~{3,})(.*)$/u;
+            const closingFence = /^ {0,3}(`{3,}|~{3,})\s*$/u;
+            const offenders = [];
+            const maxBodyLineLength = 80;
+            const longBodyLines = [];
+            for await (const { data } of pages) {
+              for (const { sha, commit } of data.commits) {
+                const shortSha = sha.slice(0, 12);
+                if (han.test(commit.message)) offenders.push(shortSha);
+
+                const lines = commit.message.split(/\r?\n/u);
+                let codeFence;
+                // The first line is the subject; check only the body.
+                for (let i = 1; i < lines.length; i++) {
+                  const line = lines[i];
+                  if (codeFence) {
+                    if (closingFence.exec(line)?.[1].startsWith(codeFence)) codeFence = undefined;
+                    continue;
+                  }
+                  const fence = openingFence.exec(line);
+                  if (fence && (fence[1][0] === '~' || !fence[2].includes('`'))) {
+                    codeFence = fence[1];
+                    continue;
+                  }
+
+                  if (Array.from(line).length > maxBodyLineLength && !url.test(line)) {
+                    longBodyLines.push(`${shortSha} line ${i + 1}`);
+                  }
+                }
+              }
+            }
+
+            if (offenders.length) {
+              core.setFailed(`Han characters found in commit messages: ${offenders.join(', ')}. ` +
+                'Rewrite the affected commit subjects or bodies in English, then push the updated commits.');
+            }
+            if (longBodyLines.length) {
+              core.setFailed(`Commit message body lines exceed ${maxBodyLineLength} characters: ${longBodyLines.join(', ')}. ` +
+                'Wrap body text at about 72 characters or put long code samples in unindented fenced blocks, ' +
+                'then push the updated commits.');
+            }

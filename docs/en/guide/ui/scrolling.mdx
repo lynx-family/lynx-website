@@ -122,3 +122,35 @@ For some basic `<view>` element, the scrolling effect is not supported. Please u
 - `<list>` [paginated scrolling](/api/elements/built-in/list.html#pagination-with-item-snap)
 
 - `<list>` [load more](/api/elements/built-in/list.html#loading-content-when-scrolling-to-edge)
+
+## Mouse drag scrolling on Clay
+
+On Lynx SDK 4.3 and later, the `enableMouseDragScroll` page configuration controls whether dragging scrollable content with a mouse scrolls it on Clay (macOS, Windows, Android, and iOS). Because it is a page-level configuration, it applies to `<scroll-view>`, `<list>`, and paging containers across the page.
+
+When a host runs Clay 4.3 or later, the default depends on the **target SDK of the compiled page** (configured via `engineVersion` in `pluginReactLynx`):
+
+| Page target SDK  | Default |
+| ---------------- | ------- |
+| Earlier than 4.3 | `true`  |
+| 4.3 or later     | `false` |
+
+To retain mouse-drag scrolling when targeting 4.3 or later, enable `enableMouseDragScroll` with `pluginLynxConfig` in `lynx.config.ts` and rebuild the page:
+
+```ts
+import { pluginLynxConfig } from '@lynx-js/config-rsbuild-plugin';
+import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin';
+import { defineConfig } from '@lynx-js/rspeedy';
+
+export default defineConfig({
+  plugins: [
+    pluginReactLynx({
+      engineVersion: '4.3',
+    }),
+    pluginLynxConfig({
+      enableMouseDragScroll: true,
+    }),
+  ],
+});
+```
+
+Keeping it `false` leaves mouse dragging on content available for other interactions, such as desktop text selection. Mouse wheel, trackpad, touch, and scrollbar input remain available regardless of this setting.

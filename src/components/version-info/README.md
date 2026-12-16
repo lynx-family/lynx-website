@@ -22,7 +22,7 @@ independently.
 
 Both use the private `useSdkSince` hook for the label, baseline visibility,
 and optional localized release text. `UnreleasedSdkDetails` renders the
-unreleased explanation and release link in both outputs. `SinceIndicator` owns the HTML
+availability notice and release link in both outputs. `SinceIndicator` owns the HTML
 capsule and its accessible release-details interaction.
 The renderers select an internal `page`, `compact`, or `note` variant.
 [SinceIndicator.module.css](./SinceIndicator.module.css) owns the three
@@ -54,16 +54,13 @@ Keep existing English/Chinese counterparts consistent. No declaration means
 no support assertion.
 
 The theme displays a small capsule before the document's H1 through
-`Layout.beforeDocContent`. With release status enabled, if `since` is at or
-below the site's `latestStable`, it shows `Lynx x.y+` with the L icon. Unreleased versions
-show the same version label with the L star icon in an expandable capsule.
-Hovering or focusing it shows an `Unreleased` tooltip, which is hidden while
-expanded. Expanding it shows the unreleased status, latest stable version,
-and a link to
-[Lynx releases](https://github.com/lynx-family/lynx/releases).
-Unreleased means not yet included in a stable SDK
-release; it does not promise a Nightly or beta/RC artifact or imply
-Experimental API stability.
+`Layout.beforeDocContent`. Requirements at or below the recommended SDK
+series show `Lynx x.y+` with the L icon. With release status enabled, higher
+requirements show a star and an expandable capsule. Hover or focus shows
+“Check availability” while the capsule is closed. The details compare
+the required and current stable series and link to [Lynx releases](https://github.com/lynx-family/lynx/releases).
+A version comparison alone cannot determine whether a particular platform
+already offers the required SDK.
 
 Only `docs/{en,zh}/guide` document routes participate. Imported fragments,
 synced/generated references, and other product version axes are outside this
@@ -88,9 +85,9 @@ Scoped heap snapshots currently require QuickJS.
 </Since>
 ```
 
-Place the compact form immediately below the affected heading. A released
-requirement appears in a neutral, fully rounded capsule. An unreleased
-requirement adds a sparkle and a disclosure chevron. With children, `Since`
+Place the compact form immediately below the affected heading. The neutral capsule
+is fully rounded. Requirements above the recommendation add a sparkle and
+a disclosure chevron when release status is enabled. With children, `Since`
 renders a Note-style block. Only the release explanation collapses.
 
 The only author inputs are the required `since` string and optional children.
@@ -139,7 +136,7 @@ format can pass an explicit `latestStable` instead of `versionFile`.
 The OSS site sets `baseline: '3.2'` in [rspress.config.ts](../../../rspress.config.ts).
 
 `showReleaseStatus` defaults to `true`. Setting it to `false` keeps `Lynx x.y+`
-and authored content, but removes the star, Unreleased tooltip, expansion, and
+and authored content, but removes the star, availability tooltip, expansion, and
 release explanation from both page and local indicators. Exported Markdown
 also omits release status while retaining the SDK version. Baseline hiding
 and metadata validation still apply. Configure it through the plugin only;
@@ -162,9 +159,9 @@ and should not advance automatically with each release.
 - **Independently published `release/x.y` or frozen archives:** When cutting
   a release branch that includes this plugin, set `showReleaseStatus: false`
   in the `pluginSdkSince` options in that branch's `rspress.config.ts`.
-  Its version file is a snapshot: after SDK 4.3 ships, a snapshot that still
-  marks 4.2 as `latest` would incorrectly call 4.3 unreleased. Keep the
-  authored `since` values; only the release commentary is turned off.
+  The snapshot's stable series can become stale. The plugin still validates
+  the metadata, but the renderer hides the availability notice and preserves
+  the authored SDK requirements.
   Archives that predate the plugin need no change.
 
 Set this policy explicitly for the published site. The plugin does not

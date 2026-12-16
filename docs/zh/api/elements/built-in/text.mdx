@@ -688,6 +688,28 @@ const handleTouchStart = (e) => {
 };
 ```
 
+### 桌面鼠标选区
+
+从 Lynx 4.3 起，macOS 和 Windows 上的 Clay 在开启 `text-selection={true}` 且未开启 `custom-text-selection` 时，提供内置的桌面鼠标选区手势（Clay 本身不依赖 `flatten={false}`；若需与 Android 原生渲染器共享同一份代码，再保留 `flatten={false}` 即可）：
+
+```tsx
+<text text-selection={true} style={{ width: '180px' }}>
+  A paragraph can wrap onto several visual lines.{'\n'}
+  This is a separate paragraph.
+</text>
+```
+
+| 鼠标操作 | 结果 |
+| --- | --- |
+| 单击 | 清除已有选区。 |
+| 双击 | 选中指针下的词。 |
+| 三击 | 选中指针下的段落。 |
+| 按住主键拖动 | 从锚点扩展选区。 |
+
+选段遵循真实段落边界（`\n`、`\r\n`、`U+2028`、`U+2029`），不会停在视觉折行处。内置分词与拖选支持双向拖选、中英混排、emoji 代理对以及嵌套内联 `<text>` 片段，并在聚焦后支持 `Cmd/Ctrl + C` 复制与 `Cmd/Ctrl + A` 当前 `<text>` 全选。
+
+若可选择的 `<text>` 位于 `<scroll-view>` 或 `<list>` 内，且页面编译 target SDK 低于 4.3（此时 `enableMouseDragScroll` 默认为 `true`），请在 `pluginLynxConfig` 中将 `enableMouseDragScroll` 设为 `false`，避免鼠标拖动触发容器滚动而抢占文本拖选。设为 `custom-text-selection={true}` 时，应通过上文选区 API 自行实现手势，不依赖上述内置行为。
+
 ## 兼容性
 
 ### `<text>`

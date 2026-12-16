@@ -41,6 +41,8 @@ UI 层就是标准的 Lynx。你可以使用 Lynx 支持的运行时 DSL（如 R
 
 与 Electron 的多进程模型（主进程 + 渲染进程）不同，Lynxtron 运行在**单个进程**中，通过**主线程 + Lynx 后台线程**形成和 Electron 双进程模型对偶的双线程隔离；其中 Lynx 后台线程可以被多个窗口共享，也可以为窗口使用独立后台线程。
 
+本文中的 **Electron Renderer** 指 Electron 的 Chromium 渲染进程。Lynxtron 使用 Lynx 渲染 UI，没有与之对应的独立 Chromium 渲染进程：输入、布局和渲染由主线程承担，UI 业务逻辑主要在 Lynx 后台线程执行。因此，下表描述的是职责对应关系，并不表示 Lynxtron 中存在一个 Renderer 进程或名为 Renderer 的线程。
+
 <img
   src="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/lynxtron-architecture.png"
   alt="Lynxtron 单进程双线程架构"
@@ -52,6 +54,8 @@ UI 层就是标准的 Lynx。你可以使用 Lynx 支持的运行时 DSL（如 R
 | **Lynx 后台线程** | 可共享或按窗口独立 | Electron 渲染进程中的页面业务 JS              | 直接运行在 Node.js 上，承载各窗口隔离的 BTS context，执行应用业务逻辑；BTS context 不是 Node.js 全局环境，可通过桥接访问白名单 Node.js 能力 |
 
 Lynxtron 在单进程内，把主控能力和 Lynx 主线程能力放在主线程，把应用业务逻辑放在 Lynx 后台线程。Lynx 后台线程直接运行在 Node.js 上，但每个窗口的 BTS context 是隔离 context，不是 Node.js 全局环境，不能直接使用 Node.js 接口。多个窗口可以共享同一个后台线程，也可以为窗口分配独立后台线程；无论哪种方式，各窗口的 BTS context 仍然相互隔离；BTS 只能通过 `NativeModules.bridge` 或 [preload scripts](/lynxtron/learn/Communication-Between-Node-And-Lynx#使用-preload-scripts) 暴露的白名单能力访问 Node.js。
+
+所有窗口共用一个主线程是一种取舍。Electron 通常为每个窗口分配独立的渲染进程，各窗口并行渲染，某个页面繁忙或崩溃时其他窗口不受影响。在 Lynxtron 中，同一个 Lynx 引擎在主线程上处理所有窗口的 UI 和布局，与主进程代码共用这个线程；每个 `LynxWindow` 则在各自的光栅化线程上并行光栅化。Lynxtron 目前不提供其他线程策略。换来的是：应用只需要一个进程，内存占用更小、启动更快，输入从操作系统到上屏也全程不跨进程。代价是同时更新的多个窗口要分享主线程上 UI 和布局的帧预算，任何崩溃都会让整个应用退出。因此，请避免在主进程代码中执行耗时的同步任务，并把应用业务逻辑留在 Lynx 后台线程。
 
 ## Lynxtron 中的关键差异
 
@@ -94,6 +98,19 @@ Lynxtron 有三种线程间通信模式，对应 [Electron 的 IPC](https://www.
 BTS 所在的 Lynx 后台线程直接运行在 Node.js 上，但 BTS 仍然处于隔离 context，不是 Node.js 全局环境，不能直接访问 Node.js 接口；所有 Node.js 能力都需要经过 preload scripts 显式暴露。
 
 → [了解更多：Lynxtron 中 Node.js 与 Lynx 的通信](/lynxtron/learn/Communication-Between-Node-And-Lynx)
+
+## 原生能力接入
+
+Lynxtron 的原生能力可以供 Node.js 宿主或 Lynx runtime 调用：
+
+| 调用环境               | 接入方式                                                                   | 能力如何生效                                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 在 Node.js 中调用      | [Node.js addon](/zh/lynxtron/Native-Libraries/NodeJS-Native-Modules)       | 通过 `import` 或 `require` 加载包的宿主入口；根据运行时 ABI 兼容性决定是否 rebuild                                                                                      |
+| 在 Lynx runtime 中调用 | [Lynx native library](/zh/lynxtron/Native-Libraries/Lynx-Native-Libraries) | 通过[静态注册宏](/zh/lynxtron/api/@lynx-js/lynx-library-headers/index.mdx)注册模块和元素。加载或链接 library 后，Lynx 即可使用这些能力。Autolink 可以生成宿主侧加载代码 |
+
+library 作者推荐使用注册宏：`LYNX_REGISTER_NATIVE_MODULE` 通过 `lynx_env_register_native_module` 注册原生模块；`LYNX_REGISTER_ELEMENT` 通过 `lynx_env_register_extension_module` 注册扩展模块，由该模块在 Lynx 视图创建时注册元素。
+
+同一个 library 可以同时提供两类能力。加载其 Node.js 入口，不代表它导出的接口会自动成为 Lynx `NativeModules`；library 需要单独注册 Lynx 能力。
 
 ## 下一步
 
