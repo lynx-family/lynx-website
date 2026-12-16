@@ -172,7 +172,20 @@ test('mainline recommends the Guide pin series unless explicitly overridden', as
       sdkVersioning: { latestStable: expected },
     });
   }
-  for (const LYNX_VERSION of [undefined, 4.1, 'next', '4.10.bad']) {
+  for (const LYNX_VERSION of [
+    undefined,
+    4.1,
+    'next',
+    '4.10',
+    '4.10.bad',
+    '4.10.0-rc.1',
+    '4.10.0+build.1',
+    '04.10.2',
+    '4.10.02',
+    ' 4.10.2',
+    '4.10.2\n',
+    '4.10.9007199254740992',
+  ]) {
     await writeFile(file, JSON.stringify({ ...metadata, LYNX_VERSION }));
     assert.throws(() => pluginSdkSince(root), /version\.json: .*LYNX_VERSION/);
   }

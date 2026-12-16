@@ -126,24 +126,28 @@ Both versions must be quoted `x.y` strings, and `baseline` must not exceed
 
 Updating the SDK dependency of the Current Guide promotes that SDK series as the recommended stable version for the documentation.
 
+Set `LYNX_VERSION` to a final SDK release in `x.y.z` format, such as
+`4.2.0`. Prerelease suffixes, build metadata, and leading zeros are not
+accepted. `since` and `LATEST_STABLE_SDK` use the two-part series `x.y`.
+
 On mainline, `current_version` is `next` and its matching `docs_link` is
 `/`. Both mounts use the same [version.json](../../../docs/public/version.json).
 
 ```text
-    LYNX_VERSION = "4.10.2"
+    LYNX_VERSION = "4.2.0"
               │
-              ├── Install examples           4.10.2
-              └── major.minor                4.10
-                       ├── Guide label       4.10
-                       └── SDK recommendation 4.10  ← optional override
+              ├── Install examples           4.2.0
+              └── major.minor                4.2
+                       ├── Guide label       4.2
+                       └── SDK recommendation 4.2  ← optional override
                                 │
-                                ├── since: '4.9'   meets the requirement
-                                └── since: '4.11'  requires a newer SDK
+                                ├── since: '4.1'   meets the requirement
+                                └── since > 4.2    requires a newer SDK
 ```
 
 Leave `LATEST_STABLE_SDK` unset during normal updates. If the recommendation
 must temporarily differ from the pin, set this top-level field to a quoted
-series such as `"4.9"`. It takes precedence for SDK notices only. Remove it
+series such as `"4.1"`. It takes precedence for SDK notices only. Remove it
 to resume automatic updates. Invalid overrides fail the build.
 
 Outside mainline, the default remains the `version_number` of the single

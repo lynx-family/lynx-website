@@ -41,6 +41,22 @@ export function canRenderPageSince(pageType: unknown): boolean {
   );
 }
 
+/** Derive a guide series from a final SDK release, e.g. 4.2.0 → 4.2. */
+export function sdkSeriesFromPin(
+  pin: unknown,
+  source = 'version.json',
+): string {
+  const parts =
+    typeof pin === 'string' &&
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(pin);
+  if (!parts || !parts.slice(1).every((n) => Number.isSafeInteger(Number(n)))) {
+    throw new Error(
+      `${source}: LYNX_VERSION must be a final SDK release in x.y.z format`,
+    );
+  }
+  return `${parts[1]}.${parts[2]}`;
+}
+
 export function parseSdkVersion(
   value: unknown,
   field: string,

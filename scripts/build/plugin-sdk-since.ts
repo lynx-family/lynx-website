@@ -3,13 +3,13 @@ import matter from 'gray-matter';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { parse } from 'semver';
 
 import {
   canRenderPageSince,
   isPageSinceSource,
   parseSdkVersion,
   resolveSdkSince,
+  sdkSeriesFromPin,
   validateSdkVersioning,
   type SdkVersioning,
 } from '../../src/lib/versioning';
@@ -100,13 +100,10 @@ function readLatestStable(file: string): string {
     versions.find((entry) => entry?.version_number === 'next')?.docs_link ===
       '/'
   ) {
-    const pin = 'LYNX_VERSION' in metadata ? metadata.LYNX_VERSION : undefined;
-    const version = typeof pin === 'string' && parse(pin);
-    if (!version)
-      throw new Error(
-        `${file}: expected a semantic version in LYNX_VERSION for mainline`,
-      );
-    return `${version.major}.${version.minor}`;
+    return sdkSeriesFromPin(
+      'LYNX_VERSION' in metadata ? metadata.LYNX_VERSION : undefined,
+      file,
+    );
   }
   const latest = versions.filter((entry) => entry?.type === 'latest');
   if (latest.length !== 1) {

@@ -4,6 +4,7 @@ export {
   isPageSinceSource,
   parseSdkVersion,
   resolveSdkSince,
+  sdkSeriesFromPin,
   shouldHideSdkSince,
   validateSdkVersioning,
   type SdkVersioning,
