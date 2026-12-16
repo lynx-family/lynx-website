@@ -228,7 +228,7 @@ export const CORE_SUBSITES = SUBSITES_CONFIG.filter(
  *
  * Clicking the Lynx icon in SubsiteRow and every subsite home-page CTA
  * land here. Historical `/{ai,react,rspeedy,lynx-ui}/start/quick-start`
- * URLs are 301'd to this canonical in netlify.toml.
+ * URLs are redirected here by netlify/shared-page-redirects.ts.
  */
 export const QUICK_START_PATH = '/guide/start/quick-start';
 
