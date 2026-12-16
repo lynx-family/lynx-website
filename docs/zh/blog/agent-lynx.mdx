@@ -1,0 +1,112 @@
+---
+title: 'Introducing agent-lynx: Lynx for your Agent'
+date: 2026-12-01
+sidebar: false
+authors: ['hzy']
+badge_text: '新：Introducing agent-lynx: Lynx for your Agent'
+description: 'agent-lynx 让你的 Agent 能够端到端地运行、操作和观测 Lynx 应用——从 UI 快照交互到 ReactLynx 组件树、双线程运行时状态、性能与内存证据，用真实运行结果验证代码修改。'
+---
+
+import {
+  BlogDaemonArchitecture,
+  BlogPurpleScope,
+  BlogSkillsArchitecture,
+} from '@ai';
+import { BlogHeader } from '@lynx';
+import { AgentConversation } from '../../_ai/agent-conversation';
+import { runtimeErrorExample } from '../ai/agent-lynx/_examples/debugging';
+import { traceCaptureExample } from '../ai/agent-lynx/_examples/performance';
+
+<BlogHeader />
+
+{/* cspell:ignore pftrace */}
+
+“你的 Agent 可以写出更好的代码，如果它可以验证自己的工作成果”——出自[此博客](https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/)。
+
+验证不应该是基于容易自欺欺人的测试，而是需要尽量端到端、红绿对照的测试。Lynx 围绕着这一目标构建了 [agent-lynx](/ai/agent-lynx/)，我们认为它能够帮助你用最好的方式验证你的 Lynx 应用，那就是端到端地运行它、并通过 agent-lynx 提供的一系列能力操作和观测你的应用，不仅仅是 UI，还包括一些 internal 的运行时状态、日志——这些都是 Agent 用来证明自己不仅“写完了代码”，而且还“写对了代码”所需要的。可操作、观测的维度越多、越深，Agent 越是能够在验证中获益，agent-lynx 在此下足了功夫，我们希望向你分享。
+
+## 所以，它是什么？
+
+### Lynx UI 自动化，以及更多
+
+agent-lynx 给了你的 Agent 所需的工具，让它可以打开你的 Lynx 应用、看清页面上的元素与画面、像真实用户一样点击输入与滚动、确认交互后的界面变化，这是它验证其工作必须的。而在 UI 自动化之外，agent-lynx 还提供了：
+
+- **ReactLynx 组件树**：查看组件层级、属性与状态，将界面元素对应回源码组件，或当场修改状态验证猜想。
+- **双线程运行时观测**：读取主线程与后台线程的日志、已加载脚本与实时变量，摸清运行现场的真实状态。
+- **性能与内存采集**：记录页面加载与渲染耗时、内存分布及堆快照，为流畅度与内存排查提供依据。
+- **交互录制与回放**：把页面加载与操作过程完整录制下来，让问题复现和回归验证变得稳定可控。
+
+这使得 Agent 可以深入到 UI 表面之下，在更深的层次看清应用内部究竟发生了什么——不再靠表面现象盲猜，而是用真实的运行时证据定位问题、确认修复真正生效。
+
+### 一个 CLI，和它配套的一批 Skills
+
+CLI 解决的是**“怎么执行动作”**，Skills 解决的是**“先做什么、避开什么坑、什么才算有效证据”**。围绕**“原子执行归 CLI，领域判断归 Skills”**的分工，我们把领域工作流与判读标准做成按需加载的 Skills，不挤占常驻上下文。
+
+其中，`agent-lynx` 包内自带核心运行时 Skills，可通过 `skills list / get` 零配置自发现；[`lynx-community/skills`](https://github.com/lynx-community/skills) 则进一步提供顶层路由 `agent-lynx` Skill 与 **17 个开源专项 Skills**，串联起运行时排障、性能诊断与双线程编码最佳实践。
+
+<BlogSkillsArchitecture locale="zh" />
+
+### Daemon、CDP、人机协同和并行工具调用
+
+这四个词看似分散，实则指向同一个架构选择：**短命 CLI + 长命 Daemon + CDP 协议**。
+
+Coding Agent 习惯发起“用完即走”的短命 Shell 调用，甚至在同一回合里并发执行多条命令（比如一边 `get-console --watch` 盯紧异常，一边 `tap` 触发复现）。如果每次调用都重连设备，既慢又会争抢连接、丢失上下文。`agent-lynx` 因此引入本地长命 **Daemon**：向上承接任意并发的短命 CLI 调用，在内存中跨命令保持设备长连接、`@eN` 元素快照与 `@cN` 组件缓存；向下通过 **CDP / DevTool 协议**与宿主 App 多路复用通信。得益于 CDP 的天然设计，当你用 `agent-lynx inspect` 打开浏览器 GUI 时，人类开发者与 Agent 共享同一个 Daemon 会话——同屏观察、随时接手，互不踢线：
+
+<BlogDaemonArchitecture locale="zh" />
+
+## 我们希望向你分享...
+
+### 当页面行为偏离预期，Agent 如何自证根因
+
+面对运行时异常，最忌讳盯着静态源码凭感觉盲改。真正可靠的排查，应当在运行现场完成**“复现 → 观测 → 收窄 → 实证”**的闭环：先结合页面快照与实时日志在复现现场捕获第一手异常信号，再顺着双线程 VM 中实际加载的脚本与现场求值层层下钻，用运行时证据把“猜测”变成“定论”：
+
+<BlogPurpleScope>
+
+<AgentConversation
+  locale="zh"
+  steps={runtimeErrorExample.steps}
+  prompt="我打开了 Lynx Examples 的 Settings 页面，在主题切换处点了 Ocean，但主题没有切换，帮我查一下原因。"
+  caption="采集自 Android 上的 Lynx Explorer（公开 Tailwind CSS Settings 示例）。点击任意步骤可展开对应的 CLI 调用与真实返回。"
+>
+
+点击触发了事件回调，但回调在读取 `lynx.__globalProps.themeNames[t]` 时抛出了 `TypeError`。当前后台 VM 中 `themeNames` 是 `undefined`，读取 `ocean` 属性失败，因此 `setCurrentTheme` 没有执行。
+
+这个示例已经通过遍历拿到主题名 `t`，恢复为 `setCurrentTheme(t)` 即可修复；若业务确实依赖宿主下发配置，则需先约定传入该字段并兜底缺省行为。
+
+</AgentConversation>
+
+</BlogPurpleScope>
+
+### 当采集性能与内存，Agent 如何自证数据有效
+
+在性能与内存诊断中，**“拿到文件”并不等于“拿到有效证据”**。采集结果高度依赖操作时序与轨道配置——一旦晚于首帧启动或漏开开关，后续分析便只是建立在失真数据上的空中楼阁。因此，Agent 应当先从 Skill 中对齐领域采集规范，并在产物落盘后主动执行离线查询自检，确认关键生命周期事件与配置均已真实写入，再进入分析或交付：
+
+<BlogPurpleScope>
+
+<AgentConversation
+  locale="zh"
+  steps={traceCaptureExample.steps}
+  prompt="我已经连好运行 Lynx Explorer 的手机，本地也启动了 Lynx Examples 的 Settings 页面开发服务。帮我录一份页面加载的性能 Trace，把内存数据也带上，并确认这份数据能用于分析。"
+  caption="采集自 Android 上的 Lynx Explorer（公开 Tailwind CSS Settings 示例）。点击任意步骤可展开对应的 CLI 调用与真实返回。"
+>
+
+已保存 `settings-memory.pftrace`，解析得到 **8,257 条事件、889 种事件名**，采集未报告数据丢失。SQL 查询核实文件包含 `LynxLoadTemplate` 与 `LynxDomReady`，且内存采集与自动 GC 的记录值均为 `1`。
+
+这份 Trace 已具备完整的页面首帧与内存轨道；下一步可继续加载 `lynx-trace-analysis`，针对首帧耗时或内存分布生成分析报告。
+
+</AgentConversation>
+
+</BlogPurpleScope>
+
+{/* WIP: 当操作机械、冗长、重复，Agent 则可以用代码编排 */}
+
+## 未来规划
+
+为了让这条端到端验证回路更轻、更稳，我们正在推进四个方向：
+
+- **`agent-lynx simulator`**：无需连接真机，在本机直接启动轻量级 Lynx 运行时，让日常开发验证在本地秒级闭环。
+- **环境与数据 Mock 能力**：支持在打开页面时按需注入 `templateData`、`globalProps` 与桥接返回，让边界状态脱离复杂宿主也能确定性复现。
+- **官方测试基建**：把快照交互、Recorder 回放产物与多维运行时断言沉淀为可编排、可接入 CI 的官方端到端测试能力。
+- **官方 Verification Skill**：将“建立红绿对照、采集多层证据、自证修复有效”提炼为开箱即用的官方验证工作流 Skill。
+
+现在就试试 `npx -y agent-lynx --help` 与 `npx -y skills add github.com/lynx-community/skills`，把真正的 Lynx 运行时交给你的 Agent。
