@@ -21,7 +21,7 @@ test('Lynxtron examples use the source-specific pipeline and blog references', (
   const dedicated = readJSON(
     path.join(root, 'packages/lynxtron-example-packages/package.json'),
   );
-  assert.equal(Object.keys(dedicated.dependencies).length, 9);
+  assert.equal(Object.keys(dedicated.dependencies).length, 10);
   // Pin real npm releases, never a GitHub archive or bootstrap placeholder.
   for (const version of Object.values(dedicated.dependencies)) {
     assert.match(version, /^\d+\.\d+\.\d+$/);
@@ -113,7 +113,11 @@ test('Lynxtron examples use the source-specific pipeline and blog references', (
         'system-webview',
       ]);
       // Keep Web host coverage even when the blog does not embed that example.
-      for (const example of [...examples, 'cross-platform-notes']) {
+      for (const example of [
+        ...examples,
+        'cross-platform-notes',
+        'node-api-module',
+      ]) {
         const desktopDir =
           example === 'benchmark' ? 'dist_precompiled/desktop' : 'dist/desktop';
         const metadata = readJSON(
