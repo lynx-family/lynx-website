@@ -28,6 +28,7 @@ export const lynxUiIntros: Record<string, string> = {
   "lynx-ui-swiper": "A Swiper (carousel) component for ReactLynx. It provides pagination and gesture-handling primitives.",
   "lynx-ui-switch": "A headless Switch (toggle) component for ReactLynx. It provides unstyled primitives for toggle states.",
   "lynx-ui-tab-group": "Composable primitives for building tab navigation with lynx-ui. The package provides `TabsRoot`, `TabsBar`, `TabsItem`, `TabsIndicator`, and an optional swipeable `TabsPanel`.",
+  "lynx-ui-toast": "A Toast component for ReactLynx. It displays lightweight transient feedback messages.",
   "lynx-ui-view-pager": "A page-snapped horizontal content navigator for ReactLynx with optional off-screen lazy rendering."
 };
 
@@ -58,5 +59,6 @@ export const lynxUiIntrosZh: Record<string, string> = {
   "lynx-ui-swiper": "一个适用于 ReactLynx 的轮播组件，提供轮播分页和手势处理基础能力。",
   "lynx-ui-switch": "一个适用于 ReactLynx 的无样式开关组件，提供切换状态基础能力。",
   "lynx-ui-tab-group": "用于通过 lynx-ui 构建标签导航的可组合 Tab 原语。此软件包提供 `TabsRoot`、`TabsBar`、`TabsItem`、`TabsIndicator`，以及可选的可滑动 `TabsPanel`。",
+  "lynx-ui-toast": "一个适用于 ReactLynx 的轻提示组件，用于展示轻量、短暂的反馈消息。",
   "lynx-ui-view-pager": "适用于 ReactLynx 的分页横向内容导航组件，支持屏外页面懒加载。"
 };
