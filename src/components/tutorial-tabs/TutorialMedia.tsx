@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { withBase } from '@rspress/core/runtime';
 import { playAutoGesture } from '@lynx-js/go-web';
 import type { AutoGestureHandle } from '@lynx-js/go-web';
-import type { LearnTutorialPreview } from '../tutorial-tabs/catalog';
+import type { LearnTutorialPreview } from './catalog';
 import styles from './TutorialMedia.module.scss';
 
 /** What a tile ends up showing; `pending` until it nears the viewport. */

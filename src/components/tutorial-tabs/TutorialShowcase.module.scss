@@ -1,0 +1,400 @@
+// Tutorial showcase: devices over one shared texture, with no card per
+// tutorial. Phone results pair up in two columns; desktop results take a full
+// row. `section` is the page-section size; `menu` is the compact form inside
+// the tutorial switcher.
+
+.root {
+  --gap-x: 40px;
+  --gap-y: 56px;
+  --phone-w: clamp(150px, 26cqw, 232px);
+  --desktop-max: 560px;
+  position: relative;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  container-type: inline-size;
+  isolation: isolate;
+
+  // The shared texture: a dot grid lit by the brand colors, fading out at
+  // the edges so it reads as a backdrop instead of a box.
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -48px -24px;
+    pointer-events: none;
+    background:
+      radial-gradient(
+        32% 30% at 28% 26%,
+        color-mix(in srgb, var(--major-brand-color) 16%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        30% 28% at 74% 22%,
+        color-mix(in srgb, var(--gradient-brand-color) 14%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        40% 30% at 50% 82%,
+        color-mix(in srgb, var(--second-brand-color) 16%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        circle,
+        color-mix(in srgb, var(--rp-c-text-1) 13%, transparent) 1px,
+        transparent 1.5px
+      );
+    background-size:
+      100% 100%,
+      100% 100%,
+      100% 100%,
+      20px 20px;
+    -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent);
+    mask-image: radial-gradient(closest-side, #000 55%, transparent);
+  }
+
+  &[data-variant='menu'] {
+    --gap-x: 24px;
+    --gap-y: 28px;
+    --phone-w: clamp(104px, 22cqw, 150px);
+    --desktop-max: 100%;
+    max-width: none;
+
+    &::before {
+      inset: 0;
+      -webkit-mask-image: none;
+      mask-image: none;
+      opacity: 0.7;
+    }
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-y) var(--gap-x);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  --accent: var(--major-brand-color);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  margin: 0;
+  text-align: center;
+
+  &[data-device='desktop'] {
+    --accent: var(--second-brand-color);
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: center;
+    gap: 40px;
+    text-align: start;
+  }
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+
+  // A glow in the tutorial's accent behind the device, and a soft floor.
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 12% 6% -4%;
+    border-radius: 50%;
+    background: radial-gradient(
+      closest-side,
+      color-mix(in srgb, var(--accent) 26%, transparent),
+      transparent
+    );
+    filter: blur(18px);
+    opacity: 0.8;
+    transition: opacity 0.35s ease;
+  }
+}
+
+// The screen owns the aspect ratio, so the result fills it exactly. Device
+// chrome is drawn outside it with rings that scale with the screen.
+.screen {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+  isolation: isolate;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  .item[data-device='phone'] & {
+    --bezel: calc(var(--phone-w) * 0.034);
+    width: var(--phone-w);
+    border-radius: calc(var(--phone-w) * 0.12);
+    box-shadow:
+      0 0 0 var(--bezel) #111113,
+      0 0 0 calc(var(--bezel) + 1px) rgba(255, 255, 255, 0.18),
+      0 28px 50px -24px rgba(0, 0, 0, 0.55);
+  }
+
+  .item[data-device='desktop'] & {
+    width: 100%;
+    max-width: var(--desktop-max);
+    border-radius: 10px;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.4),
+      0 0 0 2px rgba(0, 0, 0, 0.12),
+      0 24px 50px -22px rgba(0, 0, 0, 0.5);
+  }
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 340px;
+
+  .item[data-device='desktop'] & {
+    align-items: flex-start;
+  }
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--rp-c-text-3, var(--rp-c-text-2));
+}
+
+.kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  &[data-kind='live'] {
+    color: #1f9d55;
+
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+  }
+}
+
+.name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--home-showcase-item-title-color);
+}
+
+.link {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.2s ease;
+
+  &:hover {
+    text-decoration: none;
+  }
+
+  // Stretched over the entry, so the device is part of the target.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
+  &:focus-visible {
+    outline: none;
+
+    &::after {
+      border-radius: 16px;
+      outline: 2px solid var(--accent);
+      outline-offset: 6px;
+    }
+  }
+}
+
+.desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--home-showcase-item-desc-color);
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--home-showcase-item-link-color);
+}
+
+.arrow {
+  display: inline-block;
+  transition: transform 0.25s ease;
+}
+
+.item:not([data-current]):hover {
+  .screen {
+    transform: translateY(-6px);
+  }
+
+  .stage::before {
+    opacity: 1;
+  }
+
+  .link {
+    color: var(--accent);
+  }
+
+  .arrow {
+    transform: translateX(4px);
+  }
+}
+
+// The tutorial being read: shown, but plainly not a destination.
+.item[data-current] {
+  .screen {
+    opacity: 0.55;
+  }
+
+  .stage::before {
+    opacity: 0.3;
+  }
+
+  .cta {
+    color: var(--rp-c-text-2);
+    font-weight: 500;
+  }
+}
+
+:global(.dark) .kind[data-kind='live'] {
+  color: #3ddc84;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+// Menu: compact type, and on a wide panel all tutorials share one row.
+.root[data-variant='menu'] {
+  .item {
+    gap: 14px;
+  }
+
+  .item[data-device='desktop'] {
+    gap: 24px;
+  }
+
+  .name {
+    font-size: 15px;
+  }
+
+  .desc {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 1.55;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .cta {
+    font-size: 13px;
+  }
+}
+
+// Custom properties are set on the grid: a container query styles only the
+// container's descendants.
+@container (max-width: 640px) {
+  .grid {
+    --gap-x: 20px;
+    --gap-y: 40px;
+    --phone-w: clamp(120px, 38cqw, 200px);
+  }
+
+  .root[data-variant='menu'] .grid {
+    --gap-x: 16px;
+    --gap-y: 24px;
+    --phone-w: clamp(96px, 34cqw, 150px);
+    --desktop-max: 360px;
+  }
+
+  .item[data-device='desktop'] {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    text-align: center;
+  }
+
+  .item[data-device='desktop'] .text {
+    align-items: center;
+  }
+
+  .name {
+    font-size: 17px;
+  }
+
+  .desc {
+    font-size: 13px;
+  }
+}
+
+// Menu on a panel wide enough: every tutorial shares one row. It comes after
+// the narrow rules so its sizes win where both apply.
+@container (min-width: 520px) {
+  .root[data-variant='menu'] {
+    .grid {
+      --phone-w: clamp(84px, 16cqw, 140px);
+      grid-template-columns: 1fr 1fr 2fr;
+      align-items: end;
+    }
+
+    .item[data-device='desktop'] {
+      grid-column: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      text-align: center;
+    }
+
+    .item[data-device='desktop'] .text {
+      align-items: center;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen,
+  .arrow,
+  .link,
+  .stage::before {
+    transition: none;
+  }
+
+  .kind[data-kind='live']::before {
+    animation: none;
+  }
+}

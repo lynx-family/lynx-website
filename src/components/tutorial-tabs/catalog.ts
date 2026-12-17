@@ -1,15 +1,18 @@
 import type { AutoGestureOptions } from '@lynx-js/go-web';
 
 /**
- * The site-level Learn tutorials, in reading order. TutorialTabs and the Learn
- * landing page both read this list, so a new tutorial needs one entry here and
- * its `learn.<slug>` and `learn.<slug>.desc` strings in `i18n.json`.
+ * The site-level Learn tutorials, in reading order. The tutorial switcher and
+ * the tutorial showcase both read this list, so a new tutorial needs one entry
+ * here and its `learn.<slug>`, `learn.<slug>.name`, and `learn.<slug>.desc`
+ * strings in `i18n.json`.
  */
 interface LearnTutorial {
   slug: string;
-  /** i18n key of the tutorial title. */
+  /** i18n key of the tutorial's page title, such as "Tutorial: …". */
   labelKey: LearnTutorialLabelKey;
-  /** i18n key of the one-line summary shown on the Learn landing page. */
+  /** i18n key of the short name shown where the context says "tutorial". */
+  nameKey: LearnTutorialNameKey;
+  /** i18n key of the one-line summary shown in the showcase. */
   descKey: LearnTutorialDescKey;
   /** Locale-free route of the tutorial's first page. */
   path: string;
@@ -18,7 +21,7 @@ interface LearnTutorial {
 }
 
 interface LearnTutorialPreview {
-  /** Form factor of the result; drives framing on the landing page. */
+  /** Form factor of the result; drives framing in the showcase. */
   device: 'phone' | 'desktop';
   /**
    * Intrinsic size of the result in CSS pixels. Phone examples render at the
@@ -30,7 +33,7 @@ interface LearnTutorialPreview {
   /** `<Go example>`; its `example-metadata.json` lists the web bundles. */
   example: string;
   /**
-   * `<Go defaultEntryName>`. When that entry has a `webFile`, the landing page
+   * `<Go defaultEntryName>`. When that entry has a `webFile`, the showcase
    * renders it live; otherwise it shows `img`.
    */
   entryName: string;
@@ -44,6 +47,7 @@ type LearnTutorialLabelKey =
   | 'learn.gallery'
   | 'learn.product-detail'
   | 'learn.lynxtron-browser';
+type LearnTutorialNameKey = `${LearnTutorialLabelKey}.name`;
 type LearnTutorialDescKey = `${LearnTutorialLabelKey}.desc`;
 
 const ASSETS =
@@ -80,6 +84,7 @@ const LEARN_TUTORIALS: readonly LearnTutorial[] = [
   {
     slug: 'gallery',
     labelKey: 'learn.gallery',
+    nameKey: 'learn.gallery.name',
     descKey: 'learn.gallery.desc',
     path: '/learn/gallery',
     preview: {
@@ -94,6 +99,7 @@ const LEARN_TUTORIALS: readonly LearnTutorial[] = [
   {
     slug: 'product-detail',
     labelKey: 'learn.product-detail',
+    nameKey: 'learn.product-detail.name',
     descKey: 'learn.product-detail.desc',
     path: '/learn/product-detail',
     preview: {
@@ -109,6 +115,7 @@ const LEARN_TUTORIALS: readonly LearnTutorial[] = [
   {
     slug: 'lynxtron-browser',
     labelKey: 'learn.lynxtron-browser',
+    nameKey: 'learn.lynxtron-browser.name',
     descKey: 'learn.lynxtron-browser.desc',
     path: '/lynxtron/learn/introduction_to_browser',
     preview: {
@@ -127,5 +134,6 @@ export type {
   LearnTutorial,
   LearnTutorialPreview,
   LearnTutorialLabelKey,
+  LearnTutorialNameKey,
   LearnTutorialDescKey,
 };

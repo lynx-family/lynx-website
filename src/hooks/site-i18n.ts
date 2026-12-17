@@ -44,12 +44,16 @@ export type SiteI18nText = Record<
   | 'learn.gallery.desc'
   | 'learn.product-detail.desc'
   | 'learn.lynxtron-browser.desc'
-  | 'learn.landing.title'
-  | 'learn.landing.subtitle'
-  | 'learn.landing.start'
-  | 'learn.landing.interactive'
-  | 'learn.landing.recording'
-  | 'learn.landing.phone'
-  | 'learn.landing.desktop',
+  | 'learn.gallery.name'
+  | 'learn.product-detail.name'
+  | 'learn.lynxtron-browser.name'
+  | 'learn.showcase.start'
+  | 'learn.showcase.interactive'
+  | 'learn.showcase.recording'
+  | 'learn.showcase.phone'
+  | 'learn.showcase.desktop'
+  | 'learn.switcher.label'
+  | 'learn.switcher.browse'
+  | 'learn.switcher.current',
   Record<string, string>
 >;

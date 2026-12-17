@@ -29,7 +29,6 @@ export type { NextStepsProps, StepProps } from './NextSteps';
 export { ChoiceTabs } from './choice-tabs';
 export type { ChoiceTabProps, ChoiceTabsProps } from './choice-tabs';
 export { TutorialTabs, LearnTutorialTabs } from './tutorial-tabs';
-export { LearnLanding } from './learn-landing';
 export type {
   TutorialTabItem,
   TutorialTabsProps,
