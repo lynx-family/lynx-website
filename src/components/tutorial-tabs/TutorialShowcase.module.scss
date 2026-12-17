@@ -1,0 +1,288 @@
+// Tutorial showcase. It keeps the home page's original
+// tutorial layout and type: 270px phone mockups 86px apart, left-aligned text
+// under each. Desktop results follow on a wider row, as wide as the home
+// page's feature cards, with the recording beside its text. Behind
+// everything sits one shared texture, and each device has a glow of its own.
+
+.root {
+  // Width of the phone mockup; its padding, height, and radii scale with it.
+  --phone-w: 270px;
+  --phone-gap: 86px;
+  // Width of the home page's feature card grid.
+  --wide-w: 960px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  isolation: isolate;
+
+  // The shared texture: a dot grid lit by the brand colors, fading out at
+  // the edges so it reads as a backdrop instead of a box.
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -48px -120px;
+    pointer-events: none;
+    background:
+      radial-gradient(
+        30% 26% at 30% 24%,
+        color-mix(in srgb, var(--major-brand-color) 16%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        28% 24% at 70% 20%,
+        color-mix(in srgb, var(--gradient-brand-color) 14%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        36% 26% at 50% 80%,
+        color-mix(in srgb, var(--second-brand-color) 16%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        circle,
+        color-mix(in srgb, var(--rp-c-text-1) 13%, transparent) 1px,
+        transparent 1.5px
+      );
+    background-size:
+      100% 100%,
+      100% 100%,
+      100% 100%,
+      20px 20px;
+    -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent);
+    mask-image: radial-gradient(closest-side, #000 55%, transparent);
+  }
+}
+
+.phones,
+.wides {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phones {
+  gap: var(--phone-gap);
+  padding-bottom: 20px;
+}
+
+.wides {
+  flex-direction: column;
+  gap: 48px;
+  width: var(--wide-w);
+  max-width: 100%;
+  margin-top: 36px;
+}
+
+.item {
+  --accent: var(--major-brand-color);
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  margin: 0;
+
+  &[data-device='desktop'] {
+    --accent: var(--second-brand-color);
+    flex-direction: row;
+    align-items: center;
+    gap: 56px;
+  }
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+
+  .item[data-device='desktop'] & {
+    flex: 1;
+    align-items: start;
+  }
+}
+
+// Holds the device and lights it from behind with a glow in the tutorial's
+// accent color.
+.stage {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 42px;
+
+  .item[data-device='desktop'] & {
+    flex: 0 0 58%;
+    margin-bottom: 0;
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    // Wider than the device, so the light spills out around it.
+    inset: 4% -40% -8%;
+    border-radius: 50%;
+    background: radial-gradient(
+      closest-side,
+      color-mix(in srgb, var(--accent) 30%, transparent),
+      transparent
+    );
+    filter: blur(18px);
+    opacity: 0.8;
+    pointer-events: none;
+  }
+}
+
+// The home page's phone mockup, drawn by `--home-showcase-mobile-bg`.
+.frame {
+  overflow: hidden;
+  box-sizing: border-box;
+
+  .item[data-device='phone'] & {
+    width: var(--phone-w);
+    height: calc(var(--phone-w) * 590 / 270);
+    padding: calc(var(--phone-w) * 5 / 270);
+    border-radius: calc(var(--phone-w) * 22 / 270);
+    background: var(--home-showcase-mobile-bg);
+    background-size: 100% auto;
+  }
+
+  .item[data-device='desktop'] & {
+    width: 100%;
+    border-radius: 10px;
+    box-shadow:
+      0 0 0 1px rgba(127, 127, 127, 0.25),
+      0 24px 50px -24px rgba(0, 0, 0, 0.45);
+  }
+}
+
+.screen {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+
+  .item[data-device='phone'] & {
+    border-radius: calc(var(--phone-w) * 26 / 270);
+  }
+}
+
+.name {
+  margin: 0;
+  padding-bottom: 8px;
+  color: var(--home-showcase-item-title-color);
+  font-size: 18px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.desc {
+  display: -webkit-box;
+  max-width: var(--phone-w);
+  // A margin, not padding: padding inside a clamped box shows the next line.
+  margin: 0 0 8px;
+  overflow: hidden;
+  color: var(--home-showcase-item-desc-color);
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+
+  .item[data-device='desktop'] & {
+    max-width: none;
+  }
+}
+
+.link {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.link {
+  color: var(--home-showcase-item-link-color);
+  text-decoration: none;
+  transition: opacity 0.2s ease;
+
+  &:hover {
+    opacity: 0.8;
+    text-decoration: none;
+  }
+}
+
+// Tablet: centered, as the home page's tutorials were.
+@media (max-width: 1015px) {
+  .root {
+    width: 100%;
+    padding: 0 40px;
+    box-sizing: border-box;
+
+    .item,
+    .item[data-device='desktop'] {
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+
+    .item[data-device='desktop'] .stage {
+      flex: none;
+      width: 100%;
+      margin-bottom: 42px;
+    }
+
+    .item[data-device='desktop'] .body {
+      align-items: center;
+    }
+
+    .wides {
+      width: calc(var(--phone-w) * 2 + var(--phone-gap));
+    }
+
+    .name,
+    .desc {
+      text-align: center;
+    }
+  }
+}
+
+// Phone: the phones scroll sideways, the first centered and the next
+// peeking, as the home page's tutorials did.
+@media (max-width: 500px) {
+  .root {
+    padding: 0;
+
+    &::before {
+      inset: -32px 0;
+    }
+
+    .phones {
+      width: 100%;
+      overflow-x: auto;
+      gap: 24px;
+      padding-right: calc(50% - var(--phone-w) / 2);
+      padding-left: calc(50% - var(--phone-w) / 2);
+      box-sizing: border-box;
+    }
+
+    .item {
+      flex-shrink: 0;
+    }
+
+    .wides {
+      width: 100%;
+      padding: 0 24px;
+      box-sizing: border-box;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link {
+    transition: none;
+  }
+}
