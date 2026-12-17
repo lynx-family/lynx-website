@@ -185,7 +185,7 @@ export function LynxtronArchitecture() {
 
   return (
     // Focusable so keyboard users can scroll the diagram on narrow screens.
-    <figure className={styles.figure} tabIndex={0}>
+    <figure className={styles.figure} tabIndex={0} aria-label={t.label}>
       <svg
         viewBox="0 0 760 600"
         role="img"
