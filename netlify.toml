@@ -1,5 +1,5 @@
 [build]
-  command = "node scripts/ci/check-build-prereqs.mjs && pnpm gen:og && NODE_OPTIONS=--max-old-space-size=3072 RSPRESS_SSG_WORKER_THREAD_COUNT=2 pnpm exec rspress build"
+  command = "node scripts/ci/check-build-prereqs.mjs && pnpm gen:og && NODE_OPTIONS=--max-old-space-size=3072 RSPRESS_SSG_WORKER_THREAD_COUNT=2 pnpm exec rspress build && node --import tsx netlify/shared-page-redirects.ts"
   publish = "doc_build"
 
 # The version home is a directory-style URL, so redirect `/4.1` to `/4.1/`
@@ -69,63 +69,8 @@
   status = 301
   force = true
 
-# Quick Start lived at /<subsite>/start/quick-start for every subsite while
-# we had multiple shared docs (see shared-route-config.ts history). Today
-# the canonical is /guide/start/quick-start; redirect historical alternates
-# so bookmarks and crawler-cached URLs still resolve.
-[[redirects]]
-  from = "/ai/start/*"
-  to = "/guide/start/:splat"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/zh/ai/start/*"
-  to = "/zh/guide/start/:splat"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/react/start/*"
-  to = "/guide/start/:splat"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/zh/react/start/*"
-  to = "/zh/guide/start/:splat"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/rspeedy/start/*"
-  to = "/guide/start/:splat"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/zh/rspeedy/start/*"
-  to = "/zh/guide/start/:splat"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/lynx-ui/start/*"
-  to = "/guide/start/:splat"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/zh/lynx-ui/start/*"
-  to = "/zh/guide/start/:splat"
-  status = 301
-  force = true
-
-# The lynx-ui subsite moved from /lynx-ui to /ui (client-side counterparts
-# live in rspress.config.ts). These must stay below the /lynx-ui/start/*
-# rules above so historical quick-start URLs keep landing on /guide/start/*,
-# and need explicit /next/ variants because the /next/* rewrite at the
-# bottom doesn't chain into other rules.
+# Generated _redirects handle legacy shared pages before this subsite rename.
+# The client-side counterparts live in rspress.config.ts.
 [[redirects]]
   from = "/lynx-ui/*"
   to = "/ui/:splat"
