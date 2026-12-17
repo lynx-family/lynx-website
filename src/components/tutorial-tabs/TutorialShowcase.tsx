@@ -91,11 +91,13 @@ function ShowcaseEntry({ item, start }: { item: ShowcaseItem; start: string }) {
           </div>
         </div>
       </div>
-      <h3 className={styles.name}>{item.name}</h3>
-      <p className={styles.desc}>{item.desc}</p>
-      <Link href={item.href} className={styles.link}>
-        {start} →
-      </Link>
+      <div className={styles.body}>
+        <h3 className={styles.name}>{item.name}</h3>
+        <p className={styles.desc}>{item.desc}</p>
+        <Link href={item.href} className={styles.link}>
+          {start} →
+        </Link>
+      </div>
     </li>
   );
 }

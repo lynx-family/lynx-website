@@ -1,12 +1,15 @@
 // Tutorial showcase. It keeps the home page's original
 // tutorial layout and type: 270px phone mockups 86px apart, left-aligned text
-// under each. Desktop results follow at the width of the phone row. Behind
+// under each. Desktop results follow on a wider row, as wide as the home
+// page's feature cards, with the recording beside its text. Behind
 // everything sits one shared texture, and each device has a glow of its own.
 
 .root {
   // Width of the phone mockup; its padding, height, and radii scale with it.
   --phone-w: 270px;
   --phone-gap: 86px;
+  // Width of the home page's feature card grid.
+  --wide-w: 960px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -68,7 +71,7 @@
 .wides {
   flex-direction: column;
   gap: 48px;
-  width: calc(var(--phone-w) * 2 + var(--phone-gap));
+  width: var(--wide-w);
   max-width: 100%;
   margin-top: 36px;
 }
@@ -82,6 +85,20 @@
 
   &[data-device='desktop'] {
     --accent: var(--second-brand-color);
+    flex-direction: row;
+    align-items: center;
+    gap: 56px;
+  }
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+
+  .item[data-device='desktop'] & {
+    flex: 1;
+    align-items: start;
   }
 }
 
@@ -93,6 +110,11 @@
   display: flex;
   justify-content: center;
   margin-bottom: 42px;
+
+  .item[data-device='desktop'] & {
+    flex: 0 0 58%;
+    margin-bottom: 0;
+  }
 
   &::before {
     content: '';
@@ -200,8 +222,25 @@
     padding: 0 40px;
     box-sizing: border-box;
 
-    .item {
+    .item,
+    .item[data-device='desktop'] {
+      flex-direction: column;
       align-items: center;
+      gap: 0;
+    }
+
+    .item[data-device='desktop'] .stage {
+      flex: none;
+      width: 100%;
+      margin-bottom: 42px;
+    }
+
+    .item[data-device='desktop'] .body {
+      align-items: center;
+    }
+
+    .wides {
+      width: calc(var(--phone-w) * 2 + var(--phone-gap));
     }
 
     .name,
