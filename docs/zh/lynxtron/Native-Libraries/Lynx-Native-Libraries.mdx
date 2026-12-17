@@ -1,4 +1,5 @@
 import { PackageManagerTabs, Steps } from '@theme';
+import { Go } from '@lynx';
 
 # Lynx 原生库
 
@@ -37,6 +38,57 @@ Lynx native library 为 Lynx runtime 提供原生模块和自定义元素。若�
 如果 library 需要提供宿主侧入口，`.node` 文件也可以暴露常规 Node-API addon
 接口。如果 library 只需要让 Lynx 能力可用，Node-API addon 接口也可以为空；加载副作用
 已经足够触发静态注册。
+
+## 示例
+
+下面两个示例都手动加载 library：`main.cjs` 在打开窗口前用 `require()` 加载构建出的
+`.node` 文件。使用 Autolink 时，这一步由 `pluginLynxtron()` 完成，见本页后面的步骤。
+
+### 原生模块
+
+`node-api-module` 通过 `LYNX_REGISTER_NATIVE_MODULE` 注册 `NativeHash` 原生模块，
+Lynx 应用通过 `NativeModules.NativeHash` 调用它。它的 Node-API addon 接口为空，加载
+`.node` 文件即可。
+
+<Go
+  example="node-api-module"
+  deepLinkUrl="lynxtron-go://showcase/open?id=@lynxtron-examples/node-api-module"
+  defaultFile="native_hash.cc"
+  defaultEntryName="main"
+  defaultTab="preview"
+  entry={['native_hash.cc', 'src/app/App.tsx', 'main.cjs']}
+  highlight={{
+    'native_hash.cc': '{216-226,230-231}',
+    'src/app/App.tsx': '{69,111,130}',
+    'main.cjs': '{14}',
+  }}
+  nativeFramework="lynxtron"
+/>
+
+### 自定义元素
+
+`system-webview` 通过 `LYNX_REGISTER_ELEMENT` 注册 `<system-webview>` 元素，在 macOS
+上基于 WKWebView，在 Windows 上基于 WebView2。Lynx 应用像使用其他元素一样渲染它。
+
+<Go
+  example="system-webview"
+  deepLinkUrl="lynxtron-go://showcase/open?id=@lynxtron-examples/system-webview"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/system-webview-7eb4e077d51a.webp"
+  defaultFile="src/app/index.tsx"
+  entry={[
+    'src/app/index.tsx',
+    'system_webview.mm',
+    'system_webview_win.cc',
+    'main.cjs',
+  ]}
+  highlight={{
+    'src/app/index.tsx': '{22}',
+    'system_webview.mm': '{8,23-27,38-40,61,80}',
+    'system_webview_win.cc': '{53,73-77,80-82,109,154}',
+    'main.cjs': '{14}',
+  }}
+  nativeFramework="lynxtron"
+/>
 
 ## 运行时边界
 
