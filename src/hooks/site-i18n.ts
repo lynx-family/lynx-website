@@ -40,6 +40,16 @@ export type SiteI18nText = Record<
   | 'sdk.since.releases'
   | 'learn.gallery'
   | 'learn.product-detail'
-  | 'learn.lynxtron-browser',
+  | 'learn.lynxtron-browser'
+  | 'learn.gallery.desc'
+  | 'learn.product-detail.desc'
+  | 'learn.lynxtron-browser.desc'
+  | 'learn.landing.title'
+  | 'learn.landing.subtitle'
+  | 'learn.landing.start'
+  | 'learn.landing.live'
+  | 'learn.landing.recording'
+  | 'learn.landing.phone'
+  | 'learn.landing.desktop',
   Record<string, string>
 >;

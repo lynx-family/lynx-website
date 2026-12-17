@@ -5,6 +5,7 @@ import { useI18n } from '../../hooks/use-i18n';
 import { useEffect, useRef } from 'react';
 import { BorderBeam } from '@/components/home-comps/border-beam';
 import { getLangPrefix } from '@route-config';
+import { LEARN_TUTORIALS } from './catalog';
 import './TutorialTabs.scss';
 
 interface TutorialTabItem {
@@ -87,20 +88,6 @@ const TutorialTabs = ({ tabs, active, className }: TutorialTabsProps) => {
   );
 };
 
-const DEFAULT_TABS = [
-  { slug: 'gallery', labelKey: 'learn.gallery', path: '/learn/gallery' },
-  {
-    slug: 'product-detail',
-    labelKey: 'learn.product-detail',
-    path: '/learn/product-detail',
-  },
-  {
-    slug: 'lynxtron-browser',
-    labelKey: 'learn.lynxtron-browser',
-    path: '/lynxtron/learn/introduction_to_browser',
-  },
-] as const;
-
 interface LearnTutorialTabsProps {
   active: string;
   className?: string;
@@ -111,7 +98,7 @@ const LearnTutorialTabs = ({ active, className }: LearnTutorialTabsProps) => {
   const t = useI18n();
   const lang = useLang();
   const langPrefix = getLangPrefix(lang);
-  const tabs: TutorialTabItem[] = DEFAULT_TABS.map((d) => ({
+  const tabs: TutorialTabItem[] = LEARN_TUTORIALS.map((d) => ({
     slug: d.slug,
     href: withBase(`${langPrefix}${d.path}`),
     label: t(d.labelKey),
