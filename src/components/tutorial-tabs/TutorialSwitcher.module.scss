@@ -1,0 +1,163 @@
+// Tutorial switcher: a breadcrumb above the tutorial's title whose last step
+// drops down a list of every tutorial by name.
+
+.switcher {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0.25rem 0 1rem;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--rp-c-text-2);
+}
+
+.separator {
+  color: var(--rp-c-text-3, var(--rp-c-text-2));
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--rp-c-text-1);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover,
+  .switcher[data-open] & {
+    background: color-mix(in srgb, var(--rp-c-text-1) 7%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--rp-c-brand);
+    outline-offset: 1px;
+  }
+}
+
+.chevron {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.7;
+  transition: transform 0.2s ease;
+
+  .switcher[data-open] & {
+    transform: rotate(180deg);
+  }
+}
+
+.menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 240px;
+  max-width: min(360px, 100%);
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--rp-c-divider-light, rgba(127, 127, 127, 0.2));
+  background: var(--rp-c-bg);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.25);
+  animation: menu-in 0.16s ease-out;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.list {
+  max-height: min(360px, 60vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+
+  li {
+    margin: 0;
+  }
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  // Set here, or rows inherit the doc body's taller line height.
+  line-height: 20px;
+  color: var(--rp-c-text-1);
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    background: color-mix(in srgb, var(--rp-c-text-1) 6%, transparent);
+    text-decoration: none;
+    outline: none;
+  }
+
+  &[aria-current] {
+    color: var(--rp-c-brand);
+    font-weight: 500;
+  }
+}
+
+.name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:global(.dark) .menu {
+  background: var(--rp-c-bg-soft, var(--rp-c-bg));
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.6);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+// Phone: the list spans the content width.
+@media (max-width: 480px) {
+  .menu {
+    right: 0;
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    animation: none;
+  }
+
+  .chevron,
+  .trigger {
+    transition: none;
+  }
+}
