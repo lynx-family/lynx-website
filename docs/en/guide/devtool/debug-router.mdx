@@ -1,0 +1,95 @@
+---
+description: 'Learn how DebugRouter shares a debugging connection across tools and how to troubleshoot Connector and Daemon errors.'
+---
+
+{/* cspell:words pkill */}
+
+# DebugRouter
+
+DebugRouter is a debugging component that connects your computer to your phone. It lets debugging tools on your computer communicate with a Lynx app on your phone. DebugRouter has two components.
+
+- **DebugRouter Connector** (`@lynx-js/debug-router-connector`) runs on your computer as part of the debugging tool. It connects to the app on your phone and exchanges debugging messages with it.
+- **DebugRouter SDK** runs on your phone as part of the Lynx app. It passes commands to the app and sends the results back to your computer.
+
+For example, when you debug a page on your computer, [Lynx DevTool](/guide/devtool.mdx) calls DebugRouter Connector to send debugging commands to the DebugRouter SDK on your phone. The SDK passes the commands to the Lynx app to execute and sends the results and logs back to the Connector. The Connector then forwards them to Lynx DevTool for processing.
+
+You can find the source code for both components at [github.com/lynx-family/debug-router](https://github.com/lynx-family/debug-router).
+
+## Debug one app with multiple tools {#architecture}
+
+DebugRouter Connector includes a Multiplexer (Mux) that lets multiple tools debug the same Lynx app at the same time.
+
+For example, you can inspect the element tree in the [Lynx DevTool](/guide/devtool.mdx) desktop app while your AI assistant reads the same page's console logs through [Lynx DevTool MCP](/ai/lynx-devtool-mcp.mdx). Other debugging tools that use DebugRouter Connector version 0.0.18 or later can debug the same app alongside these two tools.
+
+In this example, each debugging tool uses its own DebugRouter Connector to connect to the same background process (`muxDaemon`) on your computer. The Daemon maintains a single debugging connection to the Lynx app on your phone and shares it across all the tools.
+
+![Lynx DevTool, Lynx DevTool MCP, and a command-line tool each use their own Connector to share a single debugging connection to a Lynx app through the same Daemon.](https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/devtool/DebugRouter-Multiplexer-New.webp)
+
+## Troubleshoot Connector errors {#diagnosis}
+
+If a debugging tool reports an error or can't connect to your app, look for the error message or symptom below and follow the corresponding steps.
+
+### Outdated Daemon protocol {#daemon-version-too-old}
+
+You may see an error like the following. The protocol version numbers may differ.
+
+```text wrapCode
+Multiplexer daemon protocol 2 is older than current connector protocol 3,
+```
+
+Starting an older debugging tool before a newer one can cause compatibility issues. The newer tool can't connect to the Daemon started by the older tool.
+
+To fix this, start the newer tool before the older one. Follow these steps in order.
+
+1. **Quit all tools you're using to debug Lynx apps**, including the one that reported the error. Follow the steps that apply to you.
+   - Close any browser tabs used for debugging and quit the Lynx DevTool desktop app from its menu.
+   - If you ran a command-line tool, press `Ctrl+C` in its terminal.
+   - If you used Lynx DevTool MCP, stop the server in your editor or quit the editor.
+2. **Open only the tool that reported the error and try again.** If the old Daemon is idle, the Connector replaces it automatically.
+   - **If the tool connects**, you can now reopen your other debugging tools and continue debugging the same app with multiple tools at once. Older tools can also connect to the new Daemon that the newer tool started.
+   - **If you get the same error**, search your system's process list by tool name to see if any tools you quit are still running. You can also ask an AI assistant to identify processes still using the old Daemon. Quit all those processes and try again.
+
+:::tip
+If you see this error, update all the debugging tools on your computer to their latest versions. Using the latest version of DebugRouter Connector across all tools helps prevent this issue from recurring.
+:::
+
+### Cannot create or release the Daemon startup lock {#daemon-startup-lock}
+
+If the error mentions `spawn.lock` together with `EACCES`, `EPERM`, or `Failed to release file lock`, the tool may lack permission to create or delete the lock file it uses when starting the Daemon.
+
+Check whether your user account and the debugging tool have permission to create and delete the lock file. If they lack the required permissions, try running the tool as an administrator or switching to an account with more permissions and trying again.
+
+### Cannot connect to the Daemon after multiple attempts {#daemon-startup}
+
+```text wrapCode
+Failed to connect to multiplexer daemon after multiple attempts
+```
+
+The Connector couldn't start or connect to the Daemon after several attempts. Look for the first error that appears before this message in the tool's logs.
+
+- If you see `Cannot find module` followed by `multiplexer/daemon/entry` or one of its dependencies, the tool may be missing files it needs to start the Daemon. Update or reinstall the debugging tool that reported the error.
+- If the logs show the Daemon repeatedly starting or stopping, quit the other debugging tools. Open only the tool that reported the error and try connecting again. If the problem persists, follow the steps in [Other issues and feedback](#other-issues).
+
+## Other issues and feedback {#other-issues}
+
+If you encounter another issue or the steps above don't resolve it, save the error logs and quit the affected debugging tools and their background processes. You can then try to force the background Daemon to stop.
+
+**macOS and Linux**
+
+Run the following command to force the background Daemon to stop.
+
+```bash
+pkill -KILL -u "$(id -u)" -f 'muxDaemon'
+```
+
+**Windows (PowerShell)**
+
+Run the following command to force the background Daemon to stop.
+
+```powershell
+Get-CimInstance Win32_Process -Filter "SessionId = $((Get-Process -Id $PID).SessionId)" |
+  Where-Object { $_.CommandLine -match '^\S+-muxDaemon ' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+```
+
+After stopping the Daemon, restart your debugging tool and check whether the issue is resolved. Report the problem in [DebugRouter Issues](https://github.com/lynx-family/debug-router/issues). Include your operating system, tool version, steps to reproduce the issue, logs with sensitive information removed, and what happened after the restart.
