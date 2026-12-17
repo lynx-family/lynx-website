@@ -1,16 +1,17 @@
-// Option B: expressive frame. One stage per tutorial: the same 4:5
-// backdrop, the same baseline, and a device shell for the form factor.
+// Learn landing: a brand-lit header over one card per tutorial. Phone results
+// share a staggered two-column waterfall; desktop results get a full-width
+// card with the text beside them.
 
 .page {
   position: relative;
-  max-width: 1240px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 80px 32px 128px;
   isolation: isolate;
 }
 
-// Brand glow behind the header: Lynx red on one side, cyan on the other,
-// over a dot grid that fades out toward the cards.
+// Lynx red on one side, cyan on the other, over a dot grid that fades out
+// toward the cards.
 .glow {
   position: absolute;
   z-index: -1;
@@ -49,6 +50,8 @@
 
 .title {
   margin: 0 0 18px;
+  // Give descenders room inside the clipped background.
+  padding-bottom: 0.06em;
   font-size: 64px;
   font-weight: 600;
   line-height: 1.08;
@@ -62,8 +65,6 @@
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  // Give descenders room inside the clipped background.
-  padding-bottom: 0.06em;
 }
 
 .subtitle {
@@ -74,13 +75,29 @@
   color: var(--home-features-item-desc-color);
 }
 
-.rail {
+.blocks {
+  --gap: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.waterfall {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 28px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: var(--gap);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+
+  // Offset the second column so the pair reads as a waterfall, not a grid.
+  & + & {
+    margin-top: 96px;
+  }
 }
 
 .card {
@@ -89,7 +106,6 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  margin: 0;
   border-radius: 28px;
   background: var(--home-features-item-bg);
   border: var(--home-features-item-bg-border);
@@ -102,6 +118,12 @@
   &[data-device='desktop'] {
     --accent: var(--second-brand-color);
     --accent-2: #4f7cff;
+  }
+
+  &[data-wide] {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: center;
   }
 
   &:hover {
@@ -123,11 +145,15 @@
 
 .stage {
   position: relative;
-  aspect-ratio: 4 / 5;
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 56px 32px 64px;
+  container-type: inline-size;
   background:
     radial-gradient(
-      70% 60% at 50% 100%,
+      70% 55% at 50% 100%,
       color-mix(in srgb, var(--accent) 30%, transparent),
       transparent 70%
     ),
@@ -146,80 +172,61 @@
     100% 100%,
     18px 18px;
 
-  // The shared floor: every device stands on the same soft shadow.
+  // A soft floor under the device.
   &::after {
     content: '';
     position: absolute;
     left: 50%;
-    bottom: 5%;
-    width: 70%;
-    height: 6%;
+    bottom: 34px;
+    width: 64%;
+    height: 28px;
     transform: translateX(-50%);
     border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.35), transparent);
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.3), transparent);
     filter: blur(6px);
     pointer-events: none;
   }
+
+  .card[data-wide] & {
+    padding: 56px 48px;
+  }
 }
 
-.numeral {
-  position: absolute;
-  top: 14px;
-  left: 20px;
-  font-family: var(--rp-font-family-mono);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  color: var(--rp-c-text-3);
-}
-
-// Common baseline at 9% from the floor. Phones are sized by height, windows
-// by width, so both carry similar visual weight on the 4:5 stage.
-.device {
-  position: absolute;
+// The screen owns the aspect ratio, so the result fills it exactly. Device
+// chrome is drawn outside it with rings that scale with the screen, so the
+// shell keeps its proportions at every size instead of eating into the
+// content box.
+.screen {
+  position: relative;
   z-index: 1;
-  left: 50%;
-  bottom: 9%;
-  transform: translateX(-50%);
+  overflow: hidden;
+  background: #000;
+  isolation: isolate;
   transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 
   .card:hover & {
-    transform: translateX(-50%) translateY(-6px);
+    transform: translateY(-6px);
   }
 
   .card[data-device='phone'] & {
-    height: 84%;
-    padding: 6px;
-    border-radius: 30px;
-    background: linear-gradient(160deg, #3a3a3e, #0d0d0f 40%, #1c1c1f);
+    --screen-w: clamp(200px, 50cqw, 288px);
+    --bezel: calc(var(--screen-w) * 0.034);
+    width: var(--screen-w);
+    border-radius: calc(var(--screen-w) * 0.12);
     box-shadow:
-      inset 0 0 0 1px rgba(255, 255, 255, 0.12),
-      0 18px 40px -12px rgba(0, 0, 0, 0.45);
+      0 0 0 var(--bezel) #111113,
+      0 0 0 calc(var(--bezel) + 1px) rgba(255, 255, 255, 0.18),
+      0 32px 60px -20px rgba(0, 0, 0, 0.5);
   }
 
   .card[data-device='desktop'] & {
-    width: 92%;
-    padding: 1px;
+    width: 100%;
+    max-width: 760px;
     border-radius: 12px;
-    background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.5),
-      rgba(255, 255, 255, 0.08)
-    );
-    box-shadow: 0 24px 50px -16px rgba(0, 0, 0, 0.45);
-  }
-}
-
-.screen {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border-radius: 24px;
-  background: #000;
-  isolation: isolate;
-
-  .card[data-device='desktop'] & {
-    border-radius: 11px;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.4),
+      0 0 0 2px rgba(0, 0, 0, 0.12),
+      0 28px 56px -20px rgba(0, 0, 0, 0.45);
   }
 }
 
@@ -228,7 +235,11 @@
   flex: 1;
   flex-direction: column;
   gap: 8px;
-  padding: 22px 26px 26px;
+  padding: 24px 28px 28px;
+
+  .card[data-wide] & {
+    padding: 40px 44px 40px 20px;
+  }
 }
 
 .chips {
@@ -266,31 +277,43 @@
 }
 
 .name {
-  font-size: 20px;
+  margin: 0;
+  font-size: 21px;
   font-weight: 600;
   line-height: 1.35;
-  color: var(--home-showcase-item-title-color);
-  text-decoration: none;
 
-  &:hover {
+  a {
+    color: var(--home-showcase-item-title-color);
     text-decoration: none;
-    color: var(--accent);
+
+    &:hover {
+      color: var(--accent);
+      text-decoration: none;
+    }
+  }
+
+  .card[data-wide] & {
+    font-size: 26px;
   }
 }
 
 .desc {
-  flex: 1;
   margin: 0;
   font-size: 14px;
   line-height: 1.65;
   color: var(--home-showcase-item-desc-color);
+
+  .card[data-wide] & {
+    font-size: 15px;
+  }
 }
 
 .cta {
   display: inline-flex;
+  align-self: flex-start;
   align-items: center;
   gap: 6px;
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 14px;
   font-weight: 600;
   color: var(--home-showcase-item-link-color);
@@ -326,14 +349,13 @@
   }
 }
 
-// Tablet and phone: a swipeable rail of same-size cards, the next one peeking.
-@media (max-width: 960px) {
+// Tablet: the wide card stacks its result above the text.
+@media (max-width: 900px) {
   .page {
-    padding: 56px 0 104px;
+    padding: 56px 24px 104px;
   }
 
   .header {
-    padding: 0 24px;
     margin-bottom: 44px;
   }
 
@@ -341,30 +363,40 @@
     font-size: 44px;
   }
 
-  .rail {
-    display: flex;
-    gap: 20px;
-    padding: 4px 24px 24px;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: 24px;
-    scrollbar-width: none;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
+  .blocks {
+    --gap: 20px;
   }
 
-  .card {
-    // Leave the next card peeking so the rail reads as scrollable.
-    flex: 0 0 min(360px, 42vw);
-    scroll-snap-align: start;
+  .column + .column {
+    margin-top: 64px;
+  }
+
+  // Stretch, so a full-width screen has a definite width to fill.
+  .card[data-wide] {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .stage,
+  .card[data-wide] .stage {
+    padding: 40px 24px 48px;
+  }
+
+  .body,
+  .card[data-wide] .body {
+    padding: 22px 24px 26px;
+  }
+
+  .name,
+  .card[data-wide] .name {
+    font-size: 20px;
   }
 }
 
+// Phone: one column; the waterfall's stagger would only leave a gap.
 @media (max-width: 600px) {
   .page {
-    padding-top: 36px;
+    padding: 36px 16px 96px;
   }
 
   .title {
@@ -375,20 +407,24 @@
     font-size: 16px;
   }
 
-  .rail {
-    padding-inline: 16px;
-    scroll-padding-inline: 16px;
-    gap: 14px;
+  .waterfall {
+    grid-template-columns: 1fr;
   }
 
-  .card {
-    flex-basis: 84vw;
+  .column + .column {
+    margin-top: 0;
+  }
+
+  .screen {
+    .card[data-device='phone'] & {
+      --screen-w: clamp(200px, 64cqw, 260px);
+    }
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .card,
-  .device,
+  .screen,
   .arrow,
   .beam {
     transition: none;

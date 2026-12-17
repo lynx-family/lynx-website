@@ -160,12 +160,15 @@ function LiveLynxView({
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
+    // Cover the box: callers give it the design aspect ratio, so this is an
+    // exact fit, and a rounding mismatch crops a pixel instead of a gap.
     const observer = new ResizeObserver(([entry]) => {
-      setScale(entry.contentRect.width / width);
+      const box = entry.contentRect;
+      setScale(Math.max(box.width / width, box.height / height));
     });
     observer.observe(stage);
     return () => observer.disconnect();
-  }, [width]);
+  }, [width, height]);
 
   useEffect(() => {
     const stage = stageRef.current;

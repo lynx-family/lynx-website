@@ -47,7 +47,7 @@ export type SiteI18nText = Record<
   | 'learn.landing.title'
   | 'learn.landing.subtitle'
   | 'learn.landing.start'
-  | 'learn.landing.live'
+  | 'learn.landing.interactive'
   | 'learn.landing.recording'
   | 'learn.landing.phone'
   | 'learn.landing.desktop',
