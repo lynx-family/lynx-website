@@ -94,6 +94,11 @@ const DEFAULT_TABS = [
     labelKey: 'learn.product-detail',
     path: '/learn/product-detail',
   },
+  {
+    slug: 'lynxtron-browser',
+    labelKey: 'learn.lynxtron-browser',
+    path: '/lynxtron/learn/introduction_to_browser',
+  },
 ] as const;
 
 interface LearnTutorialTabsProps {

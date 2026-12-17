@@ -1,4 +1,5 @@
 import { PackageManagerTabs, Steps } from '@theme';
+import { Go } from '@lynx';
 
 # Lynx Native Libraries
 
@@ -44,6 +45,61 @@ The `.node` file can also expose a normal Node-API addon surface when the
 library needs host-side entry points. If the library only needs to make Lynx
 capabilities available, the Node-API addon surface can be empty; the load side
 effect is enough to activate static registration.
+
+## Examples
+
+Each example below loads its library by hand: `main.cjs` calls `require()` on
+the built `.node` file before it opens the window. With Autolink,
+`pluginLynxtron()` performs this loading step, as shown in the steps later on
+this page.
+
+### Native Module
+
+`node-api-module` registers the `NativeHash` native module with
+`LYNX_REGISTER_NATIVE_MODULE`, and the Lynx app calls it through
+`NativeModules.NativeHash`. Its Node-API addon surface is empty: loading the
+`.node` file is enough.
+
+<Go
+  example="node-api-module"
+  deepLinkUrl="lynxtron-go://showcase/open?id=@lynxtron-examples/node-api-module"
+  defaultFile="native_hash.cc"
+  defaultEntryName="main"
+  defaultTab="preview"
+  entry={['native_hash.cc', 'src/app/App.tsx', 'main.cjs']}
+  highlight={{
+    'native_hash.cc': '{216-226,230-231}',
+    'src/app/App.tsx': '{69,111,130}',
+    'main.cjs': '{14}',
+  }}
+  nativeFramework="lynxtron"
+/>
+
+### Custom Element
+
+`system-webview` registers the `<system-webview>` element with
+`LYNX_REGISTER_ELEMENT`, backed by WKWebView on macOS and WebView2 on Windows.
+The Lynx app renders it like any other element.
+
+<Go
+  example="system-webview"
+  deepLinkUrl="lynxtron-go://showcase/open?id=@lynxtron-examples/system-webview"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/system-webview-7eb4e077d51a.webp"
+  defaultFile="src/app/index.tsx"
+  entry={[
+    'src/app/index.tsx',
+    'system_webview.mm',
+    'system_webview_win.cc',
+    'main.cjs',
+  ]}
+  highlight={{
+    'src/app/index.tsx': '{22}',
+    'system_webview.mm': '{8,23-27,38-40,61,80}',
+    'system_webview_win.cc': '{53,73-77,80-82,109,154}',
+    'main.cjs': '{14}',
+  }}
+  nativeFramework="lynxtron"
+/>
 
 ## Runtime Boundaries
 
