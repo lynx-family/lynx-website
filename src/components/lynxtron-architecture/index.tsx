@@ -184,7 +184,8 @@ export function LynxtronArchitecture() {
   const legendX = { carry: 24, change: 150, move: 260 };
 
   return (
-    <figure className={styles.figure}>
+    // Focusable so keyboard users can scroll the diagram on narrow screens.
+    <figure className={styles.figure} tabIndex={0} aria-label={t.label}>
       <svg
         viewBox="0 0 760 600"
         role="img"

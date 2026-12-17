@@ -5,6 +5,8 @@ import { useI18n } from '../../hooks/use-i18n';
 import { useEffect, useRef } from 'react';
 import { BorderBeam } from '@/components/home-comps/border-beam';
 import { getLangPrefix } from '@route-config';
+import { LEARN_TUTORIALS } from './catalog';
+import { TutorialSwitcher } from './TutorialSwitcher';
 import './TutorialTabs.scss';
 
 interface TutorialTabItem {
@@ -87,31 +89,28 @@ const TutorialTabs = ({ tabs, active, className }: TutorialTabsProps) => {
   );
 };
 
-const DEFAULT_TABS = [
-  { slug: 'gallery', labelKey: 'learn.gallery', path: '/learn/gallery' },
-  {
-    slug: 'product-detail',
-    labelKey: 'learn.product-detail',
-    path: '/learn/product-detail',
-  },
-] as const;
-
 interface LearnTutorialTabsProps {
   active: string;
   className?: string;
 }
 
-/** Convenience wrapper that resolves labels via i18n and prefixes locale. */
+/**
+ * The tutorial navigation at the top of each Learn tutorial. It renders the
+ * tutorial switcher; Markdown output keeps the plain list of tutorials.
+ */
 const LearnTutorialTabs = ({ active, className }: LearnTutorialTabsProps) => {
   const t = useI18n();
   const lang = useLang();
   const langPrefix = getLangPrefix(lang);
-  const tabs: TutorialTabItem[] = DEFAULT_TABS.map((d) => ({
-    slug: d.slug,
-    href: withBase(`${langPrefix}${d.path}`),
-    label: t(d.labelKey),
-  }));
-  return <TutorialTabs tabs={tabs} active={active} className={className} />;
+  if (import.meta.env.SSG_MD) {
+    const tabs: TutorialTabItem[] = LEARN_TUTORIALS.map((d) => ({
+      slug: d.slug,
+      href: withBase(`${langPrefix}${d.path}`),
+      label: t(d.labelKey),
+    }));
+    return <TutorialTabs tabs={tabs} active={active} className={className} />;
+  }
+  return <TutorialSwitcher active={active} className={className} />;
 };
 
 export { TutorialTabs, LearnTutorialTabs };

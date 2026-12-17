@@ -38,7 +38,17 @@ export type SiteI18nText = Record<
   | 'sdk.since.ahead'
   | 'sdk.since.description'
   | 'sdk.since.releases'
+  | 'nav.learn'
   | 'learn.gallery'
-  | 'learn.product-detail',
+  | 'learn.product-detail'
+  | 'learn.lynxtron-browser'
+  | 'learn.gallery.desc'
+  | 'learn.product-detail.desc'
+  | 'learn.lynxtron-browser.desc'
+  | 'learn.gallery.name'
+  | 'learn.product-detail.name'
+  | 'learn.lynxtron-browser.name'
+  | 'learn.showcase.start'
+  | 'learn.switcher.label',
   Record<string, string>
 >;
