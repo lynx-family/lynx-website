@@ -608,9 +608,21 @@ Other factors with higher priority may cause the hot zone modification to fail, 
 ignore-focus?: boolean
 ```
 
-Specify whether to not grab focus when touching the target node. By default, the node grabs focus when clicking on it, which can achieve a similar effect of not closing the keyboard when clicking other areas.
+Set `ignore-focus={true}` to preserve the current focus when the user taps this node. An unset `ignore-focus` inherits from the parent. Set `ignore-focus={false}` on a child to override an inherited `true` and restore normal touch focus handling.
 
-This property supports inheritance, that is, when `ignore-focus` is not set on a child node, it will inherit the `ignore-focus` value of the parent node.
+In this example, tap the [`<input>`](./input.mdx) to focus it and open the software keyboard. Tapping the first region keeps the input focused and the keyboard open. Tapping the second region follows normal focus handling. If the input loses focus as a result, the keyboard closes.
+
+```tsx
+<view>
+  <input placeholder="Tap to open the keyboard" />
+  <view ignore-focus={true}>
+    <text>Keep the input focused</text>
+    <view ignore-focus={false}>
+      <text>Use normal focus handling</text>
+    </view>
+  </view>
+</view>
+```
 
 ### `ios-enable-simultaneous-touch` <IOSOnly />
 

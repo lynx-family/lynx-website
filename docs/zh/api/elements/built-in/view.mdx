@@ -608,9 +608,21 @@ hit-slop?: object | string
 ignore-focus?: boolean
 ```
 
-指定触摸在目标节点上时是否不抢占焦点，默认点击在节点上时节点会抢占焦点，可以实现类似点击其他区域时键盘不收起的效果。
+设置 `ignore-focus={true}` 后，点击该节点会保留当前焦点。子节点未设置 `ignore-focus` 时会继承父节点的值。子节点可以设置 `ignore-focus={false}` 覆盖继承的 `true`，恢复常规触摸焦点处理。
 
-该属性支持继承，即子节点未设置 `ignore-focus` 时，会继承父节点的 `ignore-focus` 值。
+在下面的示例中，先点击 [`<input>`](./input.mdx) 聚焦并弹起软键盘。点击第一个区域时，输入框保持焦点，键盘保持弹起。点击第二个区域时，按常规规则处理焦点。如果输入框因此失焦，键盘就会收起。
+
+```tsx
+<view>
+  <input placeholder="点击弹起键盘" />
+  <view ignore-focus={true}>
+    <text>保持输入框焦点</text>
+    <view ignore-focus={false}>
+      <text>按常规规则处理焦点</text>
+    </view>
+  </view>
+</view>
+```
 
 ### `ios-enable-simultaneous-touch` <IOSOnly />
 
