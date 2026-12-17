@@ -57,6 +57,51 @@ function ensureRuntime() {
   return (runtime ??= import('@lynx-js/web-core/client'));
 }
 
+/**
+ * Makes a list item report its unscaled size to Lynx for Web's waterfall list.
+ *
+ * The waterfall positions items from `getBoundingClientRect()`, which includes
+ * the scale this host applies to the whole view, while the items themselves lay
+ * out unscaled, so the list stacks them by their shrunken heights and they
+ * overlap. Dividing by the current scale restores the layout size. Drop this
+ * once `@lynx-js/web-elements` measures items by their layout size.
+ */
+function reportUnscaledSize(item: Element, getScale: () => number) {
+  Object.defineProperty(item, 'getBoundingClientRect', {
+    configurable: true,
+    value(this: Element) {
+      const rect = Element.prototype.getBoundingClientRect.call(this);
+      const scale = getScale();
+      if (!scale || scale === 1) return rect;
+      return new DOMRect(
+        rect.x,
+        rect.y,
+        rect.width / scale,
+        rect.height / scale,
+      );
+    },
+  });
+}
+
+function watchListItems(root: ShadowRoot, getScale: () => number) {
+  const patch = (node: Node) => {
+    if (node instanceof Element && node.localName === 'list-item') {
+      reportUnscaledSize(node, getScale);
+    }
+    if (node instanceof Element || node instanceof DocumentFragment) {
+      node
+        .querySelectorAll('list-item')
+        .forEach((item) => reportUnscaledSize(item, getScale));
+    }
+  };
+  patch(root);
+  const observer = new MutationObserver((records) => {
+    for (const record of records) record.addedNodes.forEach(patch);
+  });
+  observer.observe(root, { childList: true, subtree: true });
+  return observer;
+}
+
 function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -154,6 +199,8 @@ function LiveLynxView({
 }: LiveLynxViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
+  const scaleRef = useRef(0);
+  scaleRef.current = scale;
   const [rendered, setRendered] = useState(false);
   const [view, setView] = useState<HTMLElement | null>(null);
   const callbacks = useRef({ onRendered, onFailed });
@@ -180,6 +227,7 @@ function LiveLynxView({
     let element: HTMLElement | null = null;
     let poll = 0;
     let settle = 0;
+    let items: MutationObserver | null = null;
     const fail = () => {
       if (!disposed) callbacks.current.onFailed();
     };
@@ -209,9 +257,11 @@ function LiveLynxView({
         // page root appears once the bundle has rendered.
         const startedAt = performance.now();
         poll = window.setInterval(() => {
-          const page = element?.shadowRoot?.querySelector(
-            '[part="page"], [lynx-tag="page"]',
-          );
+          const root = element?.shadowRoot;
+          if (root && !items) {
+            items = watchListItems(root, () => scaleRef.current);
+          }
+          const page = root?.querySelector('[part="page"], [lynx-tag="page"]');
           if (page) {
             window.clearInterval(poll);
             settle = window.setTimeout(() => {
@@ -230,6 +280,7 @@ function LiveLynxView({
       disposed = true;
       window.clearInterval(poll);
       window.clearTimeout(settle);
+      items?.disconnect();
       element?.removeEventListener('error', fail);
       element?.remove();
       setView(null);
