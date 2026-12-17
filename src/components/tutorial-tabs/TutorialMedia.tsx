@@ -12,7 +12,6 @@ interface TutorialMediaProps {
   preview: LearnTutorialPreview;
   /** Accessible description of the result. */
   label: string;
-  onKindChange?: (kind: MediaKind) => void;
 }
 
 interface ExampleMetadata {
@@ -114,15 +113,11 @@ function prefersReducedMotion() {
  *
  * The media fills its parent, which owns the size and aspect ratio.
  */
-function TutorialMedia({ preview, label, onKindChange }: TutorialMediaProps) {
+function TutorialMedia({ preview, label }: TutorialMediaProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [kind, setKind] = useState<MediaKind>('pending');
   const [liveSrc, setLiveSrc] = useState<string | null>(null);
-
-  useEffect(() => {
-    onKindChange?.(kind);
-  }, [kind, onKindChange]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -324,4 +319,4 @@ function LiveLynxView({
 }
 
 export { TutorialMedia };
-export type { MediaKind, TutorialMediaProps };
+export type { TutorialMediaProps };

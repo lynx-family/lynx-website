@@ -1,18 +1,16 @@
-// Tutorial showcase: devices over one shared texture, with no card per
-// tutorial. Phone results pair up in two columns; desktop results take a full
-// row. `section` is the page-section size; `menu` is the compact form inside
-// the tutorial switcher.
+// Tutorial showcase. It keeps the home page's original
+// tutorial layout and type: 270px phone mockups 86px apart, left-aligned text
+// under each. Desktop results follow at the width of the phone row. Behind
+// everything sits one shared texture, and each device has a glow of its own.
 
 .root {
-  --gap-x: 40px;
-  --gap-y: 56px;
-  --phone-w: clamp(150px, 26cqw, 232px);
-  --desktop-max: 560px;
+  // Width of the phone mockup; its padding, height, and radii scale with it.
+  --phone-w: 270px;
+  --phone-gap: 86px;
   position: relative;
-  width: 100%;
-  max-width: 920px;
-  margin: 0 auto;
-  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   isolation: isolate;
 
   // The shared texture: a dot grid lit by the brand colors, fading out at
@@ -21,21 +19,21 @@
     content: '';
     position: absolute;
     z-index: -1;
-    inset: -48px -24px;
+    inset: -48px -120px;
     pointer-events: none;
     background:
       radial-gradient(
-        32% 30% at 28% 26%,
+        30% 26% at 30% 24%,
         color-mix(in srgb, var(--major-brand-color) 16%, transparent),
         transparent 70%
       ),
       radial-gradient(
-        30% 28% at 74% 22%,
+        28% 24% at 70% 20%,
         color-mix(in srgb, var(--gradient-brand-color) 14%, transparent),
         transparent 70%
       ),
       radial-gradient(
-        40% 30% at 50% 82%,
+        36% 26% at 50% 80%,
         color-mix(in srgb, var(--second-brand-color) 16%, transparent),
         transparent 70%
       ),
@@ -52,349 +50,200 @@
     -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent);
     mask-image: radial-gradient(closest-side, #000 55%, transparent);
   }
-
-  &[data-variant='menu'] {
-    --gap-x: 24px;
-    --gap-y: 28px;
-    --phone-w: clamp(104px, 22cqw, 150px);
-    --desktop-max: 100%;
-    max-width: none;
-
-    &::before {
-      inset: 0;
-      -webkit-mask-image: none;
-      mask-image: none;
-      opacity: 0.7;
-    }
-  }
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gap-y) var(--gap-x);
+.phones,
+.wides {
+  display: flex;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.phones {
+  gap: var(--phone-gap);
+  padding-bottom: 20px;
+}
+
+.wides {
+  flex-direction: column;
+  gap: 48px;
+  width: calc(var(--phone-w) * 2 + var(--phone-gap));
+  max-width: 100%;
+  margin-top: 36px;
+}
+
 .item {
   --accent: var(--major-brand-color);
-  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 24px;
+  align-items: start;
   margin: 0;
-  text-align: center;
 
   &[data-device='desktop'] {
     --accent: var(--second-brand-color);
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    align-items: center;
-    gap: 40px;
-    text-align: start;
   }
 }
 
+// Holds the device and lights it from behind with a glow in the tutorial's
+// accent color.
 .stage {
   position: relative;
+  align-self: stretch;
   display: flex;
   justify-content: center;
-  width: 100%;
+  margin-bottom: 42px;
 
-  // A glow in the tutorial's accent behind the device, and a soft floor.
   &::before {
     content: '';
     position: absolute;
     z-index: -1;
-    inset: 12% 6% -4%;
+    // Wider than the device, so the light spills out around it.
+    inset: 4% -40% -8%;
     border-radius: 50%;
     background: radial-gradient(
       closest-side,
-      color-mix(in srgb, var(--accent) 26%, transparent),
+      color-mix(in srgb, var(--accent) 30%, transparent),
       transparent
     );
     filter: blur(18px);
     opacity: 0.8;
-    transition: opacity 0.35s ease;
+    pointer-events: none;
   }
 }
 
-// The screen owns the aspect ratio, so the result fills it exactly. Device
-// chrome is drawn outside it with rings that scale with the screen.
-.screen {
-  position: relative;
+// The home page's phone mockup, drawn by `--home-showcase-mobile-bg`.
+.frame {
   overflow: hidden;
-  background: #000;
-  isolation: isolate;
-  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  box-sizing: border-box;
 
   .item[data-device='phone'] & {
-    --bezel: calc(var(--phone-w) * 0.034);
     width: var(--phone-w);
-    border-radius: calc(var(--phone-w) * 0.12);
-    box-shadow:
-      0 0 0 var(--bezel) #111113,
-      0 0 0 calc(var(--bezel) + 1px) rgba(255, 255, 255, 0.18),
-      0 28px 50px -24px rgba(0, 0, 0, 0.55);
+    height: calc(var(--phone-w) * 590 / 270);
+    padding: calc(var(--phone-w) * 5 / 270);
+    border-radius: calc(var(--phone-w) * 22 / 270);
+    background: var(--home-showcase-mobile-bg);
+    background-size: 100% auto;
   }
 
   .item[data-device='desktop'] & {
     width: 100%;
-    max-width: var(--desktop-max);
     border-radius: 10px;
     box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.4),
-      0 0 0 2px rgba(0, 0, 0, 0.12),
-      0 24px 50px -22px rgba(0, 0, 0, 0.5);
+      0 0 0 1px rgba(127, 127, 127, 0.25),
+      0 24px 50px -24px rgba(0, 0, 0, 0.45);
   }
 }
 
-.text {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  max-width: 340px;
+.screen {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
 
-  .item[data-device='desktop'] & {
-    align-items: flex-start;
-  }
-}
-
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 10px;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--rp-c-text-3, var(--rp-c-text-2));
-}
-
-.kind {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-
-  &[data-kind='live'] {
-    color: #1f9d55;
-
-    &::before {
-      content: '';
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: currentColor;
-      animation: pulse 1.8s ease-in-out infinite;
-    }
+  .item[data-device='phone'] & {
+    border-radius: calc(var(--phone-w) * 26 / 270);
   }
 }
 
 .name {
   margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.35;
+  padding-bottom: 8px;
   color: var(--home-showcase-item-title-color);
-}
-
-.link {
-  color: inherit;
-  text-decoration: none;
-  transition: color 0.2s ease;
-
-  &:hover {
-    text-decoration: none;
-  }
-
-  // Stretched over the entry, so the device is part of the target.
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-  }
-
-  &:focus-visible {
-    outline: none;
-
-    &::after {
-      border-radius: 16px;
-      outline: 2px solid var(--accent);
-      outline-offset: 6px;
-    }
-  }
+  font-size: 18px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 24px;
 }
 
 .desc {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.65;
+  display: -webkit-box;
+  max-width: var(--phone-w);
+  // A margin, not padding: padding inside a clamped box shows the next line.
+  margin: 0 0 8px;
+  overflow: hidden;
   color: var(--home-showcase-item-desc-color);
-}
-
-.cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
   font-size: 14px;
-  font-weight: 600;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+
+  .item[data-device='desktop'] & {
+    max-width: none;
+  }
+}
+
+.link {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.link {
   color: var(--home-showcase-item-link-color);
-}
+  text-decoration: none;
+  transition: opacity 0.2s ease;
 
-.arrow {
-  display: inline-block;
-  transition: transform 0.25s ease;
-}
-
-.item:not([data-current]):hover {
-  .screen {
-    transform: translateY(-6px);
-  }
-
-  .stage::before {
-    opacity: 1;
-  }
-
-  .link {
-    color: var(--accent);
-  }
-
-  .arrow {
-    transform: translateX(4px);
+  &:hover {
+    opacity: 0.8;
+    text-decoration: none;
   }
 }
 
-// The tutorial being read: shown, but plainly not a destination.
-.item[data-current] {
-  .screen {
-    opacity: 0.55;
-  }
+// Tablet: centered, as the home page's tutorials were.
+@media (max-width: 1015px) {
+  .root {
+    width: 100%;
+    padding: 0 40px;
+    box-sizing: border-box;
 
-  .stage::before {
-    opacity: 0.3;
-  }
-
-  .cta {
-    color: var(--rp-c-text-2);
-    font-weight: 500;
-  }
-}
-
-:global(.dark) .kind[data-kind='live'] {
-  color: #3ddc84;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-// Menu: compact type, and on a wide panel all tutorials share one row.
-.root[data-variant='menu'] {
-  .item {
-    gap: 14px;
-  }
-
-  .item[data-device='desktop'] {
-    gap: 24px;
-  }
-
-  .name {
-    font-size: 15px;
-  }
-
-  .desc {
-    display: -webkit-box;
-    overflow: hidden;
-    font-size: 13px;
-    line-height: 1.55;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
-  .cta {
-    font-size: 13px;
-  }
-}
-
-// Custom properties are set on the grid: a container query styles only the
-// container's descendants.
-@container (max-width: 640px) {
-  .grid {
-    --gap-x: 20px;
-    --gap-y: 40px;
-    --phone-w: clamp(120px, 38cqw, 200px);
-  }
-
-  .root[data-variant='menu'] .grid {
-    --gap-x: 16px;
-    --gap-y: 24px;
-    --phone-w: clamp(96px, 34cqw, 150px);
-    --desktop-max: 360px;
-  }
-
-  .item[data-device='desktop'] {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    text-align: center;
-  }
-
-  .item[data-device='desktop'] .text {
-    align-items: center;
-  }
-
-  .name {
-    font-size: 17px;
-  }
-
-  .desc {
-    font-size: 13px;
-  }
-}
-
-// Menu on a panel wide enough: every tutorial shares one row. It comes after
-// the narrow rules so its sizes win where both apply.
-@container (min-width: 520px) {
-  .root[data-variant='menu'] {
-    .grid {
-      --phone-w: clamp(84px, 16cqw, 140px);
-      grid-template-columns: 1fr 1fr 2fr;
-      align-items: end;
+    .item {
+      align-items: center;
     }
 
-    .item[data-device='desktop'] {
-      grid-column: auto;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 14px;
+    .name,
+    .desc {
       text-align: center;
     }
+  }
+}
 
-    .item[data-device='desktop'] .text {
-      align-items: center;
+// Phone: the phones scroll sideways, the first centered and the next
+// peeking, as the home page's tutorials did.
+@media (max-width: 500px) {
+  .root {
+    padding: 0;
+
+    &::before {
+      inset: -32px 0;
+    }
+
+    .phones {
+      width: 100%;
+      overflow-x: auto;
+      gap: 24px;
+      padding-right: calc(50% - var(--phone-w) / 2);
+      padding-left: calc(50% - var(--phone-w) / 2);
+      box-sizing: border-box;
+    }
+
+    .item {
+      flex-shrink: 0;
+    }
+
+    .wides {
+      width: 100%;
+      padding: 0 24px;
+      box-sizing: border-box;
     }
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .screen,
-  .arrow,
-  .link,
-  .stage::before {
+  .link {
     transition: none;
-  }
-
-  .kind[data-kind='live']::before {
-    animation: none;
   }
 }

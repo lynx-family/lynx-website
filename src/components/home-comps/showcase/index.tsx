@@ -80,7 +80,7 @@ export const ShowCase = ({
         <div className={styles['try-title']}>{tryTitle[lang]}</div>
         <p className={styles['try-subtitle']}>{trySubtitle[lang]}</p>
       </div>
-      <TutorialShowcase className={styles.tutorials} />
+      <TutorialShowcase />
     </div>
   );
 };
