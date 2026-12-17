@@ -825,7 +825,7 @@ export declare class StorageModule {
 npm run codegen
 ```
 
-Codegen 只会创建一次 `shared/nativeModule/StorageModule.cc`，后续运行会保留该文件；TypeScript facade、注册源码、iOS wrapper 和符号保留 header、Lynxtron 注册源码则会重新生成。新增、删除或重命名方法后，需要先重新运行 codegen，再自行同步这个被保留 C++ 文件中的 callback 和 export。重命名模块 class 时，需要先重命名或删除旧的 `<ModuleName>.cc`，并清理旧模块对应的生成文件，再重新运行 codegen；codegen 不会自动删除残留的模块文件。
+Codegen 只会创建一次 `shared/nativeModule/StorageModule.cc`，后续运行会保留该文件；TypeScript facade、注册源码、iOS wrapper 和符号保留 header、Lynxtron 注册源码则会重新生成。新增、删除或重命名方法后，需要先重新运行 codegen，再自行同步这个被保留 C++ 文件中的 callback 和 export。如果给模块改名，请同步更新 `.cc` 文件名、其中的 `extern "C"` 函数名 `LynxAutolinkCreate<ModuleName>`，以及 `lynx.lib.json` 中各移动端对应的 `nodeApiAddons[].name`，清理旧模块的生成文件后再运行 codegen。
 
 #### 只实现一次模块
 
@@ -886,7 +886,7 @@ extern "C" napi_value LynxAutolinkCreateStorageModule(
 {
   "platforms": {
     "android": {
-      "packageName": "com.example.storage",
+      "packageName": "com.example.lynxstorage",
       "sourceDir": "android",
       "providerClassName": null,
       "nodeApiAddons": [
@@ -899,12 +899,12 @@ extern "C" napi_value LynxAutolinkCreateStorageModule(
     },
     "ios": {
       "sourceDir": "ios",
-      "podspecPath": "ios/lynx-storage.podspec",
+      "podspecPath": "ios/example-lynx-storage.podspec",
       "nodeApiAddons": [
         {
           "name": "StorageModule",
-          "podName": "lynx-storage",
-          "podspecPath": "ios/lynx-storage.podspec",
+          "podName": "example-lynx-storage",
+          "podspecPath": "ios/example-lynx-storage.podspec",
           "addonUseHeader": "addon_use.h"
         }
       ]

@@ -825,7 +825,7 @@ Run codegen after changing the declaration:
 npm run codegen
 ```
 
-Codegen creates `shared/nativeModule/StorageModule.cc` once and preserves it on later runs. It regenerates the TypeScript facade, registration source, iOS wrapper and symbol-retention header, and Lynxtron registration source. When you add, remove, or rename a method, rerun codegen and then update the callbacks and exports in the preserved C++ file yourself. When you rename the module class, rename or remove the old `<ModuleName>.cc` and remove the old module's generated files before rerunning codegen; codegen does not delete stale module files automatically.
+Codegen creates `shared/nativeModule/StorageModule.cc` once and preserves it on later runs. It regenerates the TypeScript facade, registration source, iOS wrapper and symbol-retention header, and Lynxtron registration source. When you add, remove, or rename a method, rerun codegen and then update the callbacks and exports in the preserved C++ file yourself. If you rename the module, update the `.cc` filename, its `extern "C"` function `LynxAutolinkCreate<ModuleName>`, and the matching `nodeApiAddons[].name` for each mobile platform in `lynx.lib.json`, then remove the old generated files before rerunning codegen.
 
 #### Implement the Module Once
 
@@ -886,7 +886,7 @@ Do not put `napi_module_register`, constructors, or platform loader code in this
 {
   "platforms": {
     "android": {
-      "packageName": "com.example.storage",
+      "packageName": "com.example.lynxstorage",
       "sourceDir": "android",
       "providerClassName": null,
       "nodeApiAddons": [
@@ -899,12 +899,12 @@ Do not put `napi_module_register`, constructors, or platform loader code in this
     },
     "ios": {
       "sourceDir": "ios",
-      "podspecPath": "ios/lynx-storage.podspec",
+      "podspecPath": "ios/example-lynx-storage.podspec",
       "nodeApiAddons": [
         {
           "name": "StorageModule",
-          "podName": "lynx-storage",
-          "podspecPath": "ios/lynx-storage.podspec",
+          "podName": "example-lynx-storage",
+          "podspecPath": "ios/example-lynx-storage.podspec",
           "addonUseHeader": "addon_use.h"
         }
       ]
