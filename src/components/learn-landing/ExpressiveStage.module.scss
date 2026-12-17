@@ -1,0 +1,400 @@
+// Option B: expressive frame. One stage per tutorial: the same 4:5
+// backdrop, the same baseline, and a device shell for the form factor.
+
+.page {
+  position: relative;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 80px 32px 128px;
+  isolation: isolate;
+}
+
+// Brand glow behind the header: Lynx red on one side, cyan on the other,
+// over a dot grid that fades out toward the cards.
+.glow {
+  position: absolute;
+  z-index: -1;
+  inset: -64px 0 auto;
+  height: 640px;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      40% 50% at 22% 30%,
+      color-mix(in srgb, var(--major-brand-color) 20%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      36% 46% at 78% 24%,
+      color-mix(in srgb, var(--second-brand-color) 22%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--rp-c-text-1) 14%, transparent) 1px,
+      transparent 1.5px
+    );
+  background-size:
+    100% 100%,
+    100% 100%,
+    22px 22px;
+  -webkit-mask-image: radial-gradient(60% 70% at 50% 30%, #000, transparent);
+  mask-image: radial-gradient(60% 70% at 50% 30%, #000, transparent);
+}
+
+.header {
+  max-width: 760px;
+  margin: 0 auto 64px;
+  text-align: center;
+}
+
+.title {
+  margin: 0 0 18px;
+  font-size: 64px;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  background: linear-gradient(
+    100deg,
+    var(--home-title-color) 20%,
+    var(--major-brand-color) 62%,
+    var(--gradient-brand-color) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  // Give descenders room inside the clipped background.
+  padding-bottom: 0.06em;
+}
+
+.subtitle {
+  margin: 0;
+  text-wrap: balance;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--home-features-item-desc-color);
+}
+
+.rail {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  --accent: var(--major-brand-color);
+  --accent-2: var(--gradient-brand-color);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border-radius: 28px;
+  background: var(--home-features-item-bg);
+  border: var(--home-features-item-bg-border);
+  overflow: hidden;
+  isolation: isolate;
+  transition:
+    transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.35s ease;
+
+  &[data-device='desktop'] {
+    --accent: var(--second-brand-color);
+    --accent-2: #4f7cff;
+  }
+
+  &:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 28px 60px -30px
+      color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+}
+
+.beam {
+  border-radius: 28px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+
+  .card:hover & {
+    opacity: 1;
+  }
+}
+
+.stage {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      70% 60% at 50% 100%,
+      color-mix(in srgb, var(--accent) 30%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      50% 50% at 85% 10%,
+      color-mix(in srgb, var(--accent-2) 22%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--rp-c-text-1) 10%, transparent) 1px,
+      transparent 1.5px
+    );
+  background-size:
+    100% 100%,
+    100% 100%,
+    18px 18px;
+
+  // The shared floor: every device stands on the same soft shadow.
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 5%;
+    width: 70%;
+    height: 6%;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.35), transparent);
+    filter: blur(6px);
+    pointer-events: none;
+  }
+}
+
+.numeral {
+  position: absolute;
+  top: 14px;
+  left: 20px;
+  font-family: var(--rp-font-family-mono);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--rp-c-text-3);
+}
+
+// Common baseline at 9% from the floor. Phones are sized by height, windows
+// by width, so both carry similar visual weight on the 4:5 stage.
+.device {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 9%;
+  transform: translateX(-50%);
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  .card:hover & {
+    transform: translateX(-50%) translateY(-6px);
+  }
+
+  .card[data-device='phone'] & {
+    height: 84%;
+    padding: 6px;
+    border-radius: 30px;
+    background: linear-gradient(160deg, #3a3a3e, #0d0d0f 40%, #1c1c1f);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+      0 18px 40px -12px rgba(0, 0, 0, 0.45);
+  }
+
+  .card[data-device='desktop'] & {
+    width: 92%;
+    padding: 1px;
+    border-radius: 12px;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.5),
+      rgba(255, 255, 255, 0.08)
+    );
+    box-shadow: 0 24px 50px -16px rgba(0, 0, 0, 0.45);
+  }
+}
+
+.screen {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 24px;
+  background: #000;
+  isolation: isolate;
+
+  .card[data-device='desktop'] & {
+    border-radius: 11px;
+  }
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 26px 26px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--rp-c-text-2);
+  background: color-mix(in srgb, var(--rp-c-text-1) 6%, transparent);
+
+  &[data-kind='live'] {
+    color: #1f9d55;
+    background: rgba(61, 220, 132, 0.14);
+
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+  }
+}
+
+.name {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--home-showcase-item-title-color);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: none;
+    color: var(--accent);
+  }
+}
+
+.desc {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--home-showcase-item-desc-color);
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--home-showcase-item-link-color);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: none;
+  }
+}
+
+.arrow {
+  display: inline-block;
+  transition: transform 0.25s ease;
+
+  .card:hover & {
+    transform: translateX(4px);
+  }
+}
+
+:global(.dark) {
+  .stage::after {
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.7), transparent);
+  }
+
+  .chip[data-kind='live'] {
+    color: #3ddc84;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+// Tablet and phone: a swipeable rail of same-size cards, the next one peeking.
+@media (max-width: 960px) {
+  .page {
+    padding: 56px 0 104px;
+  }
+
+  .header {
+    padding: 0 24px;
+    margin-bottom: 44px;
+  }
+
+  .title {
+    font-size: 44px;
+  }
+
+  .rail {
+    display: flex;
+    gap: 20px;
+    padding: 4px 24px 24px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 24px;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .card {
+    // Leave the next card peeking so the rail reads as scrollable.
+    flex: 0 0 min(360px, 42vw);
+    scroll-snap-align: start;
+  }
+}
+
+@media (max-width: 600px) {
+  .page {
+    padding-top: 36px;
+  }
+
+  .title {
+    font-size: 34px;
+  }
+
+  .subtitle {
+    font-size: 16px;
+  }
+
+  .rail {
+    padding-inline: 16px;
+    scroll-padding-inline: 16px;
+    gap: 14px;
+  }
+
+  .card {
+    flex-basis: 84vw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .device,
+  .arrow,
+  .beam {
+    transition: none;
+  }
+
+  .chip[data-kind='live']::before {
+    animation: none;
+  }
+}
