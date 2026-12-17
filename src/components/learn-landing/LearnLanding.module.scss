@@ -1,12 +1,12 @@
 // Learn landing: a brand-lit header over one card per tutorial. Phone results
-// share a staggered two-column waterfall; desktop results get a full-width
+// share two aligned columns; desktop results get a full-width
 // card with the text beside them.
 
 .page {
   position: relative;
-  max-width: 1180px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 80px 32px 128px;
+  padding: 64px 32px 112px;
   isolation: isolate;
 }
 
@@ -44,7 +44,7 @@
 
 .header {
   max-width: 760px;
-  margin: 0 auto 64px;
+  margin: 0 auto 48px;
   text-align: center;
 }
 
@@ -52,7 +52,7 @@
   margin: 0 0 18px;
   // Give descenders room inside the clipped background.
   padding-bottom: 0.06em;
-  font-size: 64px;
+  font-size: 56px;
   font-weight: 600;
   line-height: 1.08;
   letter-spacing: -0.03em;
@@ -70,22 +70,21 @@
 .subtitle {
   margin: 0;
   text-wrap: balance;
-  font-size: 18px;
+  font-size: 17px;
   line-height: 1.6;
   color: var(--home-features-item-desc-color);
 }
 
 .blocks {
-  --gap: 28px;
+  --gap: 24px;
   display: flex;
   flex-direction: column;
   gap: var(--gap);
 }
 
-.waterfall {
+.columns {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  align-items: start;
   gap: var(--gap);
 }
 
@@ -94,9 +93,9 @@
   flex-direction: column;
   gap: var(--gap);
 
-  // Offset the second column so the pair reads as a waterfall, not a grid.
-  & + & {
-    margin-top: 96px;
+  // The last card fills the column, so both columns end on one line.
+  > :last-child {
+    flex: 1;
   }
 }
 
@@ -148,8 +147,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100%;
-  padding: 56px 32px 64px;
+  padding: 40px 28px 48px;
   container-type: inline-size;
   background:
     radial-gradient(
@@ -177,9 +175,9 @@
     content: '';
     position: absolute;
     left: 50%;
-    bottom: 34px;
-    width: 64%;
-    height: 28px;
+    bottom: 24px;
+    width: 60%;
+    height: 24px;
     transform: translateX(-50%);
     border-radius: 50%;
     background: radial-gradient(closest-side, rgba(0, 0, 0, 0.3), transparent);
@@ -187,8 +185,10 @@
     pointer-events: none;
   }
 
+  // In a wide card the stage fills the row height beside the text.
   .card[data-wide] & {
-    padding: 56px 48px;
+    height: 100%;
+    padding: 40px 36px;
   }
 }
 
@@ -209,7 +209,7 @@
   }
 
   .card[data-device='phone'] & {
-    --screen-w: clamp(200px, 50cqw, 288px);
+    --screen-w: clamp(180px, 44cqw, 232px);
     --bezel: calc(var(--screen-w) * 0.034);
     width: var(--screen-w);
     border-radius: calc(var(--screen-w) * 0.12);
@@ -221,8 +221,8 @@
 
   .card[data-device='desktop'] & {
     width: 100%;
-    max-width: 760px;
-    border-radius: 12px;
+    max-width: 600px;
+    border-radius: 10px;
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.4),
       0 0 0 2px rgba(0, 0, 0, 0.12),
@@ -235,10 +235,10 @@
   flex: 1;
   flex-direction: column;
   gap: 8px;
-  padding: 24px 28px 28px;
+  padding: 20px 24px 24px;
 
   .card[data-wide] & {
-    padding: 40px 44px 40px 20px;
+    padding: 32px 36px 32px 12px;
   }
 }
 
@@ -278,7 +278,7 @@
 
 .name {
   margin: 0;
-  font-size: 21px;
+  font-size: 19px;
   font-weight: 600;
   line-height: 1.35;
 
@@ -293,11 +293,13 @@
   }
 
   .card[data-wide] & {
-    font-size: 26px;
+    font-size: 22px;
   }
 }
 
 .desc {
+  // Absorb extra height so calls to action line up across a row.
+  flex: 1;
   margin: 0;
   font-size: 14px;
   line-height: 1.65;
@@ -367,10 +369,6 @@
     --gap: 20px;
   }
 
-  .column + .column {
-    margin-top: 64px;
-  }
-
   // Stretch, so a full-width screen has a definite width to fill.
   .card[data-wide] {
     display: flex;
@@ -393,7 +391,7 @@
   }
 }
 
-// Phone: one column; the waterfall's stagger would only leave a gap.
+// Phone: one column.
 @media (max-width: 600px) {
   .page {
     padding: 36px 16px 96px;
@@ -407,17 +405,13 @@
     font-size: 16px;
   }
 
-  .waterfall {
+  .columns {
     grid-template-columns: 1fr;
-  }
-
-  .column + .column {
-    margin-top: 0;
   }
 
   .screen {
     .card[data-device='phone'] & {
-      --screen-w: clamp(200px, 64cqw, 260px);
+      --screen-w: clamp(180px, 58cqw, 232px);
     }
   }
 }

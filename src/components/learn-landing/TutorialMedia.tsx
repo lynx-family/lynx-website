@@ -23,6 +23,9 @@ const EXAMPLE_BASE = '/lynx-examples';
 // Start work a little before a tile scrolls in, so it is ready on arrival.
 const NEAR_VIEWPORT = '320px 0px';
 const RENDER_TIMEOUT_MS = 20000;
+// The page root appears before lists lay out their first frame; wait a beat
+// so the fade-in reveals a composed screen.
+const SETTLE_MS = 600;
 
 const metadataCache = new Map<string, Promise<ExampleMetadata | null>>();
 
@@ -176,6 +179,7 @@ function LiveLynxView({
     let disposed = false;
     let element: HTMLElement | null = null;
     let poll = 0;
+    let settle = 0;
     const fail = () => {
       if (!disposed) callbacks.current.onFailed();
     };
@@ -210,8 +214,10 @@ function LiveLynxView({
           );
           if (page) {
             window.clearInterval(poll);
-            setRendered(true);
-            callbacks.current.onRendered();
+            settle = window.setTimeout(() => {
+              setRendered(true);
+              callbacks.current.onRendered();
+            }, SETTLE_MS);
           } else if (performance.now() - startedAt > RENDER_TIMEOUT_MS) {
             window.clearInterval(poll);
             fail();
@@ -223,6 +229,7 @@ function LiveLynxView({
     return () => {
       disposed = true;
       window.clearInterval(poll);
+      window.clearTimeout(settle);
       element?.removeEventListener('error', fail);
       element?.remove();
       setView(null);

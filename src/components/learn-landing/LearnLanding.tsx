@@ -31,12 +31,12 @@ type Copy = Record<
 >;
 
 /**
- * Consecutive phone tutorials share a two-column waterfall. A desktop
+ * Consecutive phone tutorials share two aligned columns. A desktop
  * tutorial, or a phone tutorial left without a partner, gets a full-width
  * card with its result beside the text, so wide results keep their size.
  */
 type Block =
-  | { type: 'waterfall'; columns: [LearnLandingItem[], LearnLandingItem[]] }
+  | { type: 'columns'; columns: [LearnLandingItem[], LearnLandingItem[]] }
   | { type: 'wide'; item: LearnLandingItem };
 
 function toBlocks(items: LearnLandingItem[]): Block[] {
@@ -47,7 +47,7 @@ function toBlocks(items: LearnLandingItem[]): Block[] {
       blocks.push({ type: 'wide', item: phones[0] });
     } else if (phones.length > 1) {
       blocks.push({
-        type: 'waterfall',
+        type: 'columns',
         columns: [
           phones.filter((_, i) => i % 2 === 0),
           phones.filter((_, i) => i % 2 === 1),
@@ -127,7 +127,7 @@ function LearnLanding() {
               wide
             />
           ) : (
-            <div key={block.columns[0][0].slug} className={styles.waterfall}>
+            <div key={block.columns[0][0].slug} className={styles.columns}>
               {block.columns.map((column) => (
                 <div key={column[0].slug} className={styles.column}>
                   {column.map((item) => (
