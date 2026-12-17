@@ -3,14 +3,33 @@ import { useLang } from '@rspress/core/runtime';
 import { getVideoMaskTop } from './video-mask';
 import showcaseStyles from '../showcase/index.module.less';
 import styles from './index.module.less';
-// Original inline logo images from https://www.retouchpics.com/.
+// Original inline logo images from https://www.retouchpics.com/ and
+// https://hypic.capcut.com/, the product's Chinese and English brands.
 import brandAssets from './brand-assets.json';
+
+const brands = {
+  zh: {
+    ...brandAssets.retouchPics,
+    name: '醒图',
+    href: 'https://www.retouchpics.com/',
+    siteLabel: '醒图官网',
+    demoLabel: '醒图专业版产品演示',
+  },
+  en: {
+    ...brandAssets.hypic,
+    name: 'Hypic',
+    href: 'https://hypic.capcut.com/',
+    siteLabel: 'Hypic official website',
+    demoLabel: 'Hypic desktop product demo',
+  },
+};
 
 const demoVideo =
   'https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/showcase-h264-1920-2f875067.mp4';
 
 export const LynxtronShowcase = () => {
   const isZh = useLang() === 'zh';
+  const brand = isZh ? brands.zh : brands.en;
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -59,21 +78,21 @@ export const LynxtronShowcase = () => {
         </span>
         <a
           className={styles.brand}
-          href="https://www.retouchpics.com/"
+          href={brand.href}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={isZh ? '醒图官网' : 'Retouch Pics official website'}
+          aria-label={brand.siteLabel}
         >
           <img
             className={styles.mark}
-            src={brandAssets.mark}
+            src={brand.mark}
             alt=""
             draggable={false}
           />
           <img
             className={styles.wordmark}
-            src={brandAssets.wordmark}
-            alt="醒图"
+            src={brand.wordmark}
+            alt={brand.name}
             draggable={false}
           />
         </a>
@@ -87,9 +106,7 @@ export const LynxtronShowcase = () => {
           loop
           playsInline
           preload="metadata"
-          aria-label={
-            isZh ? '醒图专业版产品演示' : 'Retouch Pics desktop product demo'
-          }
+          aria-label={brand.demoLabel}
         >
           <source src={demoVideo} type="video/mp4" />
           {isZh
