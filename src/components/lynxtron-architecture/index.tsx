@@ -132,6 +132,66 @@ function Box({
   );
 }
 
+/**
+ * Lynx as one shape across the thread boundary: its main-thread part renders
+ * and its background-thread part runs the app logic. A band on the right joins
+ * the two, leaving room on the left for the background thread's title.
+ */
+function LynxSpan({
+  x,
+  w,
+  label,
+  top,
+  bottom,
+}: {
+  x: number;
+  w: number;
+  label: string;
+  top: { y: number; title: string; note: string };
+  bottom: { y: number; title: string; note: string };
+}) {
+  const r = 8;
+  const right = x + w;
+  const band = right - 28;
+  const topEnd = top.y + 56;
+  const end = bottom.y + 56;
+  const outline = [
+    `M${x + r} ${top.y}H${right - r}Q${right} ${top.y} ${right} ${top.y + r}`,
+    `V${end - r}Q${right} ${end} ${right - r} ${end}H${x + r}`,
+    `Q${x} ${end} ${x} ${end - r}V${bottom.y + r}Q${x} ${bottom.y} ${x + r} ${bottom.y}`,
+    `H${band}V${topEnd}H${x + r}Q${x} ${topEnd} ${x} ${topEnd - r}`,
+    `V${top.y + r}Q${x} ${top.y} ${x + r} ${top.y}Z`,
+  ].join('');
+  const bandMid = (topEnd + bottom.y) / 2;
+  return (
+    <g className={styles.move}>
+      <path d={outline} className={styles.box} />
+      <text
+        x={band + 14}
+        y={bandMid}
+        transform={`rotate(-90 ${band + 14} ${bandMid})`}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize="11.5"
+        fontWeight="600"
+        className={styles.ink}
+      >
+        {label}
+      </text>
+      {[top, bottom].map(({ y, title, note }) => (
+        <g key={title}>
+          <text x={x + 12} y={y + 24} fontWeight="600" className={styles.ink}>
+            {title}
+          </text>
+          <text x={x + 12} y={y + 40} fontSize="11.5" className={styles.ink}>
+            {note}
+          </text>
+        </g>
+      ))}
+    </g>
+  );
+}
+
 function GroupTitle({
   x,
   right,
@@ -178,8 +238,8 @@ export function LynxtronArchitecture() {
     { d: 'M312 220H464', kind: 'carry' },
     { d: 'M312 284H464', kind: 'change' },
     { d: 'M312 412L464 348', kind: 'move' },
-    { d: 'M312 476L464 468', kind: 'carry' },
-    { d: 'M312 540L464 532', kind: 'move' },
+    { d: 'M312 476L464 468', kind: 'move' },
+    { d: 'M312 540L464 532', kind: 'carry' },
   ];
   const legendX = { carry: 24, change: 150, move: 260 };
 
@@ -296,17 +356,17 @@ export function LynxtronArchitecture() {
           x={EB}
           y={448}
           w={EBW}
-          kind="carry"
-          title={t.preload}
-          note={t.ePreloadNote}
+          kind="move"
+          title={t.pageJs}
+          note={t.pageJsNote}
         />
         <Box
           x={EB}
           y={512}
           w={EBW}
-          kind="move"
-          title={t.pageJs}
-          note={t.pageJsNote}
+          kind="carry"
+          title={t.preload}
+          note={t.ePreloadNote}
         />
 
         <Container x={LX} y={112} w={CW} h={472} />
@@ -341,14 +401,6 @@ export function LynxtronArchitecture() {
           title="LynxWindow"
           note={t.lWindowNote}
         />
-        <Box
-          x={LB}
-          y={320}
-          w={LBW}
-          kind="move"
-          title={t.lynxRendering}
-          note={t.lynxRenderingNote}
-        />
 
         <Container x={LX + 16} y={408} w={CW - 32} h={160} />
         <GroupTitle
@@ -357,21 +409,20 @@ export function LynxtronArchitecture() {
           y={430}
           title={t.backgroundThread}
         />
-        <Box
+        <LynxSpan
           x={LB}
-          y={440}
           w={LBW}
-          kind="carry"
-          title={t.preload}
-          note={t.lPreloadNote}
+          label="Lynx"
+          top={{ y: 320, title: t.lynxRendering, note: t.lynxRenderingNote }}
+          bottom={{ y: 440, title: t.bts, note: t.btsNote }}
         />
         <Box
           x={LB}
           y={504}
           w={LBW}
-          kind="move"
-          title={t.bts}
-          note={t.btsNote}
+          kind="carry"
+          title={t.preload}
+          note={t.lPreloadNote}
         />
 
         {arrows.map(({ d, kind }) => (
