@@ -14,6 +14,7 @@ import {
   API_PARTIAL_ROUTE_EXCLUDE,
   assertNoApiPartialRoutes,
 } from './scripts/build/api-partial-routes.mts';
+import { showBlogAuthors } from './scripts/build/blog-byline';
 import {
   normalizeGeneratedRoute,
   removeBrokenLanguageAlternates,
@@ -103,6 +104,7 @@ export default defineConfig({
           // This marks the first open sourced version of Lynx.
           OSS: '3.2',
           COMPAT_TABLE_HIDE_CLAY: true,
+          LYNX_BLOG_SHOW_AUTHORS: showBlogAuthors,
           DOC_GIT_BASE_URL: JSON.stringify(
             'https://github.com/lynx-family/lynx-website/tree/main',
           ),
