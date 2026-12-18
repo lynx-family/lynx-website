@@ -8,6 +8,7 @@ import { Avatar, Popover } from '@douyinfe/semi-ui';
 import { useLang } from '@rspress/core/runtime';
 import { useEffect, useMemo, useState } from 'react';
 import originListData from './authors.json';
+import bylineSettings from './byline.json';
 import originGroupData from './groups.json';
 import styles from './index.module.less';
 import IconX from './x-logo.svg?react';
@@ -327,6 +328,13 @@ const BlogAvatar = ({ list, className, compact }: BlogAvatarProps) => {
     </div>
   );
 };
+
+/**
+ * Whether blog pages and the blog list show post authors. Set
+ * `showAuthors` in byline.json; the OG image generator reads the same file
+ * and shows only the date while authors are hidden.
+ */
+export const showBlogAuthors: boolean = bylineSettings.showAuthors;
 
 export { BlogAvatar };
 export type { BlogAvatarProps };

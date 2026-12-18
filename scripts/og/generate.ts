@@ -43,6 +43,14 @@ const AUTHORS_JSON = join(
   'authors.json',
 );
 
+const BYLINE_JSON = join(
+  REPO_ROOT,
+  'src',
+  'components',
+  'blog-avatar',
+  'byline.json',
+);
+
 const FORCE = process.argv.includes('--force');
 
 type Author = { id: string; name?: string; name_zh?: string };
@@ -57,6 +65,11 @@ try {
   );
 }
 const authorById = new Map(AUTHORS.map((a) => [a.id, a]));
+
+// Shared with the blog UI: while authors are hidden there, the byline is
+// just the date.
+type BylineSettings = { showAuthors: boolean };
+const BYLINE: BylineSettings = JSON.parse(readFileSync(BYLINE_JSON, 'utf8'));
 
 let written = 0;
 let skipped = 0;
@@ -139,7 +152,9 @@ function buildByline(
   lang: 'en' | 'zh',
 ): string {
   const raw = frontmatter.authors ?? frontmatter.author;
-  const ids = (Array.isArray(raw) ? raw : raw ? [raw] : []).map(String);
+  const ids = BYLINE.showAuthors
+    ? (Array.isArray(raw) ? raw : raw ? [raw] : []).map(String)
+    : [];
   const names = ids.map((id) => authorName(id, lang));
   const by = names.length
     ? `${lang === 'zh' ? '作者：' : 'By '}${names.join(lang === 'zh' ? '、' : ', ')}`

@@ -1,7 +1,7 @@
 import { useLang, usePage } from '@rspress/core/runtime';
 import { getLatestBlogIndexPath } from '../../lib/utils';
 import { LlmsContainer, LlmsCopyButton, LlmsViewOptions } from '@theme';
-import { BlogAvatar } from '../blog-avatar';
+import { BlogAvatar, showBlogAuthors } from '../blog-avatar';
 import styles from './index.module.less';
 
 export function BlogHeader() {
@@ -28,7 +28,9 @@ export function BlogHeader() {
       </a>
       <div className={styles.blogHeader}>
         {formattedDate && <span className={styles.date}>{formattedDate}</span>}
-        <BlogAvatar list={authors} className={styles.avatars} />
+        {showBlogAuthors && (
+          <BlogAvatar list={authors} className={styles.avatars} />
+        )}
         {process.env.ENABLE_LLMS_UI && (
           <LlmsContainer>
             <LlmsCopyButton />
