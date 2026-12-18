@@ -18,6 +18,9 @@ export function BlogHeader() {
         year: 'numeric',
         month: 'long',
         day: 'numeric',
+        // Frontmatter dates are calendar days parsed as UTC midnight; keep
+        // them from shifting a day in time zones west of UTC.
+        timeZone: 'UTC',
       }).format(date)
     : undefined;
 
@@ -26,7 +29,13 @@ export function BlogHeader() {
       <a href={blogIndexPath} className={styles.backLink}>
         ← {lang === 'zh' ? '所有文章' : 'All Posts'}
       </a>
-      <div className={styles.blogHeader}>
+      <div
+        className={
+          showBlogAuthors
+            ? styles.blogHeader
+            : `${styles.blogHeader} ${styles.noAuthors}`
+        }
+      >
         {formattedDate && <span className={styles.date}>{formattedDate}</span>}
         {showBlogAuthors && (
           <BlogAvatar list={authors} className={styles.avatars} />

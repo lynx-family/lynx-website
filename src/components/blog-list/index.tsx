@@ -64,6 +64,7 @@ function BlogCard({
             year: 'numeric',
             month: 'long',
             day: 'numeric',
+            timeZone: 'UTC',
           }).format(date)}
         </span>
       )}
