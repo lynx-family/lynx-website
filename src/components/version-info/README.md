@@ -115,7 +115,7 @@ pluginVersionBindings({ versionFile, dependencyVersionsFile });
 pluginSdkSince(docsRoot, {
   versionFile,
   baseline: '3.2',
-  showReleaseStatus: true,
+  showReleaseStatus: SITE_ROLE !== 'archive',
 });
 ```
 
@@ -175,9 +175,10 @@ and should not advance automatically with each release.
 
 ### Release status by publication target
 
-The OSS [site config](../../../rspress.config.ts) sets `showReleaseStatus`
-from the local site's declared `docs_link`. This applies to production and
-previews, including a mainline compatibility build mounted at `/next/`.
+The OSS [site config](../../../rspress.config.ts) enables `showReleaseStatus`
+for every `SITE_ROLE` except `archive`. The plugin uses the same role
+resolver with the version file supplied by its host; the host can set
+`showReleaseStatus` independently.
 
 | Site           | Declared home | Availability notices   |
 | -------------- | ------------- | ---------------------- |

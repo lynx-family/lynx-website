@@ -9,6 +9,7 @@ import {
   isPageSinceSource,
   parseSdkVersion,
   resolveSdkSince,
+  resolveSiteRole,
   sdkSeriesFromPin,
   validateSdkVersioning,
   type SdkVersioning,
@@ -92,13 +93,16 @@ function readLatestStable(file: string): string {
     'versions' in metadata && Array.isArray(metadata.versions)
       ? metadata.versions
       : [];
-  // Both mainline mounts declare the same root home. A separate development
-  // build can upgrade the pin before the documentation recommends that SDK.
+  const current =
+    'current_version' in metadata ? metadata.current_version : undefined;
+  const home = versions.find(
+    (entry) => entry?.version_number === current,
+  )?.docs_link;
+  // Hosts without site identity metadata can still supply a marked release.
   if (
-    'current_version' in metadata &&
-    metadata.current_version === 'next' &&
-    versions.find((entry) => entry?.version_number === 'next')?.docs_link ===
-      '/'
+    typeof current === 'string' &&
+    typeof home === 'string' &&
+    resolveSiteRole(current, home) === 'mainline'
   ) {
     return sdkSeriesFromPin(
       'LYNX_VERSION' in metadata ? metadata.LYNX_VERSION : undefined,

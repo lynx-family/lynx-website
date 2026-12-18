@@ -160,14 +160,28 @@ test('mainline recommends the Guide pin series unless explicitly overridden', as
     LYNX_VERSION: '4.10.2',
     versions: [latest, next],
   };
-  for (const [input, expected] of [
-    [metadata, '4.10'],
-    [{ ...metadata, versions: [next], LYNX_VERSION: '4.11.0' }, '4.11'],
-    [{ ...metadata, LATEST_STABLE_SDK: '4.9' }, '4.9'],
-    [{ ...metadata, current_version: '4.3' }, '4.3'],
+  for (const [input, base, expected] of [
+    [metadata, '/', '4.10'],
+    [metadata, '/next/', '4.10'],
+    [{ ...metadata, versions: [next], LYNX_VERSION: '4.11.0' }, '/', '4.11'],
+    [{ ...metadata, LATEST_STABLE_SDK: '4.9' }, '/next/', '4.9'],
+    [{ ...metadata, current_version: '4.3' }, '/4.3/', '4.3'],
+    [
+      {
+        ...metadata,
+        current_version: latest.version_number,
+        versions: [{ ...latest, docs_link: '/' }],
+      },
+      '/',
+      '4.3',
+    ],
   ] as const) {
     await writeFile(file, JSON.stringify(input));
-    const config = await pluginSdkSince(root).config!({}, configUtils, false);
+    const config = await pluginSdkSince(root).config!(
+      { base },
+      configUtils,
+      false,
+    );
     assert.deepEqual(config.themeConfig, {
       sdkVersioning: { latestStable: expected },
     });
@@ -189,6 +203,19 @@ test('mainline recommends the Guide pin series unless explicitly overridden', as
     await writeFile(file, JSON.stringify({ ...metadata, LYNX_VERSION }));
     assert.throws(() => pluginSdkSince(root), /version\.json: .*LYNX_VERSION/);
   }
+});
+
+test('a host can supply only the marked release and its own notice setting', async (t) => {
+  const { root } = await fixture(t, {
+    'public/version.json': JSON.stringify({
+      versions: [{ type: 'latest', version_number: '4.2' }],
+    }),
+  });
+  const config = await pluginSdkSince(root, { showReleaseStatus: false })
+    .config!({}, configUtils, false);
+  assert.deepEqual(config.themeConfig, {
+    sdkVersioning: { latestStable: '4.2', showReleaseStatus: false },
+  });
 });
 
 test('an explicit stable series takes precedence and invalid values fail without fallback', async (t) => {
