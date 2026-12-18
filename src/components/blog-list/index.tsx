@@ -120,7 +120,11 @@ function BlogList({ limit }: BlogListProps) {
   useTiltEffect('[data-tilt-card]', { isMobile });
 
   return (
-    <div className={styles.blogPage}>
+    <div
+      className={
+        isEmbedded ? styles.blogPage : `${styles.blogPage} ${styles.textured}`
+      }
+    >
       {!isEmbedded && <MeteorsBackground gridSize={120} meteorCount={3} />}
 
       {!isEmbedded && (
