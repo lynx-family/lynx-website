@@ -3,7 +3,7 @@ import { useLang } from '@rspress/core/runtime';
 import { renderInlineMarkdown } from '@rspress/core/theme';
 import { useBlogPages, useIfMobile, useTiltEffect } from '../../hooks';
 import { toLatestBlogPath } from '../../lib/utils';
-import { BlogAvatar } from '../blog-avatar';
+import { BlogAvatar, showBlogAuthors } from '../blog-avatar';
 import { MeteorsBackground } from '../home-comps/meteors-background';
 import { BorderBeam } from '../home-comps/border-beam';
 import styles from './index.module.less';
@@ -81,7 +81,7 @@ function BlogCard({
           <p {...renderInlineMarkdown(description)} style={{ margin: 0 }} />
         </div>
       )}
-      {authors && (
+      {showBlogAuthors && authors && (
         <div className={styles.footer}>
           <BlogAvatar
             list={authors}
