@@ -1,7 +1,7 @@
 import { useLang, usePage } from '@rspress/core/runtime';
 import { getLatestBlogIndexPath } from '../../lib/utils';
 import { LlmsContainer, LlmsCopyButton, LlmsViewOptions } from '@theme';
-import { BlogAvatar, showBlogAuthors } from '../blog-avatar';
+import { BlogAvatar } from '../blog-avatar';
 import styles from './index.module.less';
 
 export function BlogHeader() {
@@ -18,9 +18,6 @@ export function BlogHeader() {
         year: 'numeric',
         month: 'long',
         day: 'numeric',
-        // Frontmatter dates are calendar days parsed as UTC midnight; keep
-        // them from shifting a day in time zones west of UTC.
-        timeZone: 'UTC',
       }).format(date)
     : undefined;
 
@@ -29,17 +26,9 @@ export function BlogHeader() {
       <a href={blogIndexPath} className={styles.backLink}>
         ← {lang === 'zh' ? '所有文章' : 'All Posts'}
       </a>
-      <div
-        className={
-          showBlogAuthors
-            ? styles.blogHeader
-            : `${styles.blogHeader} ${styles.noAuthors}`
-        }
-      >
+      <div className={styles.blogHeader}>
         {formattedDate && <span className={styles.date}>{formattedDate}</span>}
-        {showBlogAuthors && (
-          <BlogAvatar list={authors} className={styles.avatars} />
-        )}
+        <BlogAvatar list={authors} className={styles.avatars} />
         {process.env.ENABLE_LLMS_UI && (
           <LlmsContainer>
             <LlmsCopyButton />
