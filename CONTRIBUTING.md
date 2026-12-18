@@ -87,6 +87,10 @@ pnpm run format:check
 pnpm run build
 ```
 
+CI checks both lockfile resolution consistency and whether pnpm can consolidate
+compatible dependency versions across the workspace. If `pnpm dedupe --check`
+reports changes, run `pnpm dedupe` and commit the updated `pnpm-lock.yaml`.
+
 `typecheck` checks the complete root TypeScript program with `tsconfig.json`.
 It covers `src`, `theme`, `docs`, and `rspress.config.ts`, and needs the
 generated compatibility data that `pnpm install` produces through `prepare`.
