@@ -110,6 +110,29 @@ such as `[--icon-size:20px]` is valid in scanned source, but document MDX is not
 part of the hosts' normal content globs. Documentation must not rely on a new
 utility class being emitted.
 
+## Blog bylines
+
+`BlogHeader` and `BlogList` accept an optional `showAuthors` prop (default
+`true`). A host can override both at build time in `rspress.config.ts`:
+
+```ts
+builderConfig: {
+  source: {
+    define: {
+      'process.env': {
+        LYNX_BLOG_SHOW_AUTHORS: false,
+      },
+    },
+  },
+}
+```
+
+Set the define to boolean `true` or `false` to override the prop, or omit
+the key to respect each caller. An explicitly rendered `BlogAvatar` still
+displays its `list`. The public site's build hides post bylines by default;
+`LYNX_BLOG_SHOW_AUTHORS=true pnpm build` enables them on pages and in
+[generated blog images](../scripts/og/README.md).
+
 ## React Component Style
 
 - Prefer function components and Hooks for new or updated React components.
