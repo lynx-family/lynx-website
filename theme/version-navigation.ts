@@ -1,19 +1,11 @@
-import { sdkSeriesFromPin } from '@/lib/versioning';
-
-type SiteRole = 'stable' | 'development' | 'archive' | 'mainline';
-
-// Both mainline mounts share the declared home, including at /next/.
-function siteRole(current: string, homePrefix: string): SiteRole {
-  if (current === 'next') return homePrefix === '' ? 'mainline' : 'development';
-  return homePrefix === '' ? 'stable' : 'archive';
-}
+import { resolveSiteRole, sdkSeriesFromPin } from '@/lib/versioning';
 
 export function versionNavigation(
   current: string,
   homePrefix: string,
   pin: string,
 ) {
-  const role = siteRole(current, homePrefix);
+  const role = resolveSiteRole(current, homePrefix === '' ? '/' : homePrefix);
   const series = sdkSeriesFromPin(pin);
   const local = role === 'archive' || role === 'mainline';
   const selected = role === 'mainline' ? 'current' : current;

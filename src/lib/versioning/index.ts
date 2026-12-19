@@ -1,3 +1,4 @@
+export { resolveSiteRole, type SiteRole } from './site-role';
 export {
   canRenderPageSince,
   compareSdkVersions,

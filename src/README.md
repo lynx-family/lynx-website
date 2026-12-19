@@ -130,8 +130,11 @@ installation pin (`LYNX_VERSION` of `4.10.2` gives `4.10`). Page and
 section `since` labels express minimum requirements independently.
 Other subsites keep their own identity.
 
-Match local `current_version` to its `docs_link` to determine the role.
-The Rspress mount path can differ from that declared home.
+[`resolveSiteRole`](./lib/versioning/site-role.ts) uses the local
+`current_version` and its matching `docs_link`. The picker uses the host's
+declared home; the OSS [route config](../shared-route-config.ts) exports
+the same decision as `SITE_ROLE`. Changing the Rspress mount or SDK pin
+does not change the role.
 
 | Role        | Local site and home | Guide trigger        | Menu data         |
 | ----------- | ------------------- | -------------------- | ----------------- |

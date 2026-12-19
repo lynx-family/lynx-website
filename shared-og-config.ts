@@ -17,8 +17,8 @@ import { SITE_BASE_PREFIX, SUBSITES_CONFIG } from './shared-route-config';
 export const OG_SITE_ORIGIN = 'https://lynxjs.org';
 
 /**
- * Site base path shared with Rspress. Public asset and canonical URLs are
- * prefixed with this.
+ * Public path prefix from the site's declared home, used for canonical URLs
+ * and share image URLs. A build mounted elsewhere still uses this prefix.
  */
 export const OG_BASE = SITE_BASE_PREFIX;
 
@@ -146,13 +146,13 @@ export const OG_LANGS = ['en', 'zh'] as const;
 /** Normalize an arbitrary lang code to a generated-image language. */
 export const ogLang = (lang: string) => (lang === 'zh' ? 'zh' : 'en');
 
-/** Base-relative cover URL, e.g. `/next/og/covers/en/react.png`. */
+/** Public cover path including {@link OG_BASE}, e.g. `/next/og/covers/en/react.png`. */
 export const ogCoverPath = (lang: string, value: string) =>
   `${OG_BASE}/og/covers/${ogLang(lang)}/${value}.png`;
-/** Base-relative blog image URL, e.g. `/next/og/blog/en/lynx-3-5.png`. */
+/** Public blog image path including {@link OG_BASE}, e.g. `/next/og/blog/en/lynx-3-5.png`. */
 export const ogBlogPath = (lang: string, slug: string) =>
   `${OG_BASE}/og/blog/${ogLang(lang)}/${slug}.png`;
-/** Absolutize a base-relative path against the published origin. */
+/** Add the published origin to a path that already includes its public prefix. */
 export const ogAbsolute = (path: string) => `${OG_SITE_ORIGIN}${path}`;
 
 // ── Route → OG image selection ──────────────────────────────────
@@ -176,7 +176,7 @@ export type OgSelection =
  *   `/react/introduction`   → { kind: 'cover', value: 'react' }
  *   `/zh/guide/...` (zh)    → { kind: 'cover', value: 'guide' }
  *
- * @param pathnameNoBase  pathname with the site base already removed,
+ * @param pathnameNoBase  page pathname without the Rspress mount prefix,
  *                        e.g. `/blog/lynx-3-5.html`, `/zh/api/index.html`,
  *                        `/react/introduction`.
  * @param lang            current language (`en` | `zh`).

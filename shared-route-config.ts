@@ -2,7 +2,9 @@
  * Sub-sites and shared docs configuration
  */
 import versionJson from './docs/public/version.json';
+import { resolveSiteRole } from './src/lib/versioning';
 
+/** Home path declared by the current version's `docs_link`, as written. */
 export const SITE_BASE = versionJson.versions.find(
   (version) => version.version_number === versionJson.current_version,
 )?.docs_link;
@@ -13,11 +15,15 @@ if (!SITE_BASE) {
   );
 }
 
-/** A `docs_link` as a URL prefix: `/` becomes `''`, `/next/` becomes `/next`. */
+export const SITE_ROLE = resolveSiteRole(
+  versionJson.current_version,
+  SITE_BASE,
+);
+
 const toBasePrefix = (docsLink: string) =>
   docsLink === '/' ? '' : docsLink.replace(/\/$/, '');
 
-/** {@link SITE_BASE} as a prefix, safe to concatenate with a rooted path. */
+/** {@link SITE_BASE} for joining paths starting with `/`: `/` becomes `''`, `/next/` becomes `/next`. */
 export const SITE_BASE_PREFIX = toBasePrefix(SITE_BASE);
 
 const developingDocsLink = versionJson.versions.find(
@@ -40,11 +46,7 @@ if (!developingDocsLink) {
  */
 export const BLOG_BASE = toBasePrefix(developingDocsLink);
 
-/**
- * Whether this build's blog links leave its own base. False on the
- * developing build, where {@link BLOG_BASE} is its own base — in-app
- * routing works and there is nothing to fetch cross-version.
- */
+/** Whether the blog and the current version have different declared home paths. */
 export const BLOG_IS_CROSS_VERSION = BLOG_BASE !== SITE_BASE_PREFIX;
 
 /**
