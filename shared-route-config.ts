@@ -2,52 +2,15 @@
  * Sub-sites and shared docs configuration
  */
 import versionJson from './docs/public/version.json';
-import { resolveSiteRole } from './src/lib/versioning';
+import { resolveRouteConfig } from './src/lib/versioning';
 
-/** Home path declared by the current version's `docs_link`, as written. */
-export const SITE_BASE = versionJson.versions.find(
-  (version) => version.version_number === versionJson.current_version,
-)?.docs_link;
-
-if (!SITE_BASE) {
-  throw new Error(
-    `Missing docs_link for current version ${versionJson.current_version}`,
-  );
-}
-
-export const SITE_ROLE = resolveSiteRole(
-  versionJson.current_version,
+export const {
   SITE_BASE,
-);
-
-const toBasePrefix = (docsLink: string) =>
-  docsLink === '/' ? '' : docsLink.replace(/\/$/, '');
-
-/** {@link SITE_BASE} for joining paths starting with `/`: `/` becomes `''`, `/next/` becomes `/next`. */
-export const SITE_BASE_PREFIX = toBasePrefix(SITE_BASE);
-
-const developingDocsLink = versionJson.versions.find(
-  (version) => version.type === 'developing',
-)?.docs_link;
-
-if (!developingDocsLink) {
-  throw new Error('Missing docs_link for the developing version');
-}
-
-/**
- * Base prefix for blog links, on every version of the site.
- *
- * The blog is not versioned content: release branches are cut before a
- * release post lands, and posts are never backported, so a release build's
- * own copy of the blog is missing everything published after the cut. Every
- * version therefore links to the developing version's blog, which is the
- * single source of truth. Derived from `version.json` rather than hardcoded
- * so it follows the developing entry if `next` is ever renamed.
- */
-export const BLOG_BASE = toBasePrefix(developingDocsLink);
-
-/** Whether the blog and the current version have different declared home paths. */
-export const BLOG_IS_CROSS_VERSION = BLOG_BASE !== SITE_BASE_PREFIX;
+  SITE_ROLE,
+  SITE_BASE_PREFIX,
+  BLOG_BASE,
+  BLOG_IS_CROSS_VERSION,
+} = resolveRouteConfig(versionJson);
 
 /**
  * Metadata for each subsites. This is used to

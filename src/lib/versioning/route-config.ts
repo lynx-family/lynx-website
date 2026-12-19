@@ -1,0 +1,61 @@
+import { resolveSiteRole } from './site-role';
+
+/** Only the version metadata used to choose site and blog homes. */
+export interface RouteMetadata {
+  current_version: string;
+  versions: readonly {
+    version_number: string;
+    docs_link?: string;
+    type?: string;
+  }[];
+}
+
+export interface RouteOverrides {
+  /** Home of the site serving `/blog` and `/rss`, including `/` for root. */
+  blogHome?: string;
+}
+
+function requireHome(home: string | undefined, field: string): string {
+  if (
+    typeof home !== 'string' ||
+    !home.startsWith('/') ||
+    home.includes('//') ||
+    /[?#\\\s\p{Cc}]/u.test(home) ||
+    home.split('/').some((segment) => /^(?:\.|%2e){1,2}$/i.test(segment))
+  ) {
+    throw new Error(
+      `${field} must be a rooted site path such as '/' or '/next'`,
+    );
+  }
+  return home;
+}
+
+export function resolveRouteConfig(
+  { current_version: current, versions }: RouteMetadata,
+  { blogHome }: RouteOverrides = {},
+) {
+  if (typeof current !== 'string' || !current.trim()) {
+    throw new Error('Missing current_version in route metadata');
+  }
+  const home = requireHome(
+    versions.find((entry) => entry.version_number === current)?.docs_link,
+    `docs_link for current version ${current}`,
+  );
+  const blog =
+    blogHome === undefined
+      ? requireHome(
+          versions.find((entry) => entry.type === 'developing')?.docs_link,
+          'docs_link for the developing version',
+        )
+      : requireHome(blogHome, 'blogHome');
+
+  const sitePrefix = home.replace(/\/$/, '');
+  const blogPrefix = blog.replace(/\/$/, '');
+  return {
+    SITE_BASE: home,
+    SITE_ROLE: resolveSiteRole(current, home),
+    SITE_BASE_PREFIX: sitePrefix,
+    BLOG_BASE: blogPrefix,
+    BLOG_IS_CROSS_VERSION: blogPrefix !== sitePrefix,
+  } as const;
+}
