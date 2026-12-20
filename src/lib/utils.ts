@@ -9,9 +9,7 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
- * Point a blog path at the canonical blog rather than at this build's own
- * copy of it. See {@link BLOG_BASE} for why the blog is not versioned
- * alongside the docs.
+ * Point a blog path at the site that publishes the posts.
  */
 function withBlogBase(link: string) {
   const normalizedLink = link.startsWith('/') ? link : `/${link}`;

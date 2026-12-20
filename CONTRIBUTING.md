@@ -631,6 +631,9 @@ The downstream repository maintains local versions of
 `tsconfig.json`. These files are not copied from OSS, but their runtime
 contracts must remain compatible.
 
+Host route adapters can use the [shared routing defaults](./src/lib/versioning/README.md)
+with their own version metadata.
+
 Keep OSS runtime imports compatible with downstream resolver aliases.
 Coordinate changes to shared configuration exports, new aliases, or alias
 ordering with downstream consumers.
