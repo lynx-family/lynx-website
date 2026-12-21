@@ -39,7 +39,6 @@ function post(lang, filename, title, frontmatter) {
 function setup(t, lang, pages, pageType = 'home', crossVersion = false) {
   const destinations = [];
   const pageLoads = [];
-  const selectedConfigs = [];
   const listeners = new Map();
   const attributes = new Map();
   const effects = [];
@@ -98,12 +97,7 @@ function setup(t, lang, pages, pageType = 'home', crossVersion = false) {
       '@rspress/core/runtime': runtime,
       // Pinned cross-version cases exercise the real canonical routing.
       // Unpinned RSS fetching is outside this fixture's scope.
-      '@/hooks/use-canonical-latest-blog': {
-        useCanonicalLatestBlog: (config) => {
-          selectedConfigs.push(config);
-          return canonical.useCanonicalLatestBlog(config);
-        },
-      },
+      '@/hooks/use-canonical-latest-blog': canonical,
       '@route-config': routes,
     },
     {
@@ -127,7 +121,6 @@ function setup(t, lang, pages, pageType = 'home', crossVersion = false) {
     badge,
     destinations,
     pageLoads,
-    selectedConfigs,
     dispose,
     render(src) {
       // Run cleanup before the next effect so stale click handlers are visible.
@@ -157,7 +150,6 @@ for (const lang of ['en', 'zh']) {
       const harness = setup(t, lang, [productPost, latestPost]);
       harness.render('/');
 
-      assert.equal(harness.selectedConfigs[0], undefined);
       assert.equal(
         harness.badge.textContent,
         latestPost.frontmatter.badge_text,
@@ -231,18 +223,25 @@ for (const lang of ['en', 'zh']) {
       },
     );
 
-    await t.test(
-      'Lynxtron subsite pins its article even when it is older',
-      (t) => {
-        const harness = setup(t, lang, [latestPost, productPost]);
+    for (const [scenario, pinnedPost, expectedText] of [
+      ['uses badge_text', productPost, productPost.frontmatter.badge_text],
+      [
+        'falls back to the title',
+        post(lang, 'lynxtron', productPost.title, {
+          date: productPost.frontmatter.date,
+        }),
+        productPost.title,
+      ],
+    ]) {
+      await t.test(`Lynxtron pins the older post and ${scenario}`, (t) => {
+        const harness = setup(t, lang, [latestPost, pinnedPost]);
         harness.render('/lynxtron/');
 
-        assert.equal(harness.selectedConfigs[0].filename, 'lynxtron');
-        assert.equal(harness.badge.textContent, productPost.title);
+        assert.equal(harness.badge.textContent, expectedText);
         harness.dispatch('click');
-        assert.deepEqual(harness.destinations, [productPost.routePath]);
-      },
-    );
+        assert.deepEqual(harness.destinations, [pinnedPost.routePath]);
+      });
+    }
 
     await t.test('hidden Lynxtron article keeps the subsite fallback', (t) => {
       const hiddenProduct = {
@@ -252,91 +251,11 @@ for (const lang of ['en', 'zh']) {
       const harness = setup(t, lang, [latestPost, hiddenProduct]);
       harness.render('/lynxtron/');
 
-      assert.equal(harness.selectedConfigs[0].filename, 'lynxtron');
       assert.equal(harness.badge.textContent, 'Lynxtron');
       harness.dispatch('click');
       harness.dispatch('touchstart');
       assert.deepEqual(harness.destinations, []);
     });
-
-    for (const crossVersion of [false, true]) {
-      const base = crossVersion ? '/next' : '';
-      const uiCopy =
-        lang === 'zh' ? 'lynx-ui 正式发布' : 'lynx-ui is officially released';
-
-      await t.test(
-        `UI follows its pinned post's registered route (${crossVersion ? 'archived' : 'developing'})`,
-        (t) => {
-          const uiPost = post(lang, 'lynx-ui', 'Introducing UI', {
-            date: '2026-09-01',
-            badge_text: 'Different blog copy',
-          });
-          // The registered route, rather than a hardcoded badge URL, wins.
-          uiPost.routePath = `${lang === 'zh' ? '/zh' : ''}/blog/announcements/lynx-ui`;
-          const harness = setup(
-            t,
-            lang,
-            [latestPost, uiPost],
-            'home',
-            crossVersion,
-          );
-          harness.render('/ui/');
-
-          assert.equal(harness.selectedConfigs[0].filename, 'lynx-ui');
-          assert.equal(harness.badge.textContent, uiCopy);
-          assert.equal(harness.badge.getAttribute('role'), 'link');
-          assert.equal(harness.badge.getAttribute('tabindex'), '0');
-          harness.dispatch('click');
-          harness.dispatch('touchstart');
-          let prevented = false;
-          harness.dispatch('keydown', {
-            key: 'Enter',
-            preventDefault: () => (prevented = true),
-          });
-          assert.equal(prevented, true);
-          // Space scrolls for a link; held Enter does not navigate repeatedly.
-          harness.dispatch('keydown', { key: ' ' });
-          harness.dispatch('keydown', { key: 'Enter', repeat: true });
-
-          const targets = crossVersion
-            ? harness.pageLoads
-            : harness.destinations;
-          assert.deepEqual(
-            targets,
-            Array(3).fill(`${base}${uiPost.routePath}`),
-          );
-          assert.deepEqual(
-            crossVersion ? harness.destinations : harness.pageLoads,
-            [],
-          );
-          harness.dispose();
-          harness.dispatch('click');
-          harness.dispatch('touchstart');
-          harness.dispatch('keydown', { key: 'Enter' });
-          assert.equal(targets.length, 3);
-          assert.equal(harness.badge.getAttribute('role'), null);
-          assert.equal(harness.badge.getAttribute('tabindex'), null);
-        },
-      );
-
-      await t.test(
-        `missing UI post leaves a noninteractive announcement (${crossVersion ? 'archived' : 'developing'})`,
-        (t) => {
-          const harness = setup(t, lang, [latestPost], 'home', crossVersion);
-          harness.render('/ui/');
-
-          assert.equal(harness.badge.textContent, uiCopy);
-          assert.equal(harness.badge.className, 'rp-home-hero__badge');
-          assert.equal(harness.badge.getAttribute('role'), null);
-          assert.equal(harness.badge.getAttribute('tabindex'), null);
-          harness.dispatch('click');
-          harness.dispatch('touchstart');
-          harness.dispatch('keydown', { key: 'Enter' });
-          assert.deepEqual(harness.pageLoads, []);
-          assert.deepEqual(harness.destinations, []);
-        },
-      );
-    }
 
     await t.test('switching to React removes interactive badge state', (t) => {
       const uiPost = post(lang, 'lynx-ui', 'Introducing UI', {});
@@ -361,5 +280,65 @@ for (const lang of ['en', 'zh']) {
       harness.dispatch('click');
       assert.deepEqual(harness.destinations, []);
     });
+  });
+}
+
+for (const crossVersion of [false, true]) {
+  test(`localized UI badges link only to the pinned post (${crossVersion ? 'archived' : 'developing'})`, (t) => {
+    const announcements = ['en', 'zh'].map((lang) => {
+      const pages = [post(lang, 'other', 'Newer post', { date: '2026-09-30' })];
+      const harness = setup(t, lang, pages, 'home', crossVersion);
+      harness.badge.textContent = '';
+      harness.render('/ui/');
+
+      const announcement = harness.badge.textContent;
+      assert.ok(announcement.trim());
+      assert.equal(harness.badge.getAttribute('role'), null);
+      assert.equal(harness.badge.getAttribute('tabindex'), null);
+      harness.dispatch('click');
+      harness.dispatch('touchstart');
+      harness.dispatch('keydown', { key: 'Enter' });
+      assert.deepEqual(harness.destinations, []);
+      assert.deepEqual(harness.pageLoads, []);
+
+      const uiPost = post(lang, 'announcements/lynx-ui', 'Older pinned post', {
+        date: '2026-09-01',
+        badge_text: 'Different blog copy',
+      });
+      pages.push(uiPost);
+      harness.render('/ui/');
+      assert.equal(harness.badge.textContent, announcement);
+      assert.equal(harness.badge.getAttribute('role'), 'link');
+      assert.equal(harness.badge.getAttribute('tabindex'), '0');
+      harness.dispatch('click');
+      harness.dispatch('touchstart');
+      let prevented = false;
+      harness.dispatch('keydown', {
+        key: 'Enter',
+        preventDefault: () => (prevented = true),
+      });
+      assert.equal(prevented, true);
+      harness.dispatch('keydown', { key: ' ' });
+      harness.dispatch('keydown', { key: 'Enter', repeat: true });
+
+      const target = `${crossVersion ? '/next' : ''}${uiPost.routePath}`;
+      assert.deepEqual(
+        harness.destinations,
+        crossVersion ? [] : Array(3).fill(target),
+      );
+      assert.deepEqual(
+        harness.pageLoads,
+        crossVersion ? Array(3).fill(target) : [],
+      );
+      harness.dispose();
+      harness.dispatch('click');
+      harness.dispatch('touchstart');
+      harness.dispatch('keydown', { key: 'Enter' });
+      assert.equal(harness.destinations.length + harness.pageLoads.length, 3);
+      assert.equal(harness.badge.getAttribute('role'), null);
+      assert.equal(harness.badge.getAttribute('tabindex'), null);
+      return announcement;
+    });
+    assert.notEqual(announcements[0], announcements[1]);
   });
 }

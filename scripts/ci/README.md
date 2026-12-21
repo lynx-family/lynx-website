@@ -1,5 +1,12 @@
 # CI Checks
 
+## Lockfile consistency
+
+Run `bash scripts/ci/check-lockfile.sh` from the repository root to resolve
+dependencies and compare `pnpm-lock.yaml` with the Git index. Keep lockfile
+repair hints in this script. For a known pnpm resolution error, add its log
+match and repair instructions to `report_resolution_hint`.
+
 ## Published page headings
 
 Run the production build once and check its HTML and Markdown exports:

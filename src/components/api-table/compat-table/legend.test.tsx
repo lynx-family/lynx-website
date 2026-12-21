@@ -13,26 +13,28 @@ const browserInfo: LCD.Platforms = JSON.parse(
     'utf8',
   ),
 ).platforms;
-const timer: LCD.Identifier = JSON.parse(
-  readFileSync(
-    new URL(`${dataRoot}lynx-api/global/setTimeout.json`, import.meta.url),
-    'utf8',
-  ),
-)['lynx-api'].global.setTimeout;
-const visibleBrowsers: LCD.PlatformName[] = [
-  'android',
-  'ios',
-  'harmony',
-  'clay_macos',
-  'clay_windows',
-  'web_lynx',
-];
-const allBrowsers = Object.keys(browserInfo) as LCD.PlatformName[];
+const visibleBrowsers: LCD.PlatformName[] = ['android', 'ios'];
+
+function feature(
+  android: LCD.SupportStatement = { version_added: true },
+  status?: LCD.StatusBlock,
+): LCD.Identifier {
+  const identifier: LCD.Identifier = {};
+  identifier.__compat = {
+    status,
+    support: {
+      android,
+      ios: { version_added: true },
+      clay_ios: { version_added: false },
+    },
+  };
+  return identifier;
+}
 
 function render(compat: LCD.Identifier, browsers = visibleBrowsers) {
   return renderToStaticMarkup(
     <BrowserInfoContext.Provider value={browserInfo}>
-      <Legend compat={compat} name="setTimeout" browsers={browsers} />
+      <Legend compat={compat} name="sample" browsers={browsers} />
     </BrowserInfoContext.Provider>,
   );
 }
@@ -45,49 +47,46 @@ function labels(html: string) {
 
 test('legend explains the support states of displayed platform columns', async (t) => {
   await t.test('supported visible columns omit hidden Clay states', () => {
-    assert.deepEqual(labels(render(timer)), [LEGEND_LABELS.yes]);
+    assert.deepEqual(labels(render(feature())), [LEGEND_LABELS.yes]);
   });
 
   await t.test('a displayed platform with no support record is unknown', () => {
-    assert.deepEqual(labels(render(timer, allBrowsers)), [
-      LEGEND_LABELS.yes,
-      LEGEND_LABELS.unknown,
-    ]);
+    assert.deepEqual(
+      labels(render(feature(), [...visibleBrowsers, 'harmony'])),
+      [LEGEND_LABELS.yes, LEGEND_LABELS.unknown],
+    );
   });
 
   await t.test('explicit false support is unsupported', () => {
-    const compat = structuredClone(timer);
-    compat.__compat!.support.android = { version_added: false };
-    assert.deepEqual(labels(render(compat)), [
+    assert.deepEqual(labels(render(feature({ version_added: false }))), [
       LEGEND_LABELS.yes,
       LEGEND_LABELS.no,
     ]);
   });
 
   await t.test('explicit null support is unknown', () => {
-    const compat = structuredClone(timer);
-    compat.__compat!.support.android = { version_added: null };
-    assert.deepEqual(labels(render(compat)), [
+    assert.deepEqual(labels(render(feature({ version_added: null }))), [
       LEGEND_LABELS.yes,
       LEGEND_LABELS.unknown,
     ]);
   });
 
   await t.test('preview and implementation notes retain their legends', () => {
-    const compat = structuredClone(timer);
-    compat.__compat!.status = { deprecated: true, experimental: true };
-    compat.__compat!.support.android = [
-      { version_added: 'preview', notes: ['Preview implementation'] },
-      {
-        version_added: '1.3',
-        partial_implementation: true,
-        prefix: '-lynx-',
-        alternative_name: 'alternateTimeout',
-        flags: [
-          { type: 'preference', name: 'enable-timeout', value_to_set: 'true' },
-        ],
-      },
-    ];
+    const compat = feature(
+      [
+        { version_added: 'preview', notes: ['Preview implementation'] },
+        {
+          version_added: '1.3',
+          partial_implementation: true,
+          prefix: '-lynx-',
+          alternative_name: 'alternateSample',
+          flags: [
+            { type: 'preference', name: 'enable-sample', value_to_set: 'true' },
+          ],
+        },
+      ],
+      { deprecated: true, experimental: true },
+    );
     assert.deepEqual(labels(render(compat)), [
       LEGEND_LABELS.yes,
       LEGEND_LABELS.partial,
@@ -108,8 +107,8 @@ test('legend explains the support states of displayed platform columns', async (
       () =>
         renderToStaticMarkup(
           <Legend
-            compat={timer}
-            name="setTimeout"
+            compat={feature()}
+            name="sample"
             browsers={visibleBrowsers}
           />,
         ),
