@@ -15,6 +15,7 @@ import {
   assertNoApiPartialRoutes,
 } from './scripts/build/api-partial-routes.mts';
 import {
+  assertSectionNavigation,
   normalizeGeneratedRoute,
   removeBrokenLanguageAlternates,
 } from './scripts/build/generated-html.mts';
@@ -324,6 +325,9 @@ function pluginValidateAndSanitizeGeneratedHtml(): RspressPlugin {
         files.map((file) => routeForHtmlFile(outDir, file)),
       );
       assertNoApiPartialRoutes(routes);
+      if (SITE_ROLE !== 'archive') {
+        assertSectionNavigation(config.themeConfig?.locales ?? [], routes);
+      }
 
       // Bound the whole read/repair/write operation: thousands of concurrent
       // HTML replacements can exceed the build's 4 GiB heap limit.

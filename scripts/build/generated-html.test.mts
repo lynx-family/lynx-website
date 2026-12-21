@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  assertSectionNavigation,
   normalizeGeneratedRoute,
   removeBrokenLanguageAlternates,
 } from './generated-html.mts';
@@ -13,6 +14,54 @@ const page = {
 };
 const sanitize = (html: string) =>
   removeBrokenLanguageAlternates(html, routes, page);
+
+test('a section landing must be both published and linked, regardless of menu presentation', () => {
+  const target = '/zh/guide/overview';
+  const entries = [{ lang: 'zh', entry: '/zh/guide', landing: target }];
+  const nav = {
+    default: [
+      {
+        items: [
+          {
+            text: 'Docs',
+            link: target + '.html',
+            activeMatch: '/guide(?:/|$)',
+          },
+        ],
+      },
+    ],
+  };
+  const published = new Set([target]);
+  const locales = [{ lang: 'zh', nav }];
+  assert.doesNotThrow(() =>
+    assertSectionNavigation(locales, published, entries),
+  );
+  assert.throws(
+    () => assertSectionNavigation(locales, new Set(), entries),
+    /no HTML page/,
+  );
+  assert.throws(
+    () => assertSectionNavigation([{ lang: 'en', nav }], published, entries),
+    /navigation does not link/,
+  );
+});
+
+test('a section redirect cannot shadow a published index page', () => {
+  const entry = '/zh/guide';
+  const landing = '/zh/guide/start';
+  const locales = [{ lang: 'zh', nav: [{ text: 'Guide', link: landing }] }];
+  const published = new Set(
+    ['zh/guide/index.html', 'zh/guide/start.html'].map(normalizeGeneratedRoute),
+  );
+  assert.throws(
+    () =>
+      assertSectionNavigation(locales, published, [
+        { lang: 'zh', entry, landing },
+      ]),
+    /Section entry \/zh\/guide conflicts with a generated page/,
+  );
+  assert.doesNotThrow(() => assertSectionNavigation(locales, published, []));
+});
 
 test('preserves resource alternates even with a language attribute', () => {
   for (const type of [

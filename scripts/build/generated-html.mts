@@ -1,3 +1,6 @@
+import type { Nav, NavItem } from '@rspress/core';
+import { SECTION_ENTRIES } from '../../site-paths.ts';
+
 type GeneratedPage = {
   siteUrl: string;
   base: string;
@@ -16,6 +19,36 @@ export function normalizeGeneratedRoute(route: string): string {
   normalized = normalized.replace(/\/+/g, '/');
   if (normalized.length > 1) normalized = normalized.replace(/\/+$/, '');
   return normalized || '/';
+}
+
+/** Compare the localized menu and emitted HTML against the public section entries. */
+export function assertSectionNavigation(
+  locales: readonly { lang: string; nav?: Nav }[],
+  routes: ReadonlySet<string>,
+  entries = SECTION_ENTRIES,
+) {
+  function linksTo(items: NavItem[], target: string): boolean {
+    return items.some(
+      (item) =>
+        ('link' in item && normalizeGeneratedRoute(item.link) === target) ||
+        ('items' in item && linksTo(item.items, target)),
+    );
+  }
+  for (const { lang, entry, landing } of entries) {
+    if (routes.has(normalizeGeneratedRoute(entry)))
+      throw new Error(
+        `Section entry ${entry} conflicts with a generated page. Remove the redirect to publish the page.`,
+      );
+    if (!routes.has(landing))
+      throw new Error(`Section ${entry}: no HTML page for ${landing}`);
+    const nav = locales.find((locale) => locale.lang === lang)?.nav;
+    // This site publishes one documentation version per build.
+    const items = Array.isArray(nav) ? nav : (nav?.default ?? []);
+    if (!linksTo(items, landing))
+      throw new Error(
+        `Section ${entry}: navigation does not link to ${landing}`,
+      );
+  }
 }
 
 /**
