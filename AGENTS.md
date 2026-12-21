@@ -8,6 +8,9 @@
   against the relevant version's source and behavior.
 - Review completed features across all related commits for overall design,
   maintainability, and unnecessary remnants of intermediate approaches.
+- Test behavior that readers, contributors, or downstream consumers rely on.
+  Use fixtures that exercise the case explicitly; assert against live content
+  only when that content is part of the contract.
 - Put new contributor-facing principles in `CONTRIBUTING.md` and module-specific
   usage, tooling, and implementation details in the owning `README.md`. Keep
   this file limited to core agent constraints and links; update its task index
@@ -38,6 +41,7 @@
 | Commit messages and PRs                       | [Commits](./CONTRIBUTING.md#commits), [Pull Requests](./CONTRIBUTING.md#pull-requests)                                                                                                                     |
 | Release backports                             | [Release Cherry-picks and Backports](./CONTRIBUTING.md#release-cherry-picks-and-backports)                                                                                                                 |
 | Validation                                    | [Checks](./CONTRIBUTING.md#checks) and the owning module's guide                                                                                                                                           |
+| Writing and maintaining regression tests      | [Writing regression tests](./CONTRIBUTING.md#writing-regression-tests), [Test health audit](./.agents/skills/audit-test-health/SKILL.md)                                                                   |
 | Version references in documentation           | [Version reference guide](./packages/lynx-doc-transform/VERSION_REFERENCES.md)                                                                                                                             |
 | SDK dependency checks for website releases    | [SDK dependency verification skill](./.agents/skills/verify-sdk-dependencies/SKILL.md)                                                                                                                     |
 | ESLint source and MDX gates                   | [ESLint Guide](./scripts/lint/README.md)                                                                                                                                                                   |

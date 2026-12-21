@@ -74,6 +74,19 @@ superseded code, comments, documentation, and tests that only served
 intermediate approaches. Keep regression tests that protect intended
 behavior, and run the checks relevant to the final result.
 
+### Writing regression tests
+
+Name the behavior that would break for a reader, contributor, or downstream
+consumer. Construct the smallest input that exercises it and assert the
+observable result. For example, to test that MDX lint accepts an `@lynx` import
+alongside a relative `.mdx` import, put both imports in the fixture. Linting
+a guide that happens to contain both can still pass after one is removed.
+
+Use real files when they are part of the contract: a published redirect must
+still reach its destination. Release copy, example counts, and API support
+data can change independently of the code that renders them; use controlled
+values when testing that code.
+
 ## Checks
 
 Before opening a pull request, run the relevant checks for your change:

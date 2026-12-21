@@ -31,32 +31,7 @@ jobs:
         uses: ./.github/actions/setup-node-pnpm
 
       - name: Lockfile Consistency Check
-        run: |
-          pnpm install \
-            --resolution-only \
-            --lockfile-only \
-            --ignore-scripts \
-            --no-frozen-lockfile
-          # Registry deprecation notices are mutable metadata and do not
-          # affect the resolved dependency graph or package integrity.
-          if ! git diff \
-            --exit-code \
-            --ignore-matching-lines='^[[:space:]]*deprecated:' \
-            -- pnpm-lock.yaml; then
-            echo "::error::The committed pnpm-lock.yaml is inconsistent with the complete dependency resolution."
-            cat <<'EOF'
-          Regenerate the lockfile locally with:
-
-            pnpm install --force \
-              --resolution-only \
-              --lockfile-only \
-              --ignore-scripts \
-              --no-frozen-lockfile
-
-          Review and commit the resulting pnpm-lock.yaml changes.
-          EOF
-            exit 1
-          fi
+        run: bash scripts/ci/check-lockfile.sh
 
       - name: Lockfile Deduplication Check
         run: pnpm dedupe --check --ignore-scripts
