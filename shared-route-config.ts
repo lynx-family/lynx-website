@@ -4,6 +4,8 @@
 import versionJson from './docs/public/version.json';
 import { resolveSiteRouting } from './src/lib/versioning';
 
+export { getLangPrefix, QUICK_START_PATH } from './site-paths';
+
 export const {
   SITE_BASE,
   SITE_ROLE,
@@ -181,22 +183,6 @@ export const CORE_SUBSITES = SUBSITES_CONFIG.filter(
   (s) => !s.external && !s.disabled,
 );
 
-/**
- * Canonical Quick Start URL.
- *
- * The page lives under `/guide/` because Lynx is the platform every other
- * subsite is defined relative to (Rspeedy = build tool for Lynx, ReactLynx
- * = React on Lynx, lynx-ui = UI for ReactLynx, …). The page itself is a
- * branching switcher (ChoiceTabs) that fans *out* into framework-specific
- * tracks — its job is to send you somewhere, not to belong somewhere — so
- * routing it under the platform is the honest framing.
- *
- * Clicking the Lynx icon in SubsiteRow and every subsite home-page CTA
- * land here. Historical `/{ai,react,rspeedy,lynx-ui}/start/quick-start`
- * URLs are redirected here by netlify/shared-page-redirects.ts.
- */
-export const QUICK_START_PATH = '/guide/start/quick-start';
-
 /** Subsites that link to external sites. */
 export const ECOSYSTEM_SUBSITES = SUBSITES_CONFIG.filter((s) => s.external);
 
@@ -249,16 +235,4 @@ export function getUrlPathPrefix(pathname: string, sharedPaths: string[]) {
   }
 
   return '';
-}
-
-/**
- * Gets language prefix for URLs based on current language.
- * Critical for maintaining proper i18n routing.
- *
- * @param lang - Current language code
- * @returns Language prefix for URLs ('/' for English, '/zh' for Chinese)
- */
-export function getLangPrefix(lang: string) {
-  // The constant here must match the configured lang in rspress.config.ts.
-  return lang === 'en' ? '' : `/${lang}`;
 }

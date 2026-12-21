@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sharedPageRedirects } from './shared-page-redirects';
+import {
+  sectionEntryRedirects,
+  sharedPageRedirects,
+} from './shared-page-redirects';
 
 function rulesFor(prefix: string) {
   const rules = new Map<string, string>();
@@ -47,4 +50,39 @@ test('archive bookmarks stay on the same version through either entry point', ()
     assert.equal(rules.get(path), '/4.2/guide/start/quick-start');
   }
   assert.ok(!rules.has('/next/react/start/quick-start'));
+});
+
+test('section entries keep the locale and public mount on direct and proxied requests', () => {
+  const fixture = [
+    { entry: '/guide', landing: '/guide/overview' },
+    { entry: '/zh/guide', landing: '/zh/guide/start' },
+  ];
+  const rules = (mount: string) =>
+    new Set(sectionEntryRedirects(mount, fixture).trimEnd().split('\n'));
+  assert.deepEqual(
+    rules(''),
+    new Set(['/guide /guide/overview 302!', '/zh/guide /zh/guide/start 302!']),
+  );
+  assert.deepEqual(
+    rules('/next'),
+    new Set([
+      '/guide /next/guide/overview 302!',
+      '/next/guide /next/guide/overview 302!',
+      '/zh/guide /next/zh/guide/start 302!',
+      '/next/zh/guide /next/zh/guide/start 302!',
+    ]),
+  );
+  assert.equal(sectionEntryRedirects('/4.2', fixture), '');
+});
+
+test('the maintained site publishes both Guide and Learn entries in English and Chinese', () => {
+  const sources = new Set(
+    sectionEntryRedirects('')
+      .trimEnd()
+      .split('\n')
+      .map((rule) => rule.split(' ')[0]),
+  );
+  for (const entry of ['/guide', '/learn', '/zh/guide', '/zh/learn']) {
+    assert.ok(sources.has(entry), `Missing section entry: ${entry}`);
+  }
 });

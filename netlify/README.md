@@ -74,6 +74,27 @@ therefore needs a local rewrite for prefixed pages and assets.
 Each path strips the prefix once. Production already sends `/foo` to the
 archive, so that request skips the archive's `/4.2/*` rule.
 
+## Guide and Learn entry URLs
+
+The build generates exact 302 rules for `/guide` and `/learn` from
+`SECTION_ENTRIES` in [the site path definitions](../site-paths.ts).
+These paths already include the language; Netlify adds the public mount.
+For example, `/next/zh/guide?explorer-platform=android` redirects to
+`/next/zh/guide/start/quick-start?explorer-platform=android`, so Quick Start
+opens with the Android instructions selected. The Learn entry, `/next/zh/learn`,
+redirects to `/next/zh/learn/gallery`. Both entries match with or without a trailing slash.
+Unknown children do not match. The nav still links directly to the article.
+When changing a landing page, update the site path definitions and the localized nav
+links. The production build checks the resolved menus and the generated HTML
+routes. Menu labels, grouping and active-match expressions do not define redirects.
+
+The root build owns unprefixed entries. It lets the production proxy send
+`/next/` requests to the development build, which handles both stripped
+and prefixed paths and restores `/next` in the destination. When two
+mainline builds share a declared home, pass the actual public mount to
+`sectionEntryRedirects` for each build. Check the destination on an archive
+before enabling these entries there.
+
 ## Legacy shared pages
 
 A local rewrite looks for a file without starting the redirect rules over.
