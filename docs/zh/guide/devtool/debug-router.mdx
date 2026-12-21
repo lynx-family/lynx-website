@@ -1,0 +1,95 @@
+---
+description: '了解 DebugRouter 如何共享调试连接，排查 Connector 和 Daemon 报错。'
+---
+
+{/* cspell:words pkill */}
+
+# DebugRouter
+
+DebugRouter 是连接电脑端调试工具与手机端 Lynx 应用的通信组件，由以下两部分组成。
+
+- **DebugRouter Connector**（`@lynx-js/debug-router-connector`）内置于电脑端的调试工具中，负责建立调试连接和收发调试消息。
+- **DebugRouter SDK** 集成于手机端的 Lynx 应用中，负责接收调试指令并返回执行结果。
+
+例如，当你使用 [Lynx DevTool](/guide/devtool.mdx) 调试页面时，Lynx DevTool 会调用 Connector 向 SDK 发送调试指令。SDK 将指令交给 Lynx 应用执行，再将执行结果和日志返回给 Connector，最终由 Lynx DevTool 处理。
+
+这两个组件的源码都在 [github.com/lynx-family/debug-router](https://github.com/lynx-family/debug-router)。
+
+## 用多个工具同时调试一个应用 {#architecture}
+
+DebugRouter Connector 内置了多路复用功能（Multiplexer，简称 Mux），让多个工具可以同时调试同一个 Lynx 应用。
+
+例如，你可以在 [Lynx DevTool](/guide/devtool.mdx) 桌面应用中查看元素树，同时让 AI 助手通过 CLI 工具读取同一页面的控制台日志。集成了 DebugRouter Connector 0.0.18 及以上版本的调试工具都可以同时调试同一个应用。
+
+在上述场景中，每个调试工具都通过自己的 DebugRouter Connector 连接到电脑上的同一个后台进程（`muxDaemon`）。Daemon 统一维护与手机上 Lynx 应用之间的唯一一条调试连接，供所有工具共享。
+
+![Lynx DevTool、MCP Server 和 CLI 通过各自的 Connector 连接到同一个 Daemon，共享与 Lynx 应用的调试连接。](https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/devtool/DebugRouter-Multiplexer-fixed.webp)
+
+## Connector 报错与处理 {#diagnosis}
+
+如果调试工具报错或无法连接应用，请根据报错信息或观察到的异常现象，在下方查找对应的处理方法。
+
+### Daemon 协议版本过旧 {#daemon-version-too-old}
+
+你可能会看到如下报错信息，具体的协议版本号可能有所不同。
+
+```text wrapCode
+Multiplexer daemon protocol 2 is older than current connector protocol 3
+```
+
+出现这个错误，是因为电脑上的调试工具集成了不同版本的 DebugRouter Connector。如果先打开集成旧版 Connector 的工具，它会启动并占用旧版 Daemon。此时再打开集成新版 Connector 的工具，由于新版 Connector 与旧版 Daemon 不兼容，就会出现上述报错。
+
+请按以下顺序操作以解决问题：
+
+1. **退出所有正在调试 Lynx 应用的工具**，包括报错的工具。请根据你使用的工具执行相应操作。
+   - 关闭浏览器中的调试标签页，从菜单退出 Lynx DevTool 桌面应用。
+   - 如果使用了命令行工具，在对应终端按 `Ctrl+C` 停止它。
+   - 如果使用了其他集成 DebugRouter Connector 的工具，请停止对应的服务。
+2. **只打开报错的工具**，重试刚才的操作。如果旧 Daemon 已空闲，Connector 会自动替换它。
+   - **如果连接成功**，现在就可以打开其他调试工具，继续同时调试同一个应用了。旧版工具也可以连接新版工具启动的新版 Daemon 服务。
+   - **如果仍然报错**，在系统进程列表中搜索工具名称，检查刚才退出的工具是否仍在后台运行。也可以请 AI 帮你查找仍在占用旧版 Daemon 的进程，将这些进程全部退出后再重试。
+
+:::tip
+遇到此报错时，建议及时将电脑上的所有调试工具更新到最新版，让它们都使用最新版本的 DebugRouter Connector，避免再次出现兼容性问题。
+:::
+
+### 无法创建或释放 Daemon 启动锁 {#daemon-startup-lock}
+
+如果报错中同时出现 `spawn.lock` 和 `EACCES`、`EPERM` 或 `Failed to release file lock`，调试工具可能没有权限创建或删除启动 Daemon 时使用的锁文件。
+
+请检查当前用户和调试工具是否有权限创建和删除锁文件。如果权限不足，可以尝试以管理员身份启动调试工具，或切换到权限更高的用户后重试。
+
+### 多次尝试后仍无法连接 Daemon {#daemon-startup}
+
+```text wrapCode
+Failed to connect to multiplexer daemon after multiple attempts
+```
+
+这条消息表示 Connector 多次尝试后仍无法启动或连接 Daemon。请在调试工具的日志中向上查找这条消息之前最早出现的报错。
+
+- 如果日志提示 `Cannot find module`，并提到 `multiplexer/daemon/entry` 或其依赖，可能是调试工具缺少启动 Daemon 所需的文件。请更新或重新安装报错的调试工具。
+- 如果日志显示 Daemon 反复启动或退出，请退出其他调试工具，只打开报错的工具并重试连接。如果问题仍未解决，请尝试[其他问题与反馈](#other-issues)中的方法。
+
+## 其他问题与反馈 {#other-issues}
+
+如果遇到其他问题，或上述方法未能解决问题，请先保存报错日志，退出相关调试工具及其后台进程，再尝试强制关闭后台的 Daemon 服务。
+
+**macOS 和 Linux**
+
+使用以下命令强制关闭后台的 Daemon 服务。
+
+```bash
+pkill -KILL -u "$(id -u)" -f '^[^ ]*-muxDaemon'
+```
+
+**Windows（PowerShell）**
+
+使用以下命令强制关闭后台的 Daemon 服务。
+
+```powershell
+Get-CimInstance Win32_Process -Filter "SessionId = $((Get-Process -Id $PID).SessionId)" |
+  Where-Object { $_.CommandLine -match '^\S+-muxDaemon ' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+```
+
+关闭 Daemon 后，请重启调试工具，观察问题是否解决。请在 [DebugRouter Issues](https://github.com/lynx-family/debug-router/issues) 中反馈问题，附上操作系统、工具版本、复现步骤、脱敏后的日志和重启结果。
