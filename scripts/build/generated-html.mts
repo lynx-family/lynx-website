@@ -35,6 +35,10 @@ export function assertSectionNavigation(
     );
   }
   for (const { lang, entry, landing } of entries) {
+    if (routes.has(normalizeGeneratedRoute(entry)))
+      throw new Error(
+        `Section entry ${entry} conflicts with a generated page. Remove the redirect to publish the page.`,
+      );
     if (!routes.has(landing))
       throw new Error(`Section ${entry}: no HTML page for ${landing}`);
     const nav = locales.find((locale) => locale.lang === lang)?.nav;

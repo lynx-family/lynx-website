@@ -46,6 +46,23 @@ test('a section landing must be both published and linked, regardless of menu pr
   );
 });
 
+test('a section redirect cannot shadow a published index page', () => {
+  const entry = '/zh/guide';
+  const landing = '/zh/guide/start';
+  const locales = [{ lang: 'zh', nav: [{ text: 'Guide', link: landing }] }];
+  const published = new Set(
+    ['zh/guide/index.html', 'zh/guide/start.html'].map(normalizeGeneratedRoute),
+  );
+  assert.throws(
+    () =>
+      assertSectionNavigation(locales, published, [
+        { lang: 'zh', entry, landing },
+      ]),
+    /Section entry \/zh\/guide conflicts with a generated page/,
+  );
+  assert.doesNotThrow(() => assertSectionNavigation(locales, published, []));
+});
+
 test('preserves resource alternates even with a language attribute', () => {
   for (const type of [
     'text/markdown',

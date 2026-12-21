@@ -88,6 +88,11 @@ When changing a landing page, update the site path definitions and the localized
 links. The production build checks the resolved menus and the generated HTML
 routes. Menu labels, grouping and active-match expressions do not define redirects.
 
+A redirect source must not also be a generated page. For example, to publish
+`guide/index.mdx`, remove the Guide redirect so Netlify serves the overview.
+Every destination must be a generated page, so section redirects cannot target
+another section redirect.
+
 The root build owns unprefixed entries. It lets the production proxy send
 `/next/` requests to the development build, which handles both stripped
 and prefixed paths and restores `/next` in the destination. When two
