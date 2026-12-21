@@ -2,10 +2,12 @@
 // The adapter uses react-dom/client, which is supported by React 18 and 19.
 import '@douyinfe/semi-ui/react19-adapter';
 import {
+  Link as RouterLink,
   removeBase,
   useLang,
   useLocation,
   usePage,
+  useSite,
 } from '@rspress/core/runtime';
 import {
   HomeLayout as BaseHomeLayout,
@@ -32,6 +34,7 @@ import {
   ShowCase,
 } from '@/components/home-comps';
 import { BLOG_BASE, BLOG_IS_CROSS_VERSION } from '@route-config';
+import { resolveSectionHref } from '@/lib/site-paths';
 import OgHead from './OgHead';
 import RspeedyMigrationNotice from './RspeedyMigrationNotice';
 import { subsiteOf } from './api-subsites';
@@ -271,6 +274,7 @@ const Search = () => {
 
 export { default as BeforeDocContent } from './BeforeDocContent';
 export { default as Layout } from './Layout';
+export { default as NotFoundLayout } from './NotFoundLayout';
 export { FallbackHeading } from './FallbackHeading';
 export { HomeLayout, Search };
 
@@ -281,8 +285,10 @@ type BaseLinkRestProps = Omit<
 >;
 
 const Link = forwardRef<HTMLAnchorElement, BaseLinkProps>((props, ref) => {
-  const { href, children, className, style, ...restProps } = props;
+  const { href, children, className, style, startTransition, ...restProps } =
+    props;
   const safeRestProps = restProps as BaseLinkRestProps;
+  const { site } = useSite();
   const lang = useLang();
   const { pathname, search } = useLocation();
   const getLangPrefix = (value: string) => (value === 'en' ? '' : `/${value}`);
@@ -294,6 +300,24 @@ const Link = forwardRef<HTMLAnchorElement, BaseLinkProps>((props, ref) => {
     safeRestProps.lang === lang
   ) {
     normalizedHref = removeBase(`${pathname}${search}`);
+  }
+
+  const landing =
+    normalizedHref && resolveSectionHref(site.base, normalizedHref);
+  if (landing) {
+    // Rspress reloads unknown routes and decodes escapes in query strings.
+    // The router can open the published page with the original URL suffix.
+    return (
+      <RouterLink
+        {...safeRestProps}
+        ref={ref}
+        to={landing}
+        className={className ? `rp-link ${className}` : 'rp-link'}
+        style={style}
+      >
+        {children}
+      </RouterLink>
+    );
   }
 
   if (normalizedHref?.startsWith(`${getLangPrefix(lang)}/blog`)) {
@@ -321,6 +345,7 @@ const Link = forwardRef<HTMLAnchorElement, BaseLinkProps>((props, ref) => {
     return (
       <BaseLink
         href={blogHref}
+        startTransition={startTransition}
         className={blogClassName}
         ref={ref}
         style={style as any}
@@ -333,6 +358,7 @@ const Link = forwardRef<HTMLAnchorElement, BaseLinkProps>((props, ref) => {
   return (
     <BaseLink
       href={normalizedHref}
+      startTransition={startTransition}
       className={className}
       ref={ref}
       style={style as any}

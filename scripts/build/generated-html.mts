@@ -1,5 +1,4 @@
 import type { Nav, NavItem } from '@rspress/core';
-import { SECTION_ENTRIES } from '../../site-paths.ts';
 
 type GeneratedPage = {
   siteUrl: string;
@@ -25,7 +24,7 @@ export function normalizeGeneratedRoute(route: string): string {
 export function assertSectionNavigation(
   locales: readonly { lang: string; nav?: Nav }[],
   routes: ReadonlySet<string>,
-  entries = SECTION_ENTRIES,
+  entries: readonly { lang: string; entry: string; landing: string }[],
 ) {
   function linksTo(items: NavItem[], target: string): boolean {
     return items.some(

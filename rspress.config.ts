@@ -23,6 +23,7 @@ import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
 import { pluginSdkSince } from './scripts/build/plugin-sdk-since';
 import { OG_SITE_ORIGIN } from './shared-og-config';
 import { SITE_BASE, SITE_ROLE } from './shared-route-config';
+import { SECTION_ENTRIES } from './src/lib/site-paths';
 import { pluginGoogleAnalytics } from 'rsbuild-plugin-google-analytics';
 
 const PUBLISH_URL = `${OG_SITE_ORIGIN}/`;
@@ -326,7 +327,12 @@ function pluginValidateAndSanitizeGeneratedHtml(): RspressPlugin {
       );
       assertNoApiPartialRoutes(routes);
       if (SITE_ROLE !== 'archive') {
-        assertSectionNavigation(config.themeConfig?.locales ?? [], routes);
+        // By afterBuild, Rspress has merged each _nav.json into its locale.
+        assertSectionNavigation(
+          config.themeConfig?.locales ?? [],
+          routes,
+          SECTION_ENTRIES,
+        );
       }
 
       // Bound the whole read/repair/write operation: thousands of concurrent

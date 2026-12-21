@@ -77,13 +77,18 @@ archive, so that request skips the archive's `/4.2/*` rule.
 ## Guide and Learn entry URLs
 
 The build generates exact 302 rules for `/guide` and `/learn` from
-`SECTION_ENTRIES` in [the site path definitions](../site-paths.ts).
+`SECTION_ENTRIES` in [the site path definitions](../src/lib/site-paths.ts).
 These paths already include the language; Netlify adds the public mount.
 For example, `/next/zh/guide?explorer-platform=android` redirects to
 `/next/zh/guide/start/quick-start?explorer-platform=android`, so Quick Start
 opens with the Android instructions selected. The Learn entry, `/next/zh/learn`,
 redirects to `/next/zh/learn/gallery`. Both entries match with or without a trailing slash.
-Unknown children do not match. The nav still links directly to the article.
+Rspress normally reloads the document when a link points to an unknown route.
+The theme resolves section links to the published page before navigation. If
+code calls the router directly with a short URL, the not-found layout replaces
+that entry with the same destination. Both paths keep the mount, query and
+fragment; Back returns to the referring page. Unknown children have no alias.
+The nav still links directly to the article.
 When changing a landing page, update the site path definitions and the localized nav
 links. The production build checks the resolved menus and the generated HTML
 routes. Menu labels, grouping and active-match expressions do not define redirects.
