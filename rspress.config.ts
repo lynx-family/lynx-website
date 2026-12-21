@@ -5,11 +5,11 @@ import { pluginSvgr } from '@rsbuild/plugin-svgr';
 import { defineConfig, type RspressPlugin } from '@rspress/core';
 import { transformerCompatibleMetaHighlight } from '@rspress/core/shiki-transformers';
 import { pluginAlgolia } from '@rspress/plugin-algolia';
-import { pluginClientRedirects } from '@rspress/plugin-client-redirects';
 import { pluginRss } from '@rspress/plugin-rss';
 import type { Dirent } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import { clientRedirects } from './client-redirects';
 import {
   API_PARTIAL_ROUTE_EXCLUDE,
   assertNoApiPartialRoutes,
@@ -50,6 +50,12 @@ export default defineConfig({
   icon: '/assets/favicon.png',
   lang: 'en',
   globalStyles: path.join(__dirname, 'src', 'styles', 'global.css'),
+  globalUIComponents: [
+    [
+      path.join(__dirname, 'theme/ClientRedirect.tsx'),
+      { redirects: clientRedirects },
+    ],
+  ],
   ssg: {
     experimentalWorker: true,
   },
@@ -174,66 +180,6 @@ export default defineConfig({
       versionFile,
       baseline: '3.2',
       showReleaseStatus: SITE_ROLE !== 'archive',
-    }),
-    pluginClientRedirects({
-      redirects: [
-        // Preserve locale/version prefixes for the former root-package page.
-        {
-          from: '^(.*)/lynxtron/api/@lynx-js/lynxtron/Variable\\.contextBridge(?:\\.html|\\.mdx)?/?$',
-          to: '$1/lynxtron/api/@lynx-js/lynxtron/context-bridge/Variable.contextBridge',
-        },
-        {
-          from: '/react/routing.html',
-          to: '/react/routing/react-router',
-        },
-        // Tutorials moved out of Get Started into top-level /learn/<slug>.
-        {
-          from: '^/guide/start/tutorial-gallery(\\.html)?$',
-          to: '/learn/gallery',
-        },
-        {
-          from: '^/zh/guide/start/tutorial-gallery(\\.html)?$',
-          to: '/zh/learn/gallery',
-        },
-        {
-          from: '^/guide/start/tutorial-product-detail(\\.html)?$',
-          to: '/learn/product-detail',
-        },
-        {
-          from: '^/zh/guide/start/tutorial-product-detail(\\.html)?$',
-          to: '/zh/learn/product-detail',
-        },
-        // The build-time macros page was removed: the public macros are covered
-        // by the API reference, and the rest were implementation details.
-        {
-          from: '^/react/build-time-macros(\\.html)?$',
-          to: '/api/react/Documents/Built-in_macros',
-        },
-        {
-          from: '^/zh/react/build-time-macros(\\.html)?$',
-          to: '/zh/api/react/Documents/Built-in_macros',
-        },
-        {
-          from: '^/api/genui\\.html$',
-          to: '/api/genui/',
-        },
-        {
-          from: '^/zh/api/genui\\.html$',
-          to: '/zh/api/genui/',
-        },
-        // The lynx-ui subsite moved from /lynx-ui to /ui. Netlify 301s in
-        // netlify.toml cover server-side hits; these client rules keep every
-        // old /lynx-ui link working on hosts without redirect support and for
-        // SPA-side navigations. `to` preserves the captured tail via $1.
-        {
-          from: '^/lynx-ui(/.*)?$',
-          to: '/ui$1',
-        },
-        {
-          from: '^/zh/lynx-ui(/.*)?$',
-          to: '/zh/ui$1',
-        },
-      ],
     }),
     pluginRss({
       siteUrl: PUBLISH_URL,

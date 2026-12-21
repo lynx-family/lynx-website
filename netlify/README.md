@@ -76,6 +76,9 @@ archive, so that request skips the archive's `/4.2/*` rule.
 
 ## Legacy shared pages
 
+The rules below handle HTTP requests. For old bookmarks that reach the
+Rspress app, see [Preserving bookmarks](../CONTRIBUTING.md#preserving-bookmarks).
+
 A local rewrite looks for a file without starting the redirect rules over.
 The old virtual pages under `/{ai,react,rspeedy,lynx-ui}/start/` have no
 file on current builds. Match them before the catch-all. Keep these four

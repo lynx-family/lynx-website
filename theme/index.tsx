@@ -270,6 +270,13 @@ const Search = () => {
 };
 
 export { default as BeforeDocContent } from './BeforeDocContent';
+export { default as ClientRedirect } from './ClientRedirect';
+export { useApplyClientRedirect } from './hooks/use-apply-client-redirect';
+export {
+  resolveClientRedirect,
+  type ClientRedirectRule,
+  type ClientRedirectTarget,
+} from './utils/resolve-client-redirect';
 export { default as Layout } from './Layout';
 export { FallbackHeading } from './FallbackHeading';
 export { HomeLayout, Search };
