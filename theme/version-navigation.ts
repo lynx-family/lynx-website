@@ -1,11 +1,10 @@
-import { resolveSiteRole, sdkSeriesFromPin } from '@/lib/versioning';
+import { sdkSeriesFromPin, type SiteRole } from '@/lib/versioning';
 
 export function versionNavigation(
   current: string,
-  homePrefix: string,
+  role: SiteRole,
   pin: string,
 ) {
-  const role = resolveSiteRole(current, homePrefix === '' ? '/' : homePrefix);
   const series = sdkSeriesFromPin(pin);
   const local = role === 'archive' || role === 'mainline';
   const selected = role === 'mainline' ? 'current' : current;
@@ -25,9 +24,23 @@ export function versionNavigation(
       // Promotion can precede publication in the shared list.
       if (!rows.includes(selected))
         rows.splice(rows[0] === 'next' ? 1 : 0, 0, selected);
-      // /next reaches the maintained guide before cutover and after rollback.
-      if (role === 'archive') rows.unshift('next');
+      // 'current' identifies the maintained docs: selected on mainline, linked from archives.
+      if (role === 'archive') rows.unshift('current');
       return rows;
+    },
+    allVersionsPath(langPrefix: string, withBase: (path: string) => string) {
+      const path = `${langPrefix}/versions`;
+      if (role === 'mainline') return withBase(path);
+      if (role === 'archive') return path;
+      return `/next${path}`;
+    },
+    switchVersionUrl(version: string, pathname: string, href: string) {
+      if (version === selected) return null;
+      const url = new URL(href);
+      // Rspress's pathname includes the locale but excludes the build mount.
+      url.pathname =
+        version === 'current' ? pathname : `/${version}${pathname}`;
+      return url.href;
     },
   };
 }

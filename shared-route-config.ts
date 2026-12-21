@@ -4,13 +4,15 @@
 import versionJson from './docs/public/version.json';
 import { resolveSiteRouting } from './src/lib/versioning';
 
+export const siteRouting = resolveSiteRouting(versionJson);
+
 export const {
   SITE_BASE,
   SITE_ROLE,
   SITE_BASE_PREFIX,
   BLOG_BASE,
   BLOG_IS_CROSS_VERSION,
-} = resolveSiteRouting(versionJson);
+} = siteRouting;
 
 /**
  * Metadata for each subsites. This is used to

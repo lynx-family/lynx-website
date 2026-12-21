@@ -2,7 +2,8 @@
 
 The host's [`@route-config` adapter](../../../shared-route-config.ts) passes
 its own version metadata to `resolveSiteRouting` from the [versioning entry](./index.ts)
-and chooses which named exports to expose.
+and exports the result as `siteRouting`. Shared theme code reads that object;
+existing named exports remain available to their callers.
 
 - `SITE_BASE` is the `docs_link` of the first entry matching `current_version`,
   preserved as written. `SITE_ROLE` uses that home and version. `SITE_BASE_PREFIX`
