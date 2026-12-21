@@ -1,6 +1,10 @@
 import { writeFileSync } from 'node:fs';
 import { SITE_BASE_PREFIX } from '../shared-route-config.ts';
-import { QUICK_START_PATH, SECTION_ENTRIES } from '../site-paths.ts';
+import {
+  QUICK_START_PATH,
+  SECTION_ENTRIES,
+  supportsSectionEntries,
+} from '../src/lib/site-paths.ts';
 
 // Historical URL prefixes stay fixed even when the live subsite list changes.
 const LEGACY_SHARED_SUBSITES = ['ai', 'react', 'rspeedy', 'lynx-ui'];
@@ -44,7 +48,7 @@ export function sectionEntryRedirects(
   mount: string,
   entries: readonly { entry: string; landing: string }[] = SECTION_ENTRIES,
 ): string {
-  if (mount !== '' && mount !== '/next') return '';
+  if (!supportsSectionEntries(mount)) return '';
   const rules: string[] = [];
   for (const { entry, landing } of entries) {
     // Production strips /next when proxying; direct preview requests retain it.

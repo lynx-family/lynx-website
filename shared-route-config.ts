@@ -4,7 +4,7 @@
 import versionJson from './docs/public/version.json';
 import { resolveSiteRouting } from './src/lib/versioning';
 
-export { getLangPrefix, QUICK_START_PATH } from './site-paths';
+export { getLangPrefix, QUICK_START_PATH } from './src/lib/site-paths';
 
 export const {
   SITE_BASE,

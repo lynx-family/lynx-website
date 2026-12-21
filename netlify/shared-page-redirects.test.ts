@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { resolveSectionHref } from '../src/lib/site-paths';
 import {
   sectionEntryRedirects,
   sharedPageRedirects,
@@ -75,14 +76,36 @@ test('section entries keep the locale and public mount on direct and proxied req
   assert.equal(sectionEntryRedirects('/4.2', fixture), '');
 });
 
-test('the maintained site publishes both Guide and Learn entries in English and Chinese', () => {
-  const sources = new Set(
-    sectionEntryRedirects('')
-      .trimEnd()
-      .split('\n')
-      .map((rule) => rule.split(' ')[0]),
-  );
-  for (const entry of ['/guide', '/learn', '/zh/guide', '/zh/learn']) {
-    assert.ok(sources.has(entry), `Missing section entry: ${entry}`);
+test('direct visits and in-app links open the same localized section landing', () => {
+  const suffix = '?explorer-platform=android&ref=a%26b%23c#install';
+  for (const mount of ['', '/next']) {
+    const rules = new Set(sectionEntryRedirects(mount).trimEnd().split('\n'));
+    for (const lang of ['', '/zh']) {
+      for (const [entry, landing] of [
+        ['/guide', '/guide/start/quick-start'],
+        ['/learn', '/learn/gallery'],
+      ]) {
+        const path = lang + entry;
+        const target = lang + landing;
+        assert.ok(rules.has(`${mount}${path} ${mount}${target} 302!`));
+        for (const pathname of [path, path + '/']) {
+          assert.equal(
+            resolveSectionHref(mount + '/', pathname + suffix),
+            target + suffix,
+          );
+        }
+      }
+    }
+  }
+});
+
+test('the section fallback leaves archives and other missing pages alone', () => {
+  for (const [base, pathname] of [
+    ['/4.3/', '/guide'],
+    ['/', '/learn/missing'],
+    ['/next/', '/zh/guide/missing'],
+    ['/next/', '/guide.html'],
+  ]) {
+    assert.equal(resolveSectionHref(base, pathname), undefined);
   }
 });

@@ -23,3 +23,17 @@ export const SECTION_ENTRIES = ['en', 'zh'].flatMap((lang) => {
     landing: prefix + landing,
   }));
 });
+
+/** Numbered archives do not publish these aliases. */
+export function supportsSectionEntries(mountPrefix: string) {
+  return mountPrefix === '' || mountPrefix === '/next';
+}
+
+/** Rspress links are mount-relative; leave their query and fragment verbatim. */
+export function resolveSectionHref(base: string, href: string) {
+  if (!supportsSectionEntries(base.replace(/\/$/, ''))) return;
+  const [pathname] = href.split(/[?#]/, 1);
+  const path = pathname.replace(/\/$/, '');
+  const entry = SECTION_ENTRIES.find((item) => item.entry === path);
+  if (entry) return entry.landing + href.slice(pathname.length);
+}
