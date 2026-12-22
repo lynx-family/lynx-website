@@ -61,38 +61,13 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 
 ## 3. 无设备单元测试 {#unit-testing}
 
-### 打包型 ESM 适配层（Vitest / `@lynx-js/testing-environment`）{#testing-esm}
-
-可以结合 Vitest 或 [`@lynx-js/testing-environment`](/api/packages/testing-environment) 在 Node.js 中编写无头单测：
+可以结合 Vitest 或 [`@lynx-js/testing-environment`](/api/packages/testing-environment) 在 Node.js 中对打包型 ESM 框架适配层编写无头单测：
 
 - **用例间干净重置**：`@lynx-js/lynx-runtime/mts` 的销毁终态不可逆。切换用例时应派发真实宿主销毁信号（或调用 `vi.resetModules()`）再重新安装 mock，不要原地覆写全局函数。
 - **优先验证的三类断言**：
   1. `onUpdateData` 空 Diff 时仍把 `options` 透传给 `flushElementTree(options)`。
   2. `onReload` 后，旧框架实例持有的订阅全部释放。
   3. `onDestroy` 之后触发的异步回调通过 `isDestroyed()` 安全退出而不抛错。
-
-### 在 `node:vm` 中测试零构建 `.lynxml` 脚本 {#testing-lynxml}
-
-在 `node:vm` 中配合内联的 `/iife/mts` 与 `/iife/bts` 运行 `.lynxml` 测试时，在两个上下文分别提供最小宿主 mock：
-
-```ts title="node:vm 测试最小宿主 mock 结构"
-// 主线程 VM 上下文全局对象
-const mtsLynx = {
-  getEngine: () => engineProxy, // 派发 __RenderPage / __UpdatePage / __UpdateGlobalProps
-  getJSContext: () => jsProxy, // 双端通信（MTS <-> BTS）
-  getNative: () => nativeProxy, // 销毁时派发 '__DestroyLifetime'
-};
-
-// 后台线程 VM 上下文全局对象
-const btsLynx = {
-  getApp: () => appMock, // 提供 callDestroyLifetimeFun()
-  getCoreContext: () => coreProxy, // 支持 addEventListener / removeEventListener
-  getJSModule: (name: string) => emitterMock, // 带 removeListener 的 GlobalEventEmitter
-};
-```
-
-- **在 VM 内部构造 `options`**：派发 `{ data: [payload, options] }` 时，在 VM 上下文内创建对象（例如 `vm.runInContext('({ data: [{}, { timingFlag: "t" }] })', ctx)`），使 `flushElementTree(options)` 的跨 Realm 纯对象校验通过。
-- **为异步监听刷新微任务**：`onMessage` 与 `onGlobalEvent` 的包装器固定返回 `undefined`（不等待 Promise），断言异步副作用前请先执行 `await new Promise((r) => setImmediate(r))`。
 
 ## 4. 直调宿主原语与三处已知陷阱 {#direct-host-globals}
 
@@ -148,6 +123,29 @@ const btsLynx = {
 :::warning 在经典 `<script thread="main">` 中避开保留顶层命名
 MTS 激活时，`@lynx-js/lynx-runtime/mts` 会在 `globalThis` 上安装宿主处理器（`renderPage`、`updatePage`、`updateGlobalProps`、`processData`、`getPageData`、`removeComponents`）。经典 `<script>` 中同名的顶层 `function` 或 `var` 与 `globalThis` 共享绑定，容易冲突或递归，请为页面回调取独立名称（如 `mountPage`、`onPageUpdate`）。
 :::
+
+#### 在 `node:vm` 中测试 `.lynxml` 脚本 {#testing-lynxml}
+
+在 `node:vm` 中配合内联的 `/iife/mts` 与 `/iife/bts` 运行 `.lynxml` 测试时，在两个上下文分别提供最小宿主 mock：
+
+```ts title="node:vm 测试最小宿主 mock 结构"
+// 主线程 VM 上下文全局对象
+const mtsLynx = {
+  getEngine: () => engineProxy, // 派发 __RenderPage / __UpdatePage / __UpdateGlobalProps
+  getJSContext: () => jsProxy, // 双端通信（MTS <-> BTS）
+  getNative: () => nativeProxy, // 销毁时派发 '__DestroyLifetime'
+};
+
+// 后台线程 VM 上下文全局对象
+const btsLynx = {
+  getApp: () => appMock, // 提供 callDestroyLifetimeFun()
+  getCoreContext: () => coreProxy, // 支持 addEventListener / removeEventListener
+  getJSModule: (name: string) => emitterMock, // 带 removeListener 的 GlobalEventEmitter
+};
+```
+
+- **在 VM 内部构造 `options`**：派发 `{ data: [payload, options] }` 时，在 VM 上下文内创建对象（例如 `vm.runInContext('({ data: [{}, { timingFlag: "t" }] })', ctx)`），使 `flushElementTree(options)` 的跨 Realm 纯对象校验通过。
+- **为异步监听刷新微任务**：`onMessage` 与 `onGlobalEvent` 的包装器固定返回 `undefined`（不等待 Promise），断言异步副作用前请先执行 `await new Promise((r) => setImmediate(r))`。
 
 ### AI 辅助接入 {#ai-skill}
 

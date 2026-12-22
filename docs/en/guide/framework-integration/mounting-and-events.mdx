@@ -43,7 +43,7 @@ export const PATCH_MESSAGE = 'framework:patch';
 
 export type PatchOp =
   | { op: 'create'; id: number; tag: string }
-  | { op: 'text'; id: number; value: string }
+  | { op: 'setText'; id: number; value: string }
   | { op: 'append'; parentId: number; childId: number }
   | { op: 'remove'; parentId: number; childId: number }
   | { op: 'class'; id: number; value: string }
@@ -69,7 +69,6 @@ import {
   bindBackgroundEvent,
   createElement,
   createPageRoot,
-  createText,
   removeChild,
   setAttr,
   setClass,
@@ -81,6 +80,9 @@ import { PATCH_MESSAGE } from './protocol.js';
 export interface MainThreadApp {
   /** Produces initial PatchOps from host initData for instant first-screen render. */
   renderInitialOps(initData: Record<string, unknown>): PatchOp[];
+  /** Optional MTS diff hooks wired in Chapter 3 for host data and GlobalProps updates. */
+  diffHostUpdate?(data: Record<string, unknown>): PatchOp[];
+  diffGlobalProps?(globalProps: Readonly<Record<string, unknown>>): PatchOp[];
 }
 
 export function mountMainThreadAdapter(app: MainThreadApp): void {
@@ -93,13 +95,9 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
         case 'create':
           nodes.set(item.id, createElement(item.tag, pageId));
           break;
-        case 'text': {
-          const existing = nodes.get(item.id);
-          if (existing) {
-            setText(existing, item.value);
-          } else {
-            nodes.set(item.id, createText(item.value));
-          }
+        case 'setText': {
+          const el = nodes.get(item.id);
+          if (el) setText(el, item.value);
           break;
         }
         case 'append': {
@@ -149,11 +147,19 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
 }
 ```
 
-Keep three main-thread rules in mind:
+Keep two main-thread rules in mind:
 
 - **Sole host bridge**: Register `onRenderPage` and `onMessage` synchronously during startup. Do not also assign `globalThis.renderPage` or call raw `__FlushElementTree()` for page updates alongside `@lynx-js/lynx-runtime/mts`.
 - **Implicit vs. explicit flush**: `onRenderPage` flushes automatically on return. Outside `onRenderPage`, mutations stay in memory until you call `flushElementTree()` (and returning from `flushElementTree()` only submits the request—it does not mean layout or paint has finished).
-- **Hydration & first screen**: If your framework compiles a main-thread first-screen render (like ReactLynx or Vue Lynx), `renderInitialOps` paints immediately while BTS boots; simpler frameworks can alternatively leave `onRenderPage` empty and send the initial tree from BTS via `PATCH_MESSAGE` (trading instant first-screen speed for a simpler compiler).
+
+#### Aligning first-screen node IDs between MTS and BTS {#first-screen-alignment}
+
+Before writing the background adapter, choose how your framework handles the initial render so MTS and BTS agree on numeric node IDs:
+
+| Approach                             | How initial render works                                                                                                                                                            | Trade-off                                                                                                              |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **BTS-driven initial render**        | Leave `onRenderPage` empty; BTS allocates all node IDs on mount and sends the first `PatchOp[]` via `PATCH_MESSAGE`.                                                                | Simplest to build (no hydration or ID alignment); first screen waits for BTS bootstrap.                                |
+| **MTS first screen + BTS hydration** | MTS runs `renderInitialOps(getInitData())` with deterministic IDs (or compiled templates); BTS initializes its matching ID map from the same `initData` and sends only later diffs. | Instant first-screen paint (used by ReactLynx and Vue Lynx); requires deterministic ID assignment or compiler support. |
 
 ### Step 3: Implement the background-thread adapter {#step-3-bts-adapter}
 
@@ -167,6 +173,7 @@ import { PATCH_MESSAGE } from './protocol.js';
 
 export interface FrameworkRoot {
   updateData(data: Record<string, unknown>): void;
+  updateGlobalProps(globalProps: Readonly<Record<string, unknown>>): void;
   dispatchEvent(
     handlerId: string,
     event: unknown,
@@ -251,10 +258,22 @@ __AddEventListener(el, 'tap', 'h_42' as any, {});
 
 ## Cross-thread messaging and high-frequency flushes {#messaging-and-flushing}
 
-Keep two runtime guarantees in mind when designing your framework's scheduler:
+### Cross-thread messaging rules {#messaging-rules}
 
-- **`sendMessage` / `onMessage` is fire-and-forget**: Listeners receive `data` directly (not `{ type, data }`). `sendMessage` returns `void`, does not buffer messages sent before the peer calls `onMessage`, and does not guarantee ordering across different `type` names. Install `onMessage` during startup, and implement batching, hydration queues, or Promise RPC in your framework layer if needed.
-- **Coalesce main-thread animation/scroll updates with `requestNextFlush()`**: If your framework supports main-thread script or worklet callbacks for scroll, animation, transition, or continuous gestures, call **`requestNextFlush()`** instead of synchronous `flushElementTree()`. It coalesces repeated 0-arg flushes into one `requestAnimationFrame` callback. Because it defers **only** `__FlushElementTree()`—not Element PAPI mutations—**never insert, remove, or replace elements synchronously** inside those callbacks (toggle classes/`opacity`, or defer both structural mutations and flushing into `requestAnimationFrame` with a stale-run guard and `onDestroy` cancellation). Explicit `flushElementTree(...)` calls do not cancel a pending `requestNextFlush()`.
+- **Direct payload**: `onMessage(type, (data) => ...)` delivers `data` directly (not `{ type, data }`).
+- **Fire-and-forget**: `sendMessage` returns `void`, does not buffer messages sent before the peer calls `onMessage`, and does not guarantee ordering across different `type` names.
+- **Protocol lives in your framework**: Install `onMessage` during startup, and implement batching, hydration queues, or Promise RPC in your framework layer if needed.
+
+### Coalescing main-thread updates with `requestNextFlush()` {#request-next-flush}
+
+If your framework supports main-thread script or worklet callbacks for scroll, animation, transition, or continuous gestures, use **`requestNextFlush()`** instead of synchronous `flushElementTree()`:
+
+- Repeated `requestNextFlush()` calls coalesce into one 0-arg `flushElementTree()` inside `requestAnimationFrame`.
+- Explicit `flushElementTree(...)` calls do not cancel a pending `requestNextFlush()`; pending requests are invalidated automatically on reload or destruction.
+
+:::warning Keep scroll, animation, and gesture callbacks non-reentrant
+`requestNextFlush()` defers **only** the `__FlushElementTree()` call—not your Element PAPI mutations. **Never insert, remove, or replace elements synchronously** inside scroll, animation, transition, or continuous gesture callbacks. Keep show/hide nodes mounted and toggle classes or `opacity`, or defer both the structural mutation and flush into `requestAnimationFrame` with a stale-run guard and `onDestroy` cancellation.
+:::
 
 ## What you have so far {#summary}
 

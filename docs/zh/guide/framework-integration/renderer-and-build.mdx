@@ -55,12 +55,8 @@ export function createElement(tag: string, pageId: number): ElementRef {
   }
 }
 
-export function createText(value: string): ElementRef {
-  return __CreateRawText(value);
-}
-
-export function setText(parent: ElementRef, value: string): void {
-  __ReplaceElements(parent, [__CreateRawText(value)], __GetChildren(parent));
+export function setText(textEl: ElementRef, value: string): void {
+  __ReplaceElements(textEl, [__CreateRawText(value)], __GetChildren(textEl));
 }
 
 export function setClass(el: ElementRef, className: string): void {
@@ -141,6 +137,8 @@ if (__MAIN_THREAD__) {
 
 Rsbuild 会将 `src/entry.ts` 编译**两次**——一次令 `__MAIN_THREAD__ = true`，一次令 `__BACKGROUND__ = true`。死代码消除会在打包前裁掉不生效的分支，让主线程的 Element PAPI 与样式表不进入后台产物，也让较重的框架运行时不拖慢主线程。
 
+> 第 2、3 章中的 `MainThreadApp`、`BackgroundApp` 与 `FrameworkRoot` 代表你已有框架的内部入口接口。在正式框架工具链中，编译插件会把用户编写的 `App` 分别编译为主线程与后台线程产物；原型阶段可以先在同一模块导出两套入口。
+
 :::tip 框架包的双线程 Tree-Shaking 纪律
 
 - 共享 TypeScript 类型统一从根入口 `@lynx-js/lynx-runtime` 导入（声明 `"sideEffects": false`）。
@@ -151,11 +149,7 @@ Rsbuild 会将 `src/entry.ts` 编译**两次**——一次令 `__MAIN_THREAD__ =
 
 ### 第 4 步：演进为框架专属 Rsbuild 插件 {#step-4-framework-plugin}
 
-直接用 `pluginLynx()` 很适合跑通运行时适配原型。当你的框架需要对外交付完整工具链（JSX/SFC 编译转换、自动线程切分、开发期 HMR）时，可参考 [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin) 将 `pluginLynx()` 封装进框架专属的 Rsbuild 插件：
-
-- **接管专属 entry layers**：为框架生成的主线程与后台线程引导模块声明自定义 bundler layers；只有未被框架插件认领入口时，`pluginLynx()` 才会回退到直接入口模式。
-- **隔离 environment**：同一 Rsbuild environment 内不可混用直接入口层与框架插件入口层。
-- **遵守每线程单文件输出**：每个线程必须产出单一自包含 JS 文件，不含异步或共享 chunk（完整约束见[进阶打包与交付方式](./production-guide#advanced-bundling)）。
+原型阶段直接用 `pluginLynx()` 能最快跑通运行时适配。当你要交付完整框架工具链（JSX/SFC 编译转换、自动线程切分或自定义 HMR）时，可参考 [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin) 将 `pluginLynx()` 封装进自己的 Rsbuild 插件。关于 entry layers 隔离与单文件输出约束，详见[进阶打包与交付方式](./production-guide#advanced-bundling)。
 
 </Steps>
 

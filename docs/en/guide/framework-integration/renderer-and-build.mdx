@@ -55,12 +55,8 @@ export function createElement(tag: string, pageId: number): ElementRef {
   }
 }
 
-export function createText(value: string): ElementRef {
-  return __CreateRawText(value);
-}
-
-export function setText(parent: ElementRef, value: string): void {
-  __ReplaceElements(parent, [__CreateRawText(value)], __GetChildren(parent));
+export function setText(textEl: ElementRef, value: string): void {
+  __ReplaceElements(textEl, [__CreateRawText(value)], __GetChildren(textEl));
 }
 
 export function setClass(el: ElementRef, className: string): void {
@@ -141,6 +137,8 @@ if (__MAIN_THREAD__) {
 
 Rsbuild compiles `src/entry.ts` **twice**—once with `__MAIN_THREAD__ = true` and once with `__BACKGROUND__ = true`. Dead-code elimination strips the inactive branch before bundling, keeping main-thread Element PAPI code and stylesheets out of the background bundle and keeping heavy framework runtime code out of the main thread.
 
+> The `MainThreadApp`, `BackgroundApp`, and `FrameworkRoot` interfaces introduced in Chapters 2 and 3 represent your existing framework's internal entrypoints. In a production framework toolchain, your compiler transforms a single user `App` into separate MTS and BTS outputs; while prototyping, one module can export both.
+
 :::tip Dual-thread tree-shaking rules for framework packages
 
 - Import shared TypeScript types from the root `@lynx-js/lynx-runtime` (`"sideEffects": false`).
@@ -151,11 +149,7 @@ Rsbuild compiles `src/entry.ts` **twice**—once with `__MAIN_THREAD__ = true` a
 
 ### Step 4: Scaling to a dedicated Rsbuild framework plugin {#step-4-framework-plugin}
 
-Using `pluginLynx()` directly works great while prototyping your runtime adapter. When you are ready to ship a framework toolchain (with JSX/SFC compilation, automatic thread splitting, or custom dev HMR), wrap `pluginLynx()` inside your own Rsbuild plugin—the same pattern used by [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin):
-
-- **Inject your own entry layers**: Claim custom bundler layers for your framework's generated main-thread and background-thread bootstrap modules; `pluginLynx()` falls back to direct entry compilation only when no framework plugin claims the entry layers.
-- **Keep environments isolated**: Direct Vanilla entry layers and framework-plugin entry layers cannot be mixed inside the same Rsbuild environment.
-- **Respect single-file thread outputs**: Each thread must emit one self-contained JS file without async/shared chunks (see [Advanced bundling](./production-guide#advanced-bundling) for the full list of constraints).
+Starting directly with `pluginLynx()` is the fastest way to build and test your runtime adapter. When you are ready to ship a full framework toolchain (JSX/SFC transforms, automatic thread splitting, or custom HMR), wrap `pluginLynx()` inside your own Rsbuild plugin—the same pattern used by [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin). See [Advanced bundling](./production-guide#advanced-bundling) for entry-layer isolation and single-file output requirements.
 
 </Steps>
 

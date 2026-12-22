@@ -117,7 +117,12 @@ On the main thread, clear or re-render your tree from the refreshed `getInitData
 
 ```ts title="src/mts-adapter.ts (reset tree on reload)"
 onReload((_data, options) => {
-  resetChildNodes();
+  for (const child of __GetChildren(root)) {
+    removeChild(root, child);
+  }
+  nodes.clear();
+  nodes.set(0, root);
+
   applyOps(app.renderInitialOps(getInitData()));
   flushElementTree(options);
 });
@@ -128,6 +133,8 @@ onReload((_data, options) => {
 If your framework exposes hooks or subscriptions for host global events (such as `keyboardstatuschanged`, `exposure` / `disexposure`, or custom client `sendGlobalEvent`), wrap **`page.onGlobalEvent`** instead of `GlobalEventEmitter`:
 
 ```ts title="Expose a framework hook backed by page.onGlobalEvent"
+import type { BTSPageRuntime } from '@lynx-js/lynx-runtime';
+
 export function subscribeGlobalEvent(
   page: BTSPageRuntime,
   name: string,
@@ -142,7 +149,7 @@ export function subscribeGlobalEvent(
 
 ## 5. Page teardown (`onDestroy` and `isDestroyed`) {#teardown}
 
-Track every `Unsubscribe` disposer returned by Runtime registrations and release both your framework root and element references inside `onDestroy`:
+Consolidate Chapter 2's `setEventHandler` alongside Chapter 3's host subscriptions into a `stops` array, and release both your framework root and all disposers inside `onDestroy`:
 
 ```ts title="src/bts-adapter.ts (clean teardown and async guard)"
 const stops = [

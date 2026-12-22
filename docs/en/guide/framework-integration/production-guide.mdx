@@ -1,5 +1,5 @@
 ---
-description: 'Chapter 4: SDK compatibility, performance pipelines, unit testing, host caveats, and advanced bundling.'
+description: 'SDK compatibility, performance pipelines, unit testing, host caveats, and advanced bundling.'
 ---
 
 import { NextSteps } from '@lynx';
@@ -61,38 +61,13 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 
 ## 3. Unit testing without a device {#unit-testing}
 
-### Bundled ESM adapters (Vitest / `@lynx-js/testing-environment`) {#testing-esm}
-
-You can test your framework adapter headlessly in Node.js with Vitest or [`@lynx-js/testing-environment`](/api/packages/testing-environment):
+You can test your bundled ESM framework adapter headlessly in Node.js with Vitest or [`@lynx-js/testing-environment`](/api/packages/testing-environment):
 
 - **Reset module state cleanly**: Because `@lynx-js/lynx-runtime/mts` treats destruction as irreversible, reset between tests by dispatching a real host destruction signal (or calling `vi.resetModules()`) and reinstalling mocks—do not overwrite globals in place.
 - **High-value test assertions**:
   1. `onUpdateData` with an empty diff still forwards `options` to `flushElementTree(options)`.
   2. `onReload` disposes subscriptions owned by any retired framework instance.
   3. Async callbacks firing after `onDestroy` exit safely via `isDestroyed()`.
-
-### Build-free `.lynxml` scripts in `node:vm` {#testing-lynxml}
-
-When executing `.lynxml` scripts against the inlined `/iife/mts` and `/iife/bts` scripts in `node:vm`, provide this minimal host mock surface on each context:
-
-```ts title="Minimal host mock shape for node:vm tests"
-// Main thread VM context globals
-const mtsLynx = {
-  getEngine: () => engineProxy, // dispatches __RenderPage / __UpdatePage / __UpdateGlobalProps
-  getJSContext: () => jsProxy, // peer messaging (MTS <-> BTS)
-  getNative: () => nativeProxy, // dispatches '__DestroyLifetime' on teardown
-};
-
-// Background thread VM context globals
-const btsLynx = {
-  getApp: () => appMock, // provides callDestroyLifetimeFun()
-  getCoreContext: () => coreProxy, // supports addEventListener / removeEventListener
-  getJSModule: (name: string) => emitterMock, // GlobalEventEmitter with removeListener
-};
-```
-
-- **Construct `options` inside the VM realm**: Dispatch `{ data: [payload, options] }` built inside the VM (for example `vm.runInContext('({ data: [{}, { timingFlag: "t" }] })', ctx)`) so cross-realm plain-object checks in `flushElementTree(options)` pass.
-- **Flush microtasks for async listeners**: `onMessage` and `onGlobalEvent` wrappers return `undefined` (ignoring async Promises), so flush microtasks (`await new Promise((r) => setImmediate(r))`) before asserting async side effects.
 
 ## 4. Direct host globals and 3 caveats {#direct-host-globals}
 
@@ -148,6 +123,29 @@ Build-free `.lynxml` documents have no bundler or ESM `import`. Inline the verba
 :::warning Avoid reserved top-level names in classic `<script thread="main">`
 When MTS activates, `@lynx-js/lynx-runtime/mts` attaches host handlers on `globalThis` (`renderPage`, `updatePage`, `updateGlobalProps`, `processData`, `getPageData`, `removeComponents`). In a classic `<script>`, top-level `function` or `var` declarations with those same names share `globalThis` and can collide or recurse. Name your callbacks distinctly (such as `mountPage` and `onPageUpdate`).
 :::
+
+#### Testing `.lynxml` scripts in `node:vm` {#testing-lynxml}
+
+When executing `.lynxml` scripts against the inlined `/iife/mts` and `/iife/bts` scripts in `node:vm`, provide this minimal host mock surface on each context:
+
+```ts title="Minimal host mock shape for node:vm tests"
+// Main thread VM context globals
+const mtsLynx = {
+  getEngine: () => engineProxy, // dispatches __RenderPage / __UpdatePage / __UpdateGlobalProps
+  getJSContext: () => jsProxy, // peer messaging (MTS <-> BTS)
+  getNative: () => nativeProxy, // dispatches '__DestroyLifetime' on teardown
+};
+
+// Background thread VM context globals
+const btsLynx = {
+  getApp: () => appMock, // provides callDestroyLifetimeFun()
+  getCoreContext: () => coreProxy, // supports addEventListener / removeEventListener
+  getJSModule: (name: string) => emitterMock, // GlobalEventEmitter with removeListener
+};
+```
+
+- **Construct `options` inside the VM realm**: Dispatch `{ data: [payload, options] }` built inside the VM (for example `vm.runInContext('({ data: [{}, { timingFlag: "t" }] })', ctx)`) so cross-realm plain-object checks in `flushElementTree(options)` pass.
+- **Flush microtasks for async listeners**: `onMessage` and `onGlobalEvent` wrappers return `undefined` (ignoring async Promises), so flush microtasks (`await new Promise((r) => setImmediate(r))`) before asserting async side effects.
 
 ### AI-assisted integration {#ai-skill}
 

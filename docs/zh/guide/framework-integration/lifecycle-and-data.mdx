@@ -117,7 +117,12 @@ page.onReload(() => {
 
 ```ts title="src/mts-adapter.ts（重载时重置元素树）"
 onReload((_data, options) => {
-  resetChildNodes();
+  for (const child of __GetChildren(root)) {
+    removeChild(root, child);
+  }
+  nodes.clear();
+  nodes.set(0, root);
+
   applyOps(app.renderInitialOps(getInitData()));
   flushElementTree(options);
 });
@@ -128,6 +133,8 @@ onReload((_data, options) => {
 如果框架对外提供全局事件 Hook 或订阅能力（如 `keyboardstatuschanged`、`exposure` / `disexposure` 或客户端 `sendGlobalEvent`），请封装 **`page.onGlobalEvent`** 而非裸调 `GlobalEventEmitter`：
 
 ```ts title="基于 page.onGlobalEvent 封装框架全局事件订阅"
+import type { BTSPageRuntime } from '@lynx-js/lynx-runtime';
+
 export function subscribeGlobalEvent(
   page: BTSPageRuntime,
   name: string,
@@ -142,7 +149,7 @@ export function subscribeGlobalEvent(
 
 ## 5. 页面销毁与清理（`onDestroy` 与 `isDestroyed`）{#teardown}
 
-收集各次 Runtime 订阅返回的 `Unsubscribe` 注销函数，在 `onDestroy` 中统一卸载框架根实例并释放引用：
+把第 2 章的 `setEventHandler` 与第 3 章的宿主订阅统一收进 `stops` 数组，在 `onDestroy` 中释放框架根实例并执行所有注销函数：
 
 ```ts title="src/bts-adapter.ts（销毁清理与异步守卫）"
 const stops = [

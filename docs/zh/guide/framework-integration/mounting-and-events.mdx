@@ -43,7 +43,7 @@ export const PATCH_MESSAGE = 'framework:patch';
 
 export type PatchOp =
   | { op: 'create'; id: number; tag: string }
-  | { op: 'text'; id: number; value: string }
+  | { op: 'setText'; id: number; value: string }
   | { op: 'append'; parentId: number; childId: number }
   | { op: 'remove'; parentId: number; childId: number }
   | { op: 'class'; id: number; value: string }
@@ -69,7 +69,6 @@ import {
   bindBackgroundEvent,
   createElement,
   createPageRoot,
-  createText,
   removeChild,
   setAttr,
   setClass,
@@ -81,6 +80,9 @@ import { PATCH_MESSAGE } from './protocol.js';
 export interface MainThreadApp {
   /** 基于宿主 initData 生成首屏 PatchOp，实现主线程即时首屏渲染。 */
   renderInitialOps(initData: Record<string, unknown>): PatchOp[];
+  /** 可选的主线程 Diff 钩子，第 3 章用于承接宿主更新与 GlobalProps 变更。 */
+  diffHostUpdate?(data: Record<string, unknown>): PatchOp[];
+  diffGlobalProps?(globalProps: Readonly<Record<string, unknown>>): PatchOp[];
 }
 
 export function mountMainThreadAdapter(app: MainThreadApp): void {
@@ -93,13 +95,9 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
         case 'create':
           nodes.set(item.id, createElement(item.tag, pageId));
           break;
-        case 'text': {
-          const existing = nodes.get(item.id);
-          if (existing) {
-            setText(existing, item.value);
-          } else {
-            nodes.set(item.id, createText(item.value));
-          }
+        case 'setText': {
+          const el = nodes.get(item.id);
+          if (el) setText(el, item.value);
           break;
         }
         case 'append': {
@@ -149,11 +147,19 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
 }
 ```
 
-主线程适配层需遵守三条规则：
+主线程适配层需遵守两条规则：
 
 - **保持唯一宿主桥接**：在启动阶段同步注册 `onRenderPage` 与 `onMessage`，不要同时裸写 `globalThis.renderPage` 或直接调用页面级 `__FlushElementTree()`。
 - **分清隐式与显式 Flush**：`onRenderPage` 返回时宿主自动 Flush；其余所有更新都停留在内存树，直到调用 `flushElementTree()` 才会提交（且调用返回只代表提交请求已发出，不表示布局或绘制完成）。
-- **首屏与水合权衡**：如果框架支持编译出主线程首屏渲染函数（如 ReactLynx、Vue Lynx），`renderInitialOps` 可在后台线程启动的同时立刻出图；更轻量的框架也可以把 `onRenderPage` 留空，由后台线程挂载后通过 `PATCH_MESSAGE` 推送初始树（以首屏耗时换取更简单的编译器）。
+
+#### 对齐 MTS 与 BTS 的首屏节点 ID {#first-screen-alignment}
+
+编写后台适配层之前，先确定框架如何处理首屏渲染，让两端的数字节点 ID 保持一致：
+
+| 方案                    | 首屏如何工作                                                                                                                  | 权衡取舍                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| **BTS 驱动首屏**        | `onRenderPage` 留空；BTS 挂载时单源分配全部节点 ID，并通过 `PATCH_MESSAGE` 发出首屏 `PatchOp[]`。                             | 实现最简（无需水合或 ID 对齐）；首屏需等待 BTS 启动。                          |
+| **MTS 首屏 + BTS 水合** | MTS 在 `onRenderPage` 中基于确定性 ID（或编译模板）先画首屏；BTS 用同一份 `initData` 建立同构节点 ID 映射，之后只发增量补丁。 | 首屏秒开（ReactLynx 与 Vue Lynx 采用此模式）；需要确定性 ID 分配或编译器支持。 |
 
 ### 第 3 步：实现后台线程适配层 {#step-3-bts-adapter}
 
@@ -167,6 +173,7 @@ import { PATCH_MESSAGE } from './protocol.js';
 
 export interface FrameworkRoot {
   updateData(data: Record<string, unknown>): void;
+  updateGlobalProps(globalProps: Readonly<Record<string, unknown>>): void;
   dispatchEvent(
     handlerId: string,
     event: unknown,
@@ -251,10 +258,22 @@ __AddEventListener(el, 'tap', 'h_42' as any, {});
 
 ## 跨线程通信与高频 Flush {#messaging-and-flushing}
 
-设计框架调度器时留意以下两条运行时语义：
+### 跨线程通信规则 {#messaging-rules}
 
-- **`sendMessage` / `onMessage` 为单向无回执通道**：监听器直接收到 `data`（而非 `{ type, data }`）；`sendMessage` 返回 `void`，不对对端注册 `onMessage` 之前发出的消息做启动缓冲，也不保证不同 `type` 之间的跨通道顺序。请在启动期先安装 `onMessage`，若需要批量合并、水合前队列或 Promise RPC，请在框架层自行封装。
-- **用 `requestNextFlush()` 合并主线程滚动/动画更新**：若框架支持主线程脚本或 Worklet 处理滚动、动画、过渡或连续手势，请使用 **`requestNextFlush()`** 而非同步 `flushElementTree()`，它会将多次无参提交合并进一次 `requestAnimationFrame` 回调。由于它**只**推迟 `__FlushElementTree()` 而不推迟 Element PAPI 调用，**切勿在这些回调里同步增删或替换节点**（保持显隐节点挂载并切换 class/`opacity`，或把结构变更和 Flush 一起放进 `requestAnimationFrame`，配合过期守卫与 `onDestroy` 取消）。显式 `flushElementTree(...)` 不会取消已排队的 `requestNextFlush()`。
+- **直传载荷**：`onMessage(type, (data) => ...)` 直接收到 `data`（而非 `{ type, data }`）。
+- **单向无回执**：`sendMessage` 返回 `void`，不对对端注册 `onMessage` 之前发出的消息做启动缓冲，也不保证不同 `type` 之间的跨通道顺序。
+- **协议留在框架层**：请在启动期先安装 `onMessage`；批量合并、水合前队列或 Promise RPC 由框架层按需封装。
+
+### 用 `requestNextFlush()` 合并主线程更新 {#request-next-flush}
+
+若框架支持主线程脚本或 Worklet 处理滚动、动画、过渡或连续手势，请使用 **`requestNextFlush()`** 而非同步 `flushElementTree()`：
+
+- 多次 `requestNextFlush()` 会合并为下一帧 `requestAnimationFrame` 中的一次无参 `flushElementTree()`。
+- 显式 `flushElementTree(...)` 不会取消已排队的 `requestNextFlush()`；挂起的请求会在页面重载或销毁时自动失效。
+
+:::warning 滚动、动画与手势回调保持非重入
+`requestNextFlush()` **只**推迟 `__FlushElementTree()` 调用，不推迟 Element PAPI 节点变更。**切勿在滚动、动画、过渡或连续手势回调里同步插入、删除或替换元素**。显隐类节点请保持挂载并切换 class 或 `opacity`，或将结构变更与 Flush 一起放入 `requestAnimationFrame`，配合过期守卫与 `onDestroy` 取消。
+:::
 
 ## 本章小结 {#summary}
 
