@@ -1,12 +1,7 @@
 // Initialize Semi's imperative renderer before theme or document components.
 // The adapter uses react-dom/client, which is supported by React 18 and 19.
 import '@douyinfe/semi-ui/react19-adapter';
-import {
-  removeBase,
-  useLang,
-  useLocation,
-  usePage,
-} from '@rspress/core/runtime';
+import { useLang, useLocation, usePage } from '@rspress/core/runtime';
 import {
   HomeLayout as BaseHomeLayout,
   Link as BaseLink,
@@ -16,7 +11,7 @@ import {
   Search as PluginAlgoliaSearch,
   ZH_LOCALES,
 } from '@rspress/plugin-algolia/runtime';
-import { forwardRef, useCallback, useEffect, useMemo, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useState } from 'react';
 
 import './index.scss';
 import './api-reference.scss';
@@ -71,10 +66,7 @@ function MainHomeLayoutView(props: Parameters<typeof BaseHomeLayout>[0]) {
   const [delta, setDelta] = useState(200);
   const [isPaused, setIsPaused] = useState(false);
 
-  const routePath = useMemo(() => {
-    let tmp = page.routePath.replace('/zh/', '/');
-    return removeBase(tmp);
-  }, [page]);
+  const routePath = page.routePath.replace(/^\/zh\//, '/');
 
   const isLynxtron = routePath.startsWith('/lynxtron/');
   const createCliStr = isLynxtron
@@ -254,15 +246,6 @@ const Search = () => {
           facetFilters: [`lang:${lang}`],
         },
         maxResultsPerGroup: 5,
-        transformItems: (items) => {
-          return items.map((item) => {
-            // we already have basename, so pass the url without base to Link and navigate
-            const url = new URL(item.url);
-            item.url = item.url.replace(url.origin, '');
-            item.url = removeBase(item.url);
-            return item;
-          });
-        },
       }}
       locales={ZH_LOCALES}
     />
@@ -300,11 +283,11 @@ const Link = forwardRef<HTMLAnchorElement, BaseLinkProps>((props, ref) => {
     safeRestProps.rel === 'alternate' &&
     safeRestProps.lang === lang
   ) {
-    normalizedHref = removeBase(`${pathname}${search}`);
+    normalizedHref = `${pathname}${search}`;
   }
 
   if (normalizedHref?.startsWith(`${getLangPrefix(lang)}/blog`)) {
-    const blogHref = `${BLOG_BASE}${removeBase(normalizedHref)}`;
+    const blogHref = `${BLOG_BASE}${normalizedHref}`;
     const blogClassName = className ? `rp-link ${className}` : 'rp-link';
 
     // On a release build the blog sits under another version's base, outside

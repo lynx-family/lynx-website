@@ -28,7 +28,6 @@ async function loadLayout() {
       'react/jsx-runtime': jsxRuntime,
       '@rspress/core/runtime': {
         Head: empty,
-        removeBase: (value) => value,
         useLocation: () => ({ pathname: '/guide/example' }),
         usePage: () => ({ page: {} }),
       },
