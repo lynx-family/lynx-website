@@ -7,7 +7,9 @@ import { PackageManagerTabs, Steps } from '@theme';
 
 # 1. 映射渲染原语与双线程构建
 
-所有自定义渲染器的起点都是两件事：把框架的节点树操作翻译为平台元素调用，以及把用户代码编译为平台可加载的 Bundle 格式。本章先基于 [Element PAPI](/api/engine/element-api) 实现最小 **Element Host Ops** 层，再用 [`@lynx-js/rsbuild-plugin`](/api/packages/rsbuild-plugin) 配置双线程构建。
+在 Web 上，框架直接调用浏览器 DOM 方法（如 `document.createElement`），由浏览器在运行时加载 HTML、`<script>` 与 `<link>`。在 Lynx 中没有浏览器 DOM 和 HTML 加载器：原生视图通过主线程上的 [Element PAPI](/api/engine/element-api) 全局函数创建，引擎直接加载单个预编码 Bundle（同时包含主线程脚本、后台线程脚本与预解析 CSS）。
+
+本章先搭起这两块地基：基于 Element PAPI 实现最小 **Element Host Ops** 层，并用 [`@lynx-js/rsbuild-plugin`](/api/packages/rsbuild-plugin) 配置双线程编译。
 
 <Steps>
 

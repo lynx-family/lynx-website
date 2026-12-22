@@ -7,10 +7,9 @@ import { Steps } from '@theme';
 
 # 2. Mounting, Patching, and Event Dispatch
 
-With `host-ops.ts` in place, the core job of a Lynx framework adapter is coordinating the two threads:
+On the Web, a component holds direct references to its DOM nodes, mutates them in place, and relies on the browser to repaint on the next frame. On Lynx, component state and async work live on the **background thread (BTS)** while Element PAPI lives on the **main thread (MTS)**—and the two threads cannot share JavaScript objects or closures.
 
-- **Background thread (BTS)** runs your framework's component tree, reactivity, effects, and async work so user code never blocks rendering.
-- **Main thread (MTS)** renders the first screen immediately and applies minimal element patches sent from the background thread.
+That is why a Lynx framework adapter introduces three things Web frameworks do not need: a **serialized patch protocol** to send diffs from BTS to MTS, an **explicit `flushElementTree()` commit** to hand mutations to layout and paint, and a **synchronous `bindPage()` handle** to isolate your page inside a shared `LynxGroup`. This chapter implements both thread adapters and runs them end to end.
 
 ## How a framework update cycle flows {#update-cycle}
 
