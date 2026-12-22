@@ -1,0 +1,167 @@
+---
+description: 'Chapter 4: SDK compatibility, performance pipelines, unit testing, host caveats, and advanced bundling.'
+---
+
+import { NextSteps } from '@lynx';
+
+# 4. Production Readiness
+
+Now that your framework handles the full page lifecycle, use this chapter as a checklist before shipping: verify host SDK versions, hook into Lynx's performance pipeline, add headless unit tests, watch out for direct host API caveats, and decide whether you need custom bundling or build-free `.lynxml` support.
+
+## 1. Host SDK and Web compatibility {#host-compatibility}
+
+Upgrading `@lynx-js/lynx-runtime` on npm does not add missing host capabilities to older Native SDKs or Web hosts. **Summary:** target **Lynx SDK 2.14+** as your baseline, **3.0+** for `requestNextFlush()`, and **3.4+ / `@lynx-js/web-core` 0.29.0+** for main-thread `onDestroy()`.
+
+| Capability                               | Native (Android / iOS / Harmony)                                                            | Web (`@lynx-js/web-core`)                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **Baseline**                             | Lynx SDK 2.14+ (Fiber / `react_nodiff` bundles)                                             | Supported                                             |
+| **BTS `page.onDestroy()`**               | Lynx SDK 2.14+                                                                              | Supported                                             |
+| **MTS `onDestroy()`**                    | Lynx SDK 3.4+ (2.14–3.3 safely degrade to a no-op disposer; `isDestroyed()` stays `false`)  | `0.29.0+` (earlier hosts use the same no-op fallback) |
+| **MTS live `getGlobalProps()`**          | Lynx SDK 2.14+                                                                              | `0.29.0+` (earlier hosts default to `{}`)             |
+| **MTS `requestNextFlush()`**             | Lynx SDK 3.0+ (requires global `requestAnimationFrame`)                                     | Hosts with `requestAnimationFrame`                    |
+| **BTS `page.onUpdateData()`**            | Direct delivery on `REACT_NODIFF` bundles (default for `pluginLynx()` and modern `.lynxml`) | Direct BTS RPC                                        |
+| **BTS `setEventHandler()` return value** | Native callbacks can read synchronous return values                                         | One-way event RPC                                     |
+
+:::info Missing capabilities fail fast
+Active capabilities that cannot be emulated safely in JavaScript (such as missing peer context proxies for `sendMessage` / `onMessage`, or missing `requestAnimationFrame` for `requestNextFlush()`) throw explicitly rather than failing silently.
+:::
+
+## 2. Performance instrumentation and system info {#performance-and-system-info}
+
+Lynx tracks each render or update as a **pipeline** identified by a pipeline ID and optional `timingFlag`, surfacing end-to-end timings in DevTool and performance observers. Use `createPipeline()` and `markTiming()` so your framework works uniformly across MTS, BTS, and SDK versions:
+
+```ts title="Instrument a framework update pipeline"
+import {
+  createPipeline,
+  flushElementTree,
+  markTiming,
+} from '@lynx-js/lynx-runtime/mts';
+
+function commitFrameworkUpdate(timingFlag?: string): void {
+  const pipeline = createPipeline({
+    pipelineOrigin: 'myFrameworkUpdate',
+    timingFlag,
+  });
+
+  markTiming(pipeline, 'diffStart');
+  applyElementPatches();
+  markTiming(pipeline, 'diffEnd');
+
+  // `timingFlag` is mapped to `__lynx_timing_flag` on a shallow copy.
+  flushElementTree({
+    pipelineOptions: pipeline,
+    timingFlag,
+  });
+}
+```
+
+- `createPipeline()` returns `undefined` if the page is destroying/destroyed or the host lacks pipeline support; `markTiming()` safely no-ops on `undefined`.
+- For screen and device metrics, prefer `getSystemInfo()` (`/mts`) or `page.getSystemInfo()` (`/bts`) so live updates (such as `pixelRatio` changes) stay synchronized across platforms.
+- For custom Trace flame-graph spans, call `lynx.performance.profileStart` / `profileEnd` / `profileMark` directly. See [Evaluating Performance](/guide/performance/monitor-performance) and [Trace](/guide/devtool/trace).
+
+## 3. Unit testing without a device {#unit-testing}
+
+### Bundled ESM adapters (Vitest / `@lynx-js/testing-environment`) {#testing-esm}
+
+You can test your framework adapter headlessly in Node.js with Vitest or [`@lynx-js/testing-environment`](/api/packages/testing-environment):
+
+- **Reset module state cleanly**: Because `@lynx-js/lynx-runtime/mts` treats destruction as irreversible, reset between tests by dispatching a real host destruction signal (or calling `vi.resetModules()`) and reinstalling mocks—do not overwrite globals in place.
+- **High-value test assertions**:
+  1. `onUpdateData` with an empty diff still forwards `options` to `flushElementTree(options)`.
+  2. `onReload` disposes subscriptions owned by any retired framework instance.
+  3. Async callbacks firing after `onDestroy` exit safely via `isDestroyed()`.
+
+### Build-free `.lynxml` scripts in `node:vm` {#testing-lynxml}
+
+When executing `.lynxml` scripts against the inlined `/iife/mts` and `/iife/bts` scripts in `node:vm`, provide this minimal host mock surface on each context:
+
+```ts title="Minimal host mock shape for node:vm tests"
+// Main thread VM context globals
+const mtsLynx = {
+  getEngine: () => engineProxy, // dispatches __RenderPage / __UpdatePage / __UpdateGlobalProps
+  getJSContext: () => jsProxy, // peer messaging (MTS <-> BTS)
+  getNative: () => nativeProxy, // dispatches '__DestroyLifetime' on teardown
+};
+
+// Background thread VM context globals
+const btsLynx = {
+  getApp: () => appMock, // provides callDestroyLifetimeFun()
+  getCoreContext: () => coreProxy, // supports addEventListener / removeEventListener
+  getJSModule: (name: string) => emitterMock, // GlobalEventEmitter with removeListener
+};
+```
+
+- **Construct `options` inside the VM realm**: Dispatch `{ data: [payload, options] }` built inside the VM (for example `vm.runInContext('({ data: [{}, { timingFlag: "t" }] })', ctx)`) so cross-realm plain-object checks in `flushElementTree(options)` pass.
+- **Flush microtasks for async listeners**: `onMessage` and `onGlobalEvent` wrappers return `undefined` (ignoring async Promises), so flush microtasks (`await new Promise((r) => setImmediate(r))`) before asserting async side effects.
+
+## 4. Direct host globals and 3 caveats {#direct-host-globals}
+
+Call standard host capabilities directly when `@lynx-js/lynx-runtime` does not wrap them: `NativeModules`, `SelectorQuery`, `IntersectionObserver`, standard timers (`setTimeout`, `requestAnimationFrame`), `lynx.reportError`, `lynx.getCustomSectionSync`, `lynx.performance.profile*`, `lynx.loadScript`, and `lynx.fetchBundle`.
+
+Watch out for these three known caveats:
+
+| Host API                              | Pitfall                                                                                                                    | Safe pattern                                                                                                                             |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `lynx.loadScript(key, options)` (BTS) | Omitting the second argument fails on hosts without a default parameter.                                                   | Always pass `{}` explicitly: `lynx.loadScript(key, {})`.                                                                                 |
+| `lynx.fetchBundle(...)`               | Returns a callback-only `ResponseHandler`, not a spec `Promise` (`then` returns `undefined`; `wait` blocks synchronously). | Never `await lynx.fetchBundle(...)` or chain `.then().catch()`. Use its callback API and enable dynamic components on the target bundle. |
+| `lynx.performance.createObserver`     | Available on **BTS only** (`undefined` on MTS); re-calling `observe()` after `disconnect()` can leak host listeners.       | Create a fresh observer instance instead of reusing a disconnected one.                                                                  |
+
+## 5. Advanced bundling and delivery {#advanced-bundling}
+
+### Direct-entry constraints and custom Rsbuild plugins {#custom-plugin}
+
+When compiling direct entries with `pluginLynx()` (as in Chapter 1), keep these bundler constraints in mind:
+
+- **One file per thread**: Each thread must emit one self-contained JS file (no shared chunks, `dependOn`, or async dynamic `import()`; set `performance.chunkSplit.strategy: 'all-in-one'` if needed).
+- **Single Runtime instance**: Ensure your bundler does not duplicate `@lynx-js/lynx-runtime` within a thread so all subscriptions share one registry.
+- **Defaults**: Direct entries encode in `react_nodiff` mode (the Fiber / Element PAPI format—it does **not** bundle React), default to `engineVersion: '3.2'` (host engine must be `>=` bundle version), and leave polyfills off unless you install `core-js` and configure `output.polyfill`.
+- **Scaling to a dedicated framework plugin**: Once your framework needs compiler transforms (SFC/JSX compilation, automatic thread splitting, or custom HMR), wrap `pluginLynx()` inside your own Rsbuild plugin (similar to [`pluginReactLynx`](/api/packages/react-rsbuild-plugin)) and assign custom entry layers. Keep direct Vanilla entries and framework-plugin entries in separate Rsbuild environments.
+
+### Build-free `.lynxml` documents (IIFE) {#build-free-lynxml}
+
+Build-free `.lynxml` documents have no bundler or ESM `import`. Inline the verbatim ES2017 scripts `@lynx-js/lynx-runtime/iife/mts` (`dist/iife/mts.js`) and `@lynx-js/lynx-runtime/iife/bts` (`dist/iife/bts.js`) at the top of `<script thread="main">` and `<script thread="background">`—never load the runtime via blocking `lynx.fetchBundle(...).wait(...)`. Each script exposes a script-scoped `var LynxRuntime`:
+
+```xml
+<!doctype lynx>
+<lynx engine-version="4.2">
+  <script thread="main">
+    // BEGIN @lynx-js/lynx-runtime iife/mts
+    /* paste verbatim contents of node_modules/@lynx-js/lynx-runtime/dist/iife/mts.js */
+    // END @lynx-js/lynx-runtime iife/mts
+    const mts = LynxRuntime;
+    mts.onRenderPage(function mountPage(data) { /* build tree */ });
+    mts.onUpdateData(function onPageUpdate(data, options) {
+      /* update tree */
+      mts.flushElementTree(options);
+    });
+  </script>
+  <script thread="background">
+    // BEGIN @lynx-js/lynx-runtime iife/bts
+    /* paste verbatim contents of node_modules/@lynx-js/lynx-runtime/dist/iife/bts.js */
+    // END @lynx-js/lynx-runtime iife/bts
+    const bts = LynxRuntime.bindPage();
+    bts.onDestroy(function teardown() { /* clean up */ });
+  </script>
+</lynx>
+```
+
+:::warning Avoid reserved top-level names in classic `<script thread="main">`
+When MTS activates, `@lynx-js/lynx-runtime/mts` attaches host handlers on `globalThis` (`renderPage`, `updatePage`, `updateGlobalProps`, `processData`, `getPageData`, `removeComponents`). In a classic `<script>`, top-level `function` or `var` declarations with those same names share `globalThis` and can collide or recurse. Name your callbacks distinctly (such as `mountPage` and `onPageUpdate`).
+:::
+
+### AI-assisted integration {#ai-skill}
+
+`@lynx-js/lynx-runtime` ships a version-matched Agent Skill at `@lynx-js/lynx-runtime/skill` (`skills/lynx-runtime/SKILL.md`). Point your coding agent to it alongside the installed package's `dist/*.d.ts` when scaffolding or migrating a framework adapter.
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/"
+    title="Back to Tutorial Overview"
+    description="Review the full Lynx page lifecycle and chapter roadmap."
+  />
+  <NextSteps.Step
+    href="/api/engine/element-api"
+    title="Element PAPI Reference"
+    description="Explore the complete set of main-thread element creation, styling, and event primitives."
+  />
+</NextSteps.Root>

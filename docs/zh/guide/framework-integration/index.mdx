@@ -1,110 +1,61 @@
 ---
-description: '基于 Lynx 双线程与 @lynx-js/lynx-runtime 接入前端框架的架构边界。'
+description: '基于 @lynx-js/lynx-runtime 与 Element PAPI 接入前端框架的渐进式教程导览。'
 ---
 
 import { Mermaid, NextSteps } from '@lynx';
 
 # 接入前端框架
 
-如果你准备将前端 UI 框架（如 Vue、Solid、Svelte）、自研 DSL 或自定义渲染器接入 Lynx，本指南会带你走通整条链路：用 [`@lynx-js/rsbuild-plugin`](/api/packages/rsbuild-plugin) 构建双线程产物，用 `@lynx-js/lynx-runtime` 承接页面生命周期与宿主服务，并用 [Element PAPI](/api/engine/element-api) 驱动元素树更新。
+本教程手把手带你把前端 UI 框架（如 Vue、Solid、Svelte）、自研 DSL 或自定义渲染器接入 Lynx。我们不按散落的 API 列表逐个罗列，而是围绕**同一个最小双线程框架**逐章递进，每一章只叠加一项真实能力，直到可以上线交付。
 
-> 如果你是想用带原生路由和工程脚手架的应用框架从零搭建移动或桌面应用，请参阅[使用应用框架构建](/guide/start/build-with-app-framework)（Sparkling / Lynxtron）。
+> 如果你是想用带原生路由和脚手架的应用框架从零搭建移动或桌面应用，请参阅[使用应用框架构建](/guide/start/build-with-app-framework)（Sparkling / Lynxtron）。
 
 :::warning 预览版本（`0.0.x`）
 `@lynx-js/lynx-runtime` 目前处于正式 RFC 稳定前的早期预览阶段，公共 API 与行为在 `0.0.x` / `0.x` 版本间可能调整。请以实际安装版本的 `dist/*.d.ts` 与 `README.md` 为准。
 :::
 
-## 从 Web 到 Lynx：建立心智模型 {#mental-model}
+## UI 框架如何在 Lynx 上运行 {#how-it-works}
 
-在 Web 上，UI 框架运行在单线程中，直接操作 DOM（`document.createElement`）和浏览器全局对象（`window`）。Lynx 则将脚本拆分为两个 JavaScript 线程——**主线程（MTS）**负责首屏渲染与延迟敏感的 UI 交互，**后台线程（BTS）**负责业务逻辑与异步任务（参见 [JavaScript 环境](/guide/scripting-runtime/)）。
+在 Web 上，UI 框架运行在单线程中，直接操作唯一的 DOM（`document.createElement`）。在 Lynx 中，框架代码运行在**两个 JavaScript 线程**上（参见 [JavaScript 环境](/guide/scripting-runtime/)）：
 
-下表把熟悉的 Web 概念一一对应到 Lynx：
+- **主线程（MTS）**：负责创建和更新原生 UI 元素，保证首屏秒开与流畅交互。
+- **后台线程（BTS）**：负责组件状态、响应式系统、定时器、网络请求与较重业务逻辑，不阻塞界面渲染。
 
-| Web 中的概念                           | Lynx 中的对应层                                                                                 | 所在位置                              |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `document.createElement` 等 DOM 操作   | **Element PAPI**（`__CreateView`、`__SetClasses`、`__AppendElement` 等）                        | 主线程内建引擎全局函数                |
-| 页面挂载、更新、重载、卸载与跨线程通信 | **`@lynx-js/lynx-runtime`**（`onRenderPage`、`bindPage`、`sendMessage`、`flushElementTree` 等） | 拆分为 `/mts` 与 `/bts` 的 npm 包     |
-| 打包脚本与 CSS                         | **Rsbuild + `pluginLynx()`**                                                                    | 将源码编入包含双线程代码的单一 Bundle |
-| 组件模型、响应式、Diff、水合与 HMR     | **你的 UI 框架**                                                                                | 完全由框架自身拥有                    |
+三块能力把你的框架接到 Lynx 引擎上：
 
-## 架构与职责边界 {#architecture}
+| 组成部分                                                     | 承担职责                                                                                                 | 留在框架自身                                     |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| **Rsbuild + [`pluginLynx()`](/api/packages/rsbuild-plugin)** | 将源码编译为包含双线程代码与 CSS 的单一 Bundle                                                           | 框架专属编译器（JSX/SFC）或开发期 HMR            |
+| **`@lynx-js/lynx-runtime`**                                  | 标准页面生命周期、初始数据、`GlobalProps`、事件、跨线程通信、页面级 Flush 与宿主服务（`/mts` 与 `/bts`） | 组件模型、状态/响应式、树 Diff 与自定义 RPC 协议 |
+| **[Element PAPI](/api/engine/element-api)**                  | 主线程引擎原语（`__CreatePage`、`__CreateView`、`__SetClasses` 等），负责构建与修改元素树                | Virtual DOM、细粒度 Signal 或编译型模板运行时    |
 
-`@lynx-js/lynx-runtime` 帮你屏蔽底层宿主接线与 SDK 版本分叉，同时把元素树操作留给 Element PAPI、把组件语义留给框架本身。
+## 一个 Lynx 页面的完整生命周期 {#page-lifecycle}
 
-<Mermaid title="框架接入分层架构">
+本教程的每一章都沿着一个页面从打开到关闭的时间线推进：
+
+<Mermaid title="Lynx 双线程页面生命周期">
   {`
-flowchart TB
-  App["业务应用"]
-  DSL["你的 UI 框架 / DSL<br/>组件、状态、Diff、水合、RPC"]
-  Runtime["@lynx-js/lynx-runtime<br/>页面生命周期、数据、通信、Flush、宿主服务"]
-  PAPI["Element PAPI 与宿主全局能力<br/>元素树调用、NativeModules、SelectorQuery"]
-  Host["Lynx 引擎与宿主平台<br/>Android、iOS、Harmony、Web、桌面端"]
-
-App --> DSL
-DSL --> Runtime
-DSL --> PAPI
-Runtime --> Host
-PAPI --> Host
+flowchart LR
+  Load["宿主打开页面"] --> Render["1. 首屏渲染<br/>主线程：onRenderPage + Element PAPI<br/>后台线程：bindPage() + 初始状态"]
+  Render --> Interact["2. 用户交互<br/>事件 + sendMessage / onMessage<br/>主线程：更新节点 + flushElementTree()"]
+  Interact --> HostEvents["3. 宿主推送与重载<br/>onUpdateData / GlobalProps / onReload<br/>主线程：flushElementTree(options)"]
+  HostEvents --> Destroy["4. 页面销毁<br/>onDestroy + isDestroyed()"]
 `}
-
 </Mermaid>
 
-| 层级                            | 负责内容                                                                                                            | 明确不承接                                 |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| **Lynx 引擎与宿主**             | 页面上下文寿命、布局、绘制、原生模块与输入顺序                                                                      | 框架组件模型、响应式与 Diff                |
-| **`@lynx-js/lynx-runtime`**     | 页面生命周期、初始数据与 `GlobalProps`、原始/全局事件、双端通信、页面级 Flush、性能管线与 `getSystemInfo`           | 元素创建/更新、状态管理、组件树与 RPC 协议 |
-| **Element PAPI 与宿主全局能力** | 元素树变更、`NativeModules`、`SelectorQuery`、`IntersectionObserver`、定时器、`lynx.fetchBundle`、`lynx.loadScript` | 页面生命周期接线与多页上下文隔离           |
-| **你的 UI 框架**                | 组件、响应式、Diff、水合、事件处理器注册表、跨线程补丁协议、List 子树刷新与开发期 HMR                               | 底层宿主引导接线与 SDK 版本分叉            |
+## 本教程将带你完成什么 {#tutorial-roadmap}
 
-## `@lynx-js/lynx-runtime` 的模块组织 {#runtime-overview}
+建议按顺序阅读以下四章，每章只在同一个计数器框架上递增几十行代码：
 
-为保证主线程与后台线程代码物理隔离，`@lynx-js/lynx-runtime` 按线程拆分子路径导出（声明 `"sideEffects": false`）：
-
-- **`@lynx-js/lynx-runtime`**：仅导出共享 TypeScript 类型。
-- **`@lynx-js/lynx-runtime/mts`**：主线程顶层具名函数。
-- **`@lynx-js/lynx-runtime/bts`**：唯一入口 `bindPage()`，返回按页面隔离的 `BTSPageRuntime` 句柄。
-- **`@lynx-js/lynx-runtime/iife/mts` 与 `/iife/bts`**：预构建的 ES2017 经典脚本，供零构建 `.lynxml` 文档使用。
-
-全部能力归为四组：
-
-| 能力分组           | 主线程（`/mts`）                                                                                                                                                         | 后台线程（`bindPage()`）                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| **生命周期与数据** | `onRenderPage`、`onUpdateData`、`onReload`、`onGlobalPropsChanged`、`onDestroy`、`isDestroyed`、`getInitData`、`getGlobalProps`、`setDataProcessor`、`setPageDataGetter` | `onUpdateData`、`onReload`、`onGlobalPropsChanged`、`onDestroy`、`isDestroyed`、`getInitData`、`getGlobalProps` |
-| **事件**           | Element PAPI（`__AddEventListener` 或 `__AddEvent`）                                                                                                                     | `page.setEventHandler`、`page.onGlobalEvent`                                                                    |
-| **跨线程通信**     | `sendMessage`、`onMessage`                                                                                                                                               | `page.sendMessage`、`page.onMessage`                                                                            |
-| **提交与宿主服务** | `flushElementTree`、`requestNextFlush`、`createPipeline`、`markTiming`、`getSystemInfo`                                                                                  | `page.createPipeline`、`page.markTiming`、`page.getSystemInfo`                                                  |
-
-## 选择双线程模式 {#thread-patterns}
-
-编写适配层之前，先确定你的框架如何在两个线程之间分工：
-
-| 模式                                  | 主线程                                                 | 后台线程                                           | 适用场景                                       |
-| ------------------------------------- | ------------------------------------------------------ | -------------------------------------------------- | ---------------------------------------------- |
-| **主线程优先 / 轻量后台**             | 拥有元素树、本地交互与直接元素更新                     | 负责异步 I/O、定时器、原生模块与粗粒度状态         | 编译型模板、Islands、Vanilla Element PAPI 页面 |
-| **双线程分工（后台状态 + 即时首屏）** | 在 `onRenderPage` 渲染首屏、处理即时手势、应用增量补丁 | 维护组件实例、响应式状态与副作用，向主线程推送补丁 | ReactLynx、Vue Lynx 等组件框架                 |
-| **零构建 `.lynxml`（IIFE）**          | 在 `<script thread="main">` 内联 `/iife/mts`           | 在 `<script thread="background">` 内联 `/iife/bts` | 无打包器的轻量页面、原型验证或生成式 UI        |
-
-## 下一步 {#next-steps}
+1. **[1. 环境配置与首屏渲染](./first-screen)** — 配置 Rsbuild 与 `pluginLynx()`、拆分双线程入口、用宿主初始数据画出首屏（`onRenderPage` + `getInitData`），并在后台线程绑定页面实例（`bindPage()`）。
+2. **[2. 事件处理与跨线程更新](./events-and-updates)** — 添加按钮、通过 `sendMessage` / `onMessage` 跨线程传递意图与补丁、调用 `flushElementTree()` 刷新画面，并对比直连后台线程的事件路由（`setEventHandler`）与高频更新合并（`requestNextFlush()`）。
+3. **[3. 宿主数据、重载与生命周期](./lifecycle-and-data)** — 依次承接宿主启动后下发的所有事件：增量更新（`onUpdateData`）、环境属性（`GlobalProps`）、原地重载（`onReload`）、全局事件（`onGlobalEvent`）与销毁清理（`onDestroy` / `isDestroyed()`）。
+4. **[4. 生产上线准备](./production-guide)** — 核对最低 SDK 版本、接入 Lynx 性能管线、编写无设备单元测试、避开直调宿主原语的坑点，以及按需扩展自定义 Rsbuild 插件或零构建 `.lynxml`。
 
 <NextSteps.Root>
   <NextSteps.Step
-    href="/guide/framework-integration/build-setup"
-    title="构建与打包配置"
-    description="三步配通 Rsbuild 与 pluginLynx，掌握双线程 Tree-Shaking 纪律。"
-  />
-  <NextSteps.Step
-    href="/guide/framework-integration/walkthrough"
-    title="构建最小双线程框架"
-    description="跟着完整计数器示例跑通首屏渲染、更新、重载与销毁闭环。"
-  />
-  <NextSteps.Step
-    href="/guide/framework-integration/runtime-contracts"
-    title="运行时契约与常见陷阱"
-    description="通过正反示例掌握防串页、Flush、事件路由与重载清理规则。"
-  />
-  <NextSteps.Step
-    href="/guide/framework-integration/compatibility-and-testing"
-    title="兼容性、性能打点与测试"
-    description="查看最低 SDK 版本、接入性能管线并编写无设备单元测试。"
+    href="/guide/framework-integration/first-screen"
+    title="开始第 1 章：环境配置与首屏渲染"
+    description="配置 Rsbuild、拆分双线程入口并渲染第一个 Lynx 页面。"
   />
 </NextSteps.Root>

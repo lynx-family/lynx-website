@@ -1,0 +1,226 @@
+---
+description: 'Chapter 2: Handle user events, exchange messages between threads, and flush UI updates in @lynx-js/lynx-runtime.'
+---
+
+import { Mermaid, NextSteps } from '@lynx';
+import { Steps } from '@theme';
+
+# 2. Events and Cross-Thread Updates
+
+In Chapter 1, your framework rendered a static first screen. Now let's make it interactive: add a button, keep the counter state on the background thread, and send UI patches back to the main thread.
+
+## How one tap flows across threads {#interaction-flow}
+
+<Mermaid title="Tap to UI Update Flow">
+  {`
+sequenceDiagram
+  participant User
+  participant MTS as Main Thread (UI)
+  participant BTS as Background Thread (State)
+
+User->>MTS: Taps button
+MTS->>BTS: sendMessage('counter:increment')
+BTS->>BTS: count += 1
+BTS->>MTS: sendMessage('counter:patch', { count })
+MTS->>MTS: renderCount(count) + flushElementTree()
+MTS-->>User: Screen updates
+`}
+
+</Mermaid>
+
+<Steps>
+
+### Step 1: Add message names to `src/types.ts` {#step-1-protocol}
+
+Keep message names and payload shapes in the shared module so both threads stay in sync:
+
+```ts title="src/types.ts"
+export const INCREMENT_EVENT = 'counter:increment';
+export const COUNTER_PATCH_EVENT = 'counter:patch';
+
+export interface InitData {
+  initialCount?: number;
+}
+
+export interface CounterPatch {
+  count: number;
+}
+```
+
+### Step 2: Listen for taps and apply patches on the main thread {#step-2-mts-events}
+
+Update `src/main-thread.ts` to mount a button, forward taps to the background thread with `sendMessage`, and apply incoming patches with `onMessage` + **`flushElementTree()`**:
+
+```ts title="src/main-thread.ts (additions highlighted by comments)"
+import {
+  flushElementTree,
+  getInitData,
+  onMessage,
+  onRenderPage,
+  sendMessage,
+} from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import type { CounterPatch, InitData } from './types.js';
+import { COUNTER_PATCH_EVENT, INCREMENT_EVENT } from './types.js';
+import './style.css';
+
+function onTap(): void {
+  sendMessage(INCREMENT_EVENT);
+}
+
+export function setUpMainThread(): void {
+  const page = __CreatePage('0', 0);
+  const pageId = __GetElementUniqueID(page);
+  __SetClasses(page, 'page');
+
+  let counterText: ElementRef | undefined;
+  let button: ElementRef | undefined;
+
+  function renderCount(count: number): void {
+    if (!counterText) return;
+    __ReplaceElements(
+      counterText,
+      [__CreateRawText(`Clicked ${count} times`)],
+      __GetChildren(counterText),
+    );
+  }
+
+  onRenderPage(() => {
+    if (counterText) return;
+
+    const initialCount = getInitData<InitData>().initialCount ?? 0;
+
+    const content = __CreateView(pageId);
+    __SetClasses(content, 'content');
+    __AppendElement(page, content);
+
+    counterText = __CreateText(pageId);
+    __SetClasses(counterText, 'counter');
+    __AppendElement(content, counterText);
+    renderCount(initialCount);
+
+    // New: mount a button and attach a main-thread tap listener.
+    button = __CreateView(pageId);
+    __SetClasses(button, 'button');
+    const label = __CreateText(pageId);
+    __AppendElement(label, __CreateRawText('Increment'));
+    __AppendElement(button, label);
+    __AppendElement(content, button);
+
+    __AddEventListener(button, 'tap', onTap, {});
+  });
+
+  // New: receive patches from BTS and explicitly flush the tree.
+  onMessage<CounterPatch>(COUNTER_PATCH_EVENT, (patch) => {
+    if (typeof patch?.count !== 'number') return;
+    renderCount(patch.count);
+    flushElementTree();
+  });
+}
+```
+
+Add button styles to `src/style.css`:
+
+```css title="src/style.css"
+.button {
+  padding: 12px 24px;
+  border-radius: 8px;
+  background-color: #1677ff;
+}
+```
+
+**Why `flushElementTree()` is required here:** Element PAPI calls only edit an in-memory tree. Outside of `onRenderPage`, nothing reaches layout or painting until you call `flushElementTree()`. Note that `flushElementTree()` returning only means the request was submitted to the host—not that layout or painting has finished.
+
+### Step 3: Update state on the background thread {#step-3-bts-state}
+
+In `src/background.ts`, subscribe to `INCREMENT_EVENT` and send back the updated count:
+
+```ts title="src/background.ts"
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
+import type { CounterPatch, InitData } from './types.js';
+import { COUNTER_PATCH_EVENT, INCREMENT_EVENT } from './types.js';
+
+export function setUpBackgroundThread(): void {
+  const page = bindPage();
+  let count = page.getInitData<InitData>().initialCount ?? 0;
+
+  page.onMessage(INCREMENT_EVENT, () => {
+    count += 1;
+    page.sendMessage<CounterPatch>(COUNTER_PATCH_EVENT, { count });
+  });
+}
+```
+
+Reload the page in Lynx Explorer or Web and tap **Increment**—the counter updates smoothly across both threads!
+
+</Steps>
+
+## Key rules for cross-thread messaging {#messaging-rules}
+
+`sendMessage(type, data?)` and `onMessage<T>(type, listener)` are intentionally lightweight:
+
+- **Direct payload**: Listeners receive `data` directly (including `undefined` or `null`), not `{ type, data }`. The generic `T` is compile-time TypeScript only.
+- **Fire-and-forget**: `sendMessage` returns `void`, does not buffer messages sent before the other thread calls `onMessage`, and does not guarantee ordering across different `type` names.
+- **Register receivers first**: Install `onMessage` listeners on both threads during synchronous startup. If your framework needs batching, acknowledgements, or Promise RPC, build that protocol on top of `sendMessage` / `onMessage`.
+
+## Two ways to route element events {#two-event-routes}
+
+In Step 2, we used a **main-thread closure** (`__AddEventListener`) and forwarded an intent message with `sendMessage`. That works great when you want instant main-thread feedback or a custom patch protocol.
+
+If your framework instead maintains a registry of page/component event handlers on the **background thread**, you can route element events straight to BTS using string handler names and `page.setEventHandler`:
+
+```ts title="Alternative: route element events directly to BTS"
+// Main thread: bind a string handler name with __AddEvent (NOT __AddEventListener)
+__AddEvent(button, 'bindEvent', 'tap', 'counter:tap');
+
+// Background thread: install a single-owner dispatcher
+const stopEvents = page.setEventHandler((handlerName, event, componentId) => {
+  if (componentId !== undefined) {
+    return components.get(componentId)?.dispatch(handlerName, event);
+  }
+  return pageHandlers.get(handlerName)?.(event);
+});
+```
+
+| Event route                         | Main-thread API                                         | Where callback runs          | Best for                                          |
+| ----------------------------------- | ------------------------------------------------------- | ---------------------------- | ------------------------------------------------- |
+| **Closure + `sendMessage`**         | `__AddEventListener(el, 'tap', fn, {})`                 | Main thread first            | Instant gestures, custom batched protocols        |
+| **String name + `setEventHandler`** | `__AddEvent(el, type, name, 'handler')` / `__SetEvents` | Background thread dispatcher | Component event tables, synchronous return values |
+
+:::warning Do not mix up `__AddEvent` and `__AddEventListener`
+
+```ts
+// ✅ String handler -> routes to BTS page.setEventHandler
+__AddEvent(button, 'bindEvent', 'tap', 'onButtonTap');
+
+// ✅ Closure function -> runs locally on MTS
+__AddEventListener(button, 'tap', () => sendMessage('tap'), {});
+
+// ❌ Silently ignored: __AddEventListener accepts functions only, never strings
+__AddEventListener(button, 'tap', 'onButtonTap' as any, {});
+```
+
+`page.setEventHandler` is a **single-owner synchronous hook**: the latest registration wins, disposing restores returning `undefined` (not the previous owner), returned Promises are not awaited, and `false` is treated as plain return data (Native callbacks may inspect return values; Web dispatch is one-way). For page events `componentId` is `undefined`; for component events it preserves the raw string (including `""`).
+:::
+
+## Coalescing high-frequency updates with `requestNextFlush()` {#request-next-flush}
+
+When main-thread scroll, animation, transition, or continuous gesture callbacks update visual styles many times per frame, call **`requestNextFlush()`** instead of synchronous `flushElementTree()`:
+
+- Repeated `requestNextFlush()` calls coalesce into one `requestAnimationFrame` flush with 0 arguments.
+- `requestNextFlush()` defers **only** the `__FlushElementTree()` call—not your Element PAPI calls. **Never insert, remove, or replace elements synchronously** inside scroll, animation, transition, or gesture callbacks; keep show/hide elements mounted and toggle classes or `opacity`, or defer both the structural mutation and flush into `requestAnimationFrame` (with a stale-run guard and `onDestroy` cancellation).
+- Explicit `flushElementTree(...)` calls do not cancel a pending `requestNextFlush()`, and pending requests are invalidated automatically on reload or destruction.
+
+## What you built {#summary}
+
+Your framework now handles user interactions, cross-thread messaging, and explicit tree flushing. In the next chapter, we will handle everything the **host app** can do to your page: pushing updated data, changing `GlobalProps`, reloading in place, firing global events, and destroying the page cleanly.
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/lifecycle-and-data"
+    title="Chapter 3: Host Data, Reload, and Lifecycle"
+    description="Handle host data updates, GlobalProps, in-place reloads, global events, and page teardown."
+  />
+</NextSteps.Root>

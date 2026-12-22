@@ -1,0 +1,202 @@
+---
+description: 'Set up Rsbuild with pluginLynx, split threads, and render a first screen in Lynx.'
+---
+
+import { NextSteps } from '@lynx';
+import { PackageManagerTabs, Steps } from '@theme';
+
+# 1. Setup and First Screen
+
+By the end of this chapter, you will have a working dual-thread Lynx project that reads initial data from the host, renders a first screen on the main thread, and binds its page instance on the background thread.
+
+For a complete runnable starter repository using `pluginLynx()`, see [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla) in `lynx-stack`.
+
+<Steps>
+
+### Step 1: Install packages and configure Rsbuild {#step-1-setup}
+
+Install `@lynx-js/lynx-runtime` as a runtime dependency, alongside Rsbuild, [`@lynx-js/rsbuild-plugin`](/api/packages/rsbuild-plugin), [`@lynx-js/config-rsbuild-plugin`](/api/packages/config-rsbuild-plugin), and Element PAPI TypeScript types:
+
+<PackageManagerTabs command="add @lynx-js/lynx-runtime" />
+
+<PackageManagerTabs command="add -D @rsbuild/core @lynx-js/rsbuild-plugin @lynx-js/config-rsbuild-plugin @lynx-js/type-element-api" />
+
+Create `rsbuild.config.ts`. `pluginLynx()` compiles your source for both threads, and `pluginLynxConfig({ enableEventHandleRefactor: true })` enables Element PAPI event listeners that we will use in Chapter 2:
+
+```ts title="rsbuild.config.ts"
+import { pluginLynxConfig } from '@lynx-js/config-rsbuild-plugin';
+import { pluginLynx } from '@lynx-js/rsbuild-plugin';
+import { defineConfig } from '@rsbuild/core';
+
+export default defineConfig({
+  source: {
+    entry: {
+      main: './src/index.ts',
+    },
+  },
+  plugins: [
+    pluginLynx(),
+    pluginLynxConfig({ enableEventHandleRefactor: true }),
+  ],
+  environments: {
+    lynx: {},
+    web: {},
+  },
+});
+```
+
+### Step 2: Split one entry into two threads {#step-2-entry-split}
+
+Create a shared types file (`src/types.ts`), TypeScript macro declarations (`src/env.d.ts`), and the dual-thread entry (`src/index.ts`):
+
+```ts title="src/types.ts"
+export interface InitData {
+  initialCount?: number;
+}
+```
+
+```ts title="src/env.d.ts"
+/// <reference types="@lynx-js/type-element-api" />
+
+declare const __MAIN_THREAD__: boolean;
+declare const __BACKGROUND__: boolean;
+```
+
+```ts title="src/index.ts"
+import { setUpBackgroundThread } from './background.js';
+import { setUpMainThread } from './main-thread.js';
+
+if (__MAIN_THREAD__) {
+  setUpMainThread();
+} else if (__BACKGROUND__) {
+  setUpBackgroundThread();
+}
+```
+
+**Why one file imports both threads:** Rsbuild compiles `src/index.ts` **twice**—once with `__MAIN_THREAD__ = true` and once with `__BACKGROUND__ = true`. In each build, dead-code elimination removes the inactive branch before bundling, so main-thread code and CSS never leak into the background output.
+
+:::tip Import discipline for shared files
+
+- Import shared types from `@lynx-js/lynx-runtime` (types only, `"sideEffects": false`).
+- Import runtime functions from `@lynx-js/lynx-runtime/mts` or `@lynx-js/lynx-runtime/bts` only, and guard calls in dual-thread files behind `__MAIN_THREAD__` / `__BACKGROUND__`.
+  :::
+
+### Step 3: Render the first screen on the main thread {#step-3-first-screen}
+
+Now create `src/main-thread.ts` and `src/style.css`. Three rules explain everything happening here:
+
+1. **Create a root page first**: `__CreatePage('0', 0)` creates the root element, and its numeric ID (`__GetElementUniqueID(page)`) is passed to child constructors (`__CreateView`, `__CreateText`).
+2. **Register during startup**: Call `onRenderPage(...)` synchronously during bootstrap, before the host delivers initial data. Keep `@lynx-js/lynx-runtime/mts` as the sole host bridge—do not also assign `globalThis.renderPage` directly.
+3. **First screen flushes automatically**: You do **not** need to call `flushElementTree()` inside `onRenderPage`; the host flushes automatically when your callback returns.
+
+```ts title="src/main-thread.ts"
+import { getInitData, onRenderPage } from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import type { InitData } from './types.js';
+import './style.css';
+
+export function setUpMainThread(): void {
+  const page = __CreatePage('0', 0);
+  const pageId = __GetElementUniqueID(page);
+  __SetClasses(page, 'page');
+
+  let counterText: ElementRef | undefined;
+
+  function renderCount(count: number): void {
+    if (!counterText) return;
+    __ReplaceElements(
+      counterText,
+      [__CreateRawText(`Clicked ${count} times`)],
+      __GetChildren(counterText),
+    );
+  }
+
+  onRenderPage(() => {
+    if (counterText) return;
+
+    const initialCount = getInitData<InitData>().initialCount ?? 0;
+
+    const content = __CreateView(pageId);
+    __SetClasses(content, 'content');
+    __AppendElement(page, content);
+
+    counterText = __CreateText(pageId);
+    __SetClasses(counterText, 'counter');
+    __AppendElement(content, counterText);
+    renderCount(initialCount);
+  });
+}
+```
+
+```css title="src/style.css"
+.page {
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+  align-items: center;
+}
+
+.content {
+  align-items: center;
+  gap: 16px;
+}
+
+.counter {
+  font-size: 20px;
+}
+```
+
+### Step 4: Bind the page on the background thread {#step-4-bind-page}
+
+Create `src/background.ts` and call `bindPage()` **synchronously** during startup:
+
+```ts title="src/background.ts"
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
+import type { InitData } from './types.js';
+
+export function setUpBackgroundThread(): void {
+  const page = bindPage();
+  let count = page.getInitData<InitData>().initialCount ?? 0;
+
+  console.log('Background thread ready with count:', count);
+}
+```
+
+**Why `bindPage()` must run synchronously:** Multiple Lynx pages in a host app can share one background JavaScript context (a **`LynxGroup`**). Calling `bindPage()` during synchronous bootstrap captures a handle locked to **this** page. Always pass and reuse that `page` handle inside timers, promises, and native callbacks:
+
+```ts title="Reuse the bound handle in async work"
+// ✅ Good: bound synchronously, isolated from other pages in LynxGroup
+const page = bindPage();
+setTimeout(() => {
+  if (!page.isDestroyed()) {
+    page.sendMessage('ping');
+  }
+}, 1000);
+
+// ❌ Avoid: calling bindPage() later inside an async callback
+setTimeout(() => {
+  bindPage().sendMessage('ping'); // may target a different page
+}, 1000);
+```
+
+### Step 5: Build and preview {#step-5-preview}
+
+Run `npx rsbuild dev` to serve the bundle locally, or `npx rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`. Open the bundle in [Lynx Explorer](/guide/start/quick-start) or `<lynx-view>` to see **`Clicked 0 times`** on screen.
+
+> Direct `pluginLynx()` entries do not include an HMR client—after editing code, reload the page in Lynx Explorer or Web. For general Rsbuild options (CSS, assets, output paths), see [From Source to Bundle](/guide/build/).
+
+</Steps>
+
+## What you built {#summary}
+
+You now have a minimal dual-thread page where the main thread renders the initial tree from `getInitData()` and the background thread holds a page-isolated `BTSPageRuntime` handle. Next, we will add a button so user taps update state on the background thread and patch the screen on the main thread.
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/events-and-updates"
+    title="Chapter 2: Events and Cross-Thread Updates"
+    description="Add interaction, send patches between threads, flush updates, and compare event-routing models."
+  />
+</NextSteps.Root>
