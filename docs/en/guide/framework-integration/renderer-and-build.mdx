@@ -1,0 +1,172 @@
+---
+description: 'Map renderer host operations to Element PAPI and configure dual-thread builds with pluginLynx.'
+---
+
+import { NextSteps } from '@lynx';
+import { PackageManagerTabs, Steps } from '@theme';
+
+# 1. Element Host Ops and Dual-Thread Builds
+
+Every custom renderer starts in two places: translating your framework's tree operations into platform element calls, and compiling user code into the platform's bundle format. In this chapter, you will implement the **Element Host Ops** layer on top of [Element PAPI](/api/engine/element-api) and wire up dual-thread compilation with [`@lynx-js/rsbuild-plugin`](/api/packages/rsbuild-plugin).
+
+<Steps>
+
+### Step 1: Install the runtime and build dependencies {#step-1-install}
+
+Add `@lynx-js/lynx-runtime` as a dependency of your framework adapter package, and install Rsbuild, `@lynx-js/rsbuild-plugin`, `@lynx-js/config-rsbuild-plugin`, and `@lynx-js/type-element-api` for building and typing:
+
+<PackageManagerTabs command="add @lynx-js/lynx-runtime" />
+
+<PackageManagerTabs command="add -D @rsbuild/core @lynx-js/rsbuild-plugin @lynx-js/config-rsbuild-plugin @lynx-js/type-element-api" />
+
+### Step 2: Map your renderer's host operations to Element PAPI {#step-2-host-ops}
+
+On the Web, a custom renderer wraps `document.createElement`, `setAttribute`, `appendChild`, and `removeChild`. On Lynx, Element PAPI exposes the equivalent primitives as main-thread globals.
+
+One key difference from the DOM: **built-in Lynx elements (`view`, `text`, `image`, `scroll-view`) use dedicated constructors** (`__CreateView`, `__CreateText`, `__CreateImage`, `__CreateScrollView`), while other tags (such as `input` or custom native elements) use `__CreateElement(tag, pageId)`. Every child element also receives the root page's numeric ID (`__GetElementUniqueID(page)`).
+
+Here is a complete `host-ops.ts` adapter you can plug into a reconciler, patch applier, or `createRenderer`-style host config:
+
+```ts title="src/host-ops.ts"
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+export interface HostPage {
+  root: ElementRef;
+  pageId: number;
+}
+
+export function createPageRoot(): HostPage {
+  const root = __CreatePage('0', 0);
+  return { root, pageId: __GetElementUniqueID(root) };
+}
+
+export function createElement(tag: string, pageId: number): ElementRef {
+  switch (tag) {
+    case 'view':
+      return __CreateView(pageId);
+    case 'text':
+      return __CreateText(pageId);
+    case 'image':
+      return __CreateImage(pageId);
+    case 'scroll-view':
+      return __CreateScrollView(pageId);
+    default:
+      return __CreateElement(tag, pageId);
+  }
+}
+
+export function createText(value: string): ElementRef {
+  return __CreateRawText(value);
+}
+
+export function setText(parent: ElementRef, value: string): void {
+  __ReplaceElements(parent, [__CreateRawText(value)], __GetChildren(parent));
+}
+
+export function setClass(el: ElementRef, className: string): void {
+  __SetClasses(el, className);
+}
+
+export function setAttr(el: ElementRef, key: string, value: unknown): void {
+  __SetAttribute(el, key, value);
+}
+
+export function appendChild(parent: ElementRef, child: ElementRef): void {
+  __AppendElement(parent, child);
+}
+
+export function removeChild(parent: ElementRef, child: ElementRef): void {
+  __RemoveElement(parent, child);
+}
+
+// Route an element event to the background thread's `page.setEventHandler(...)`.
+export function bindBackgroundEvent(
+  el: ElementRef,
+  eventName: string,
+  handlerId: string | null,
+): void {
+  __AddEvent(el, 'bindEvent', eventName, handlerId);
+}
+```
+
+> Element PAPI calls run on the **main thread only** and mutate an in-memory tree. Chapter 2 shows how your adapter commits those mutations with `flushElementTree()`.
+
+### Step 3: Set up dual-thread entry compilation {#step-3-dual-thread-build}
+
+A Lynx bundle contains two compiled JavaScript entries—one for the main thread and one for the background thread—plus parsed CSS and metadata (see [From Source to Bundle](/guide/build/)).
+
+To bootstrap your adapter quickly, use `pluginLynx()` with a single entry that branches on the compile-time thread constants `__MAIN_THREAD__` and `__BACKGROUND__`:
+
+```ts title="rsbuild.config.ts"
+import { pluginLynxConfig } from '@lynx-js/config-rsbuild-plugin';
+import { pluginLynx } from '@lynx-js/rsbuild-plugin';
+import { defineConfig } from '@rsbuild/core';
+
+export default defineConfig({
+  source: {
+    entry: {
+      main: './src/entry.ts',
+    },
+  },
+  plugins: [
+    pluginLynx(),
+    // Enable Element PAPI `__AddEventListener` if your framework uses MTS event closures.
+    pluginLynxConfig({ enableEventHandleRefactor: true }),
+  ],
+  environments: {
+    lynx: {},
+    web: {},
+  },
+});
+```
+
+```ts title="src/env.d.ts"
+/// <reference types="@lynx-js/type-element-api" />
+
+declare const __MAIN_THREAD__: boolean;
+declare const __BACKGROUND__: boolean;
+```
+
+```ts title="src/entry.ts"
+import { mountBackgroundAdapter } from './bts-adapter.js';
+import { mountMainThreadAdapter } from './mts-adapter.js';
+import App from './app.js';
+
+if (__MAIN_THREAD__) {
+  mountMainThreadAdapter(App);
+} else if (__BACKGROUND__) {
+  mountBackgroundAdapter(App);
+}
+```
+
+Rsbuild compiles `src/entry.ts` **twice**—once with `__MAIN_THREAD__ = true` and once with `__BACKGROUND__ = true`. Dead-code elimination strips the inactive branch before bundling, keeping main-thread Element PAPI code and stylesheets out of the background bundle and keeping heavy framework runtime code out of the main thread.
+
+:::tip Dual-thread tree-shaking rules for framework packages
+
+- Import shared TypeScript types from the root `@lynx-js/lynx-runtime` (`"sideEffects": false`).
+- Import runtime functions strictly from `@lynx-js/lynx-runtime/mts` or `@lynx-js/lynx-runtime/bts`.
+- In any adapter file shared by both threads, guard `/mts` and `/bts` calls inside `if (__MAIN_THREAD__)` / `if (__BACKGROUND__)` so bundlers eliminate cross-thread imports cleanly.
+- Import user stylesheets from the main-thread branch so CSS is stripped from background builds.
+  :::
+
+### Step 4: Scaling to a dedicated Rsbuild framework plugin {#step-4-framework-plugin}
+
+Using `pluginLynx()` directly works great while prototyping your runtime adapter. When you are ready to ship a framework toolchain (with JSX/SFC compilation, automatic thread splitting, or custom dev HMR), wrap `pluginLynx()` inside your own Rsbuild plugin—the same pattern used by [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin):
+
+- **Inject your own entry layers**: Claim custom bundler layers for your framework's generated main-thread and background-thread bootstrap modules; `pluginLynx()` falls back to direct entry compilation only when no framework plugin claims the entry layers.
+- **Keep environments isolated**: Direct Vanilla entry layers and framework-plugin entry layers cannot be mixed inside the same Rsbuild environment.
+- **Respect single-file thread outputs**: Each thread must emit one self-contained JS file without async/shared chunks (see [Advanced bundling](./production-guide#advanced-bundling) for the full list of constraints).
+
+</Steps>
+
+## What you have so far {#summary}
+
+You now have the two foundations every Lynx framework needs: a clean `host-ops.ts` bridge onto Element PAPI, and a dual-thread build entry that keeps main-thread and background-thread code strictly separated. Next, we will implement `mts-adapter.ts` and `bts-adapter.ts` to mount components, apply patches, and dispatch events.
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/mounting-and-events"
+    title="Chapter 2: Mounting, Patching, and Event Dispatch"
+    description="Connect your framework's reconciler and event registry across MTS and BTS with @lynx-js/lynx-runtime."
+  />
+</NextSteps.Root>

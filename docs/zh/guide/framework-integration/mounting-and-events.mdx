@@ -1,0 +1,269 @@
+---
+description: '基于 @lynx-js/lynx-runtime 实现双线程组件挂载、补丁 Flush 与事件分发。'
+---
+
+import { Mermaid, NextSteps } from '@lynx';
+import { Steps } from '@theme';
+
+# 2. 双线程挂载、补丁与事件分发
+
+有了 `host-ops.ts` 之后，Lynx 框架适配层的核心工作就是协调两个线程：
+
+- **后台线程（BTS）**运行框架的组件树、响应式状态、副作用与异步任务，确保用户代码不阻塞渲染。
+- **主线程（MTS）**负责首屏即时渲染，并把后台线程发来的最小元素补丁应用到元素树上。
+
+## 一次框架更新的完整流转 {#update-cycle}
+
+<Mermaid title="框架双线程更新周期">
+  {`
+sequenceDiagram
+  participant User as 用户
+  participant MTS as 主线程适配层（Element PAPI）
+  participant BTS as 后台线程适配层（框架核心）
+
+Note over MTS,BTS: 启动：MTS 首屏渲染（onRenderPage）；BTS 挂载组件树（bindPage）
+User->>MTS: 触发元素事件（如 tap）
+MTS->>BTS: 通过 setEventHandler 路由 handlerId + event
+BTS->>BTS: 组件事件回调更新响应式状态并 Diff
+BTS->>MTS: page.sendMessage('framework:patch', ops)
+MTS->>MTS: 通过 hostOps 执行 applyOps(ops) + flushElementTree()
+MTS-->>User: 原生界面刷新
+`}
+
+</Mermaid>
+
+<Steps>
+
+### 第 1 步：定义框架的补丁协议 {#step-1-patch-protocol}
+
+`@lynx-js/lynx-runtime` 只提供原始消息通道（`sendMessage` / `onMessage`），补丁格式由框架自己定义。大多数双线程适配层会把树 Diff 序列化为紧凑的操作数组，用数字 ID 引用节点（`0` 代表页面根节点）：
+
+```ts title="src/protocol.ts"
+export const PATCH_MESSAGE = 'framework:patch';
+
+export type PatchOp =
+  | { op: 'create'; id: number; tag: string }
+  | { op: 'text'; id: number; value: string }
+  | { op: 'append'; parentId: number; childId: number }
+  | { op: 'remove'; parentId: number; childId: number }
+  | { op: 'class'; id: number; value: string }
+  | { op: 'attr'; id: number; key: string; value: unknown }
+  | { op: 'event'; id: number; name: string; handlerId: string | null };
+```
+
+### 第 2 步：实现主线程适配层 {#step-2-mts-adapter}
+
+主线程适配层维护 `nodeId -> ElementRef` 映射表，在 `onRenderPage` 中执行首屏建树，并在 `onMessage` 中应用后台发来的补丁：
+
+```ts title="src/mts-adapter.ts"
+import {
+  flushElementTree,
+  getInitData,
+  onMessage,
+  onRenderPage,
+} from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import {
+  appendChild,
+  bindBackgroundEvent,
+  createElement,
+  createPageRoot,
+  createText,
+  removeChild,
+  setAttr,
+  setClass,
+  setText,
+} from './host-ops.js';
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface MainThreadApp {
+  /** 基于宿主 initData 生成首屏 PatchOp，实现主线程即时首屏渲染。 */
+  renderInitialOps(initData: Record<string, unknown>): PatchOp[];
+}
+
+export function mountMainThreadAdapter(app: MainThreadApp): void {
+  const { root, pageId } = createPageRoot();
+  const nodes = new Map<number, ElementRef>([[0, root]]);
+
+  function applyOps(ops: PatchOp[]): void {
+    for (const item of ops) {
+      switch (item.op) {
+        case 'create':
+          nodes.set(item.id, createElement(item.tag, pageId));
+          break;
+        case 'text': {
+          const existing = nodes.get(item.id);
+          if (existing) {
+            setText(existing, item.value);
+          } else {
+            nodes.set(item.id, createText(item.value));
+          }
+          break;
+        }
+        case 'append': {
+          const parent = nodes.get(item.parentId);
+          const child = nodes.get(item.childId);
+          if (parent && child) appendChild(parent, child);
+          break;
+        }
+        case 'remove': {
+          const parent = nodes.get(item.parentId);
+          const child = nodes.get(item.childId);
+          if (parent && child) removeChild(parent, child);
+          nodes.delete(item.childId);
+          break;
+        }
+        case 'class': {
+          const el = nodes.get(item.id);
+          if (el) setClass(el, item.value);
+          break;
+        }
+        case 'attr': {
+          const el = nodes.get(item.id);
+          if (el) setAttr(el, item.key, item.value);
+          break;
+        }
+        case 'event': {
+          const el = nodes.get(item.id);
+          if (el) bindBackgroundEvent(el, item.name, item.handlerId);
+          break;
+        }
+      }
+    }
+  }
+
+  // 1. 首屏渲染：回调返回后宿主会自动 Flush。
+  onRenderPage(() => {
+    const ops = app.renderInitialOps(getInitData());
+    applyOps(ops);
+  });
+
+  // 2. 后续框架提交：应用补丁后显式 Flush。
+  onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
+    if (!Array.isArray(ops) || ops.length === 0) return;
+    applyOps(ops);
+    flushElementTree();
+  });
+}
+```
+
+主线程适配层需遵守三条规则：
+
+- **保持唯一宿主桥接**：在启动阶段同步注册 `onRenderPage` 与 `onMessage`，不要同时裸写 `globalThis.renderPage` 或直接调用页面级 `__FlushElementTree()`。
+- **分清隐式与显式 Flush**：`onRenderPage` 返回时宿主自动 Flush；其余所有更新都停留在内存树，直到调用 `flushElementTree()` 才会提交（且调用返回只代表提交请求已发出，不表示布局或绘制完成）。
+- **首屏与水合权衡**：如果框架支持编译出主线程首屏渲染函数（如 ReactLynx、Vue Lynx），`renderInitialOps` 可在后台线程启动的同时立刻出图；更轻量的框架也可以把 `onRenderPage` 留空，由后台线程挂载后通过 `PATCH_MESSAGE` 推送初始树（以首屏耗时换取更简单的编译器）。
+
+### 第 3 步：实现后台线程适配层 {#step-3-bts-adapter}
+
+在后台线程启动阶段**同步**调用 `bindPage()`，挂载框架根实例，把框架 Commit 产出的补丁推给主线程，并将框架的事件注册表接到 `page.setEventHandler(...)`：
+
+```ts title="src/bts-adapter.ts"
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface FrameworkRoot {
+  updateData(data: Record<string, unknown>): void;
+  dispatchEvent(
+    handlerId: string,
+    event: unknown,
+    componentId?: string,
+  ): unknown;
+  unmount(): void;
+}
+
+export interface BackgroundApp {
+  mountRoot(options: {
+    initData: Record<string, unknown>;
+    globalProps: Readonly<Record<string, unknown>>;
+    onCommit: (ops: PatchOp[]) => void;
+  }): FrameworkRoot;
+}
+
+export function mountBackgroundAdapter(app: BackgroundApp): void {
+  // 在启动期同步捕获当前页面句柄。
+  const page = bindPage();
+
+  const root = app.mountRoot({
+    initData: page.getInitData(),
+    globalProps: page.getGlobalProps(),
+    onCommit: (ops) => {
+      if (page.isDestroyed()) return;
+      page.sendMessage<PatchOp[]>(PATCH_MESSAGE, ops);
+    },
+  });
+
+  // 将通过 __AddEvent 绑定的元素事件转发给框架事件注册表。
+  page.setEventHandler((handlerId, event, componentId) => {
+    return root.dispatchEvent(handlerId, event, componentId);
+  });
+}
+```
+
+### 第 4 步：在 `LynxGroup` 中保持页面句柄隔离 {#step-4-lynxgroup}
+
+宿主应用可以在同一个共享后台 JS 上下文（**`LynxGroup`**）里打开多个 Lynx 页面。务必在启动期同步调用 `bindPage()`，并把该 `page` 句柄透传给框架的调度器、副作用与异步回调：
+
+```ts title="在框架异步任务中复用绑定句柄"
+// ✅ 正确：启动期同步捕获 `page`
+const page = bindPage();
+scheduleEffect(() => {
+  if (!page.isDestroyed()) {
+    page.sendMessage(PATCH_MESSAGE, pendingOps);
+  }
+});
+
+// ❌ 避免：在异步调度器或定时器里临时调用 bindPage()
+scheduleEffect(() => {
+  bindPage().sendMessage(PATCH_MESSAGE, pendingOps); // 可能命中同组后打开的其他页面
+});
+```
+
+</Steps>
+
+## 选择事件路由策略 {#event-strategies}
+
+Lynx 上的框架通常按回调执行位置组合使用两种事件绑定机制：
+
+| 策略                     | 主线程绑定方式                                                 | 回调执行位置               | 典型框架用途                                              |
+| ------------------------ | -------------------------------------------------------------- | -------------------------- | --------------------------------------------------------- |
+| **后台事件注册表**       | `__AddEvent(el, 'bindEvent', name, handlerId)` / `__SetEvents` | BTS `page.setEventHandler` | 常规组件事件（`onClick`、`@tap`）、事件表分发、同步返回值 |
+| **主线程闭包 / Worklet** | `__AddEventListener(el, name, fn, {})`                         | 立即在主线程执行           | 手势/滚动交互、即时动画、自定义 MTS→BTS 消息              |
+
+:::warning 不要混用 `__AddEvent` 与 `__AddEventListener`
+
+```ts
+// ✅ 字符串 handlerId -> 路由到后台线程 `page.setEventHandler`
+__AddEvent(el, 'bindEvent', 'tap', 'h_42');
+
+// ✅ 闭包函数 -> 在主线程执行（需开启 `enableEventHandleRefactor: true`）
+__AddEventListener(el, 'tap', (e) => handleGesture(e), {});
+
+// ❌ 静默失效：`__AddEventListener` 只接受函数，不接受字符串
+__AddEventListener(el, 'tap', 'h_42' as any, {});
+```
+
+`page.setEventHandler` 是**单所有者同步钩子**：后注册覆盖前者，注销恢复返回 `undefined`（不会回退给前任）；不等待 Promise；`false` 仅作普通数据（Native 回调可读取返回值，Web 派发为单向）。页面事件的 `componentId` 为 `undefined`，组件事件保留原始字符串（含 `""`）。
+:::
+
+## 跨线程通信与高频 Flush {#messaging-and-flushing}
+
+设计框架调度器时留意以下两条运行时语义：
+
+- **`sendMessage` / `onMessage` 为单向无回执通道**：监听器直接收到 `data`（而非 `{ type, data }`）；`sendMessage` 返回 `void`，不对对端注册 `onMessage` 之前发出的消息做启动缓冲，也不保证不同 `type` 之间的跨通道顺序。请在启动期先安装 `onMessage`，若需要批量合并、水合前队列或 Promise RPC，请在框架层自行封装。
+- **用 `requestNextFlush()` 合并主线程滚动/动画更新**：若框架支持主线程脚本或 Worklet 处理滚动、动画、过渡或连续手势，请使用 **`requestNextFlush()`** 而非同步 `flushElementTree()`，它会将多次无参提交合并进一次 `requestAnimationFrame` 回调。由于它**只**推迟 `__FlushElementTree()` 而不推迟 Element PAPI 调用，**切勿在这些回调里同步增删或替换节点**（保持显隐节点挂载并切换 class/`opacity`，或把结构变更和 Flush 一起放进 `requestAnimationFrame`，配合过期守卫与 `onDestroy` 取消）。显式 `flushElementTree(...)` 不会取消已排队的 `requestNextFlush()`。
+
+## 本章小结 {#summary}
+
+至此，你的框架适配层已经打通了双线程组件挂载、序列化补丁执行、显式 Flush 与事件分发。下一章我们把宿主下发的数据更新、`GlobalProps`、原地重载、全局事件与销毁清理接入框架生命周期。
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/lifecycle-and-data"
+    title="第 3 章：宿主数据、重载与组件生命周期"
+    description="将宿主更新、GlobalProps、原地重载、全局事件与销毁接入框架根实例。"
+  />
+</NextSteps.Root>

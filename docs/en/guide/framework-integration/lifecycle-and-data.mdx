@@ -1,182 +1,196 @@
 ---
-description: 'Handle host data updates, GlobalProps, in-place reloads, global events, and teardown.'
+description: 'Connect host data updates, GlobalProps, reloads, global events, and teardown into a framework adapter.'
 ---
 
 import { NextSteps } from '@lynx';
 
-# 3. Host Data, Reload, and Lifecycle
+# 3. Host Data, Reload, and Component Lifecycle
 
-In Chapters 1 and 2, all updates came from inside your app. In real apps, the **native or web host** also drives your page: pushing updated data, changing environment properties (`GlobalProps`), reloading the page in place, emitting global events, and eventually closing the page.
+In Chapter 2, updates were triggered by user events inside your framework. In production, the **native or web host** also drives your page lifecycle: pushing updated data, changing `GlobalProps`, reloading the page in place, emitting global events, and destroying the page.
 
-This chapter completes our counter framework by handling each host lifecycle event in order.
+This chapter wires each host signal into `mts-adapter.ts` and `bts-adapter.ts`.
 
 ## 1. Host data updates (`onUpdateData`) {#host-updates}
 
 When the host pushes new data to a live page, Lynx delivers `onUpdateData` directly to **both** threads.
 
-On the main thread, apply the update and **always call `flushElementTree(options)` with the originating `options`—even if nothing visually changed**:
+On the background thread, feed the new data into your framework's root props/store. On the main thread, run your framework's MTS update path (if any) and **always call `flushElementTree(options)` with the originating `options`—even if your diff produces zero element changes**:
 
-```ts title="src/main-thread.ts (add onUpdateData)"
-onUpdateData<InitData>((data, options) => {
-  if (typeof data.initialCount === 'number') {
-    renderCount(data.initialCount);
+```ts title="src/mts-adapter.ts (handle host updates)"
+onUpdateData((data, options) => {
+  const ops = app.diffHostUpdate?.(data);
+  if (ops?.length) {
+    applyOps(ops);
   }
-  // Always forward host options, even when no element changed.
+  // Always forward host options, even when ops is empty.
   flushElementTree(options);
 });
 ```
 
-```ts title="src/background.ts (add onUpdateData)"
-page.onUpdateData<InitData>((data) => {
-  if (typeof data.initialCount === 'number') {
-    count = data.initialCount;
-  }
+```ts title="src/bts-adapter.ts (handle host updates)"
+page.onUpdateData((data) => {
+  root.updateData(data);
 });
 ```
 
-### Why you must never drop `options` {#forward-host-options}
+### Why your adapter must never drop `options` {#forward-host-options}
 
-Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). Returning early on an empty diff or dropping `options` can stall the host's update queue and break timing metrics:
+Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). Skipping `flushElementTree(options)` on a no-op diff—or calling `flushElementTree()` without `options`—can stall the host's update queue and break timing metrics:
 
-```ts title="Do and Don't for host updates"
+```ts title="Do and Don't for host update flushing"
 // ✅ Good: always flush with the originating options
 onUpdateData((data, options) => {
-  if (hasChanges(data)) applyPatch(data);
+  const ops = app.diffHostUpdate?.(data);
+  if (ops?.length) applyOps(ops);
   flushElementTree(options);
 });
 
-// ❌ Avoid: skipping flush on empty diff or dropping options
+// ❌ Avoid: early-returning on empty diff or dropping options
 onUpdateData((data, options) => {
-  if (!hasChanges(data)) return; // stalls host update queue
-  applyPatch(data);
+  const ops = app.diffHostUpdate?.(data);
+  if (!ops?.length) return; // stalls host update queue
+  applyOps(ops);
   flushElementTree(); // dropped options
 });
 ```
 
-- If your framework batches or defers host updates, retain and forward the originating `options` when you flush.
-- For **List** item / subtree local flushes, call `__FlushElementTree(listNode, listOptions)` directly in your List adapter—`flushElementTree` targets the page root only.
+- **Deferred/batched schedulers**: If your framework queues MTS updates asynchronously, retain and forward the originating `options` when flushing.
+- **List adapters**: For List item / subtree local flushes, call `__FlushElementTree(listNode, listOptions)` directly—`flushElementTree` targets the page root only.
 
-## 2. Environment properties (`GlobalProps`) {#global-props}
+## 2. Environment context (`GlobalProps`) {#global-props}
 
-Hosts pass shared environment values (such as theme, safe-area insets, or locale) via `GlobalProps`. Both threads expose `getGlobalProps()` and `onGlobalPropsChanged()`:
+Hosts supply shared environment state (such as theme, safe-area insets, or locale) via `GlobalProps`. Expose it through your framework's context or reactive global store on both threads:
 
-```ts title="Subscribe to GlobalProps on either thread"
-// Main thread (remember to flush with `options`!)
-const currentProps = getGlobalProps<{ theme?: string }>();
-onGlobalPropsChanged<{ theme?: string }>((nextProps, options) => {
-  applyTheme(nextProps.theme);
+```ts title="Bridge GlobalProps into your framework"
+// Main thread (always forward `options` to flushElementTree)
+const initialGlobalProps = getGlobalProps();
+onGlobalPropsChanged((nextProps, options) => {
+  const ops = app.diffGlobalProps?.(nextProps);
+  if (ops?.length) applyOps(ops);
   flushElementTree(options);
 });
 
-// Background thread
-const btsProps = page.getGlobalProps<{ theme?: string }>();
-page.onGlobalPropsChanged<{ theme?: string }>((nextProps) => {
-  // Always isolated per page in LynxGroup; nextProps === page.getGlobalProps().
-  syncTheme(nextProps.theme);
+// Background thread (isolated per page in LynxGroup)
+page.onGlobalPropsChanged((nextProps) => {
+  // Always holds: nextProps === page.getGlobalProps()
+  root.updateGlobalProps(nextProps);
 });
 ```
 
-Be careful not to confuse `getInitData()` with `getGlobalProps()`:
+Distinguish `getInitData()` from `getGlobalProps()` in your framework's state layer:
 
-| API                | Can your framework mutate it?                                                                                                                   | How it behaves on `onReload`                                                                                                                |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getInitData()`    | **Yes** — plain objects/arrays are returned as detached copies (opaque objects like `Date` or typed arrays keep their reference).               | **Replaces** previous dynamic keys instead of merging them (on BTS, static template keys stay intact while stale dynamic keys are cleared). |
-| `getGlobalProps()` | **No** — zero-copy read-only borrow (defaults to `{}`). Shallow-copy `{ ...getGlobalProps() }` if your framework writes to its own root object. | Tracks the host's live `GlobalProps` on MTS and the bound page's isolated snapshot on BTS.                                                  |
+| API                | Safe to mutate in place?                                                                                                                        | Behavior on `onReload`                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `getInitData()`    | **Yes** — plain records and arrays are detached copies (opaque values like `Date` or typed arrays keep their reference).                        | **Replaces** prior dynamic keys instead of merging them (on BTS, static template keys remain intact while stale dynamic keys are cleared). |
+| `getGlobalProps()` | **No** — zero-copy read-only borrow (defaults to `{}`). Shallow-copy `{ ...getGlobalProps() }` if your framework writes to its own root object. | Tracks live host `GlobalProps` on MTS and the bound page's isolated snapshot on BTS.                                                       |
 
 ## 3. In-place reloads (`onReload`) {#in-place-reload}
 
-A host can reload a page in place with a fresh dataset without destroying the JS context. Both threads receive `onReload`, and `getInitData()` is already reset to the new round's baseline:
+A host can reload a page in place with fresh data without destroying the JS context. Both threads receive `onReload`, and `getInitData()` already reflects the new round's clean baseline.
 
-```ts title="src/main-thread.ts (add onReload)"
-onReload<InitData>((_data, options) => {
-  const nextCount = getInitData<InitData>().initialCount ?? 0;
-  renderCount(nextCount);
+:::warning Reload does not fire `onDestroy`
+Because `onReload` keeps the JS context alive, `onDestroy` does **not** run. If your framework recreates its root instance or re-registers Runtime listeners on reload, unmount the old root and invoke all `Unsubscribe` disposers from the previous mount so listeners do not accumulate.
+:::
+
+```ts title="src/bts-adapter.ts (unmount and remount root on reload)"
+let root = mountRoot();
+
+function mountRoot() {
+  return app.mountRoot({
+    initData: page.getInitData(),
+    globalProps: page.getGlobalProps(),
+    onCommit: (ops) => {
+      if (page.isDestroyed()) return;
+      page.sendMessage<PatchOp[]>(PATCH_MESSAGE, ops);
+    },
+  });
+}
+
+page.onReload(() => {
+  // Dispose previous component tree and effects before remounting.
+  root.unmount();
+  root = mountRoot();
+});
+```
+
+On the main thread, clear or re-render your tree from the refreshed `getInitData()` and call `flushElementTree(options)`:
+
+```ts title="src/mts-adapter.ts (reset tree on reload)"
+onReload((_data, options) => {
+  resetChildNodes();
+  applyOps(app.renderInitialOps(getInitData()));
   flushElementTree(options);
 });
 ```
 
-```ts title="src/background.ts (add onReload)"
-page.onReload<InitData>(() => {
-  count = page.getInitData<InitData>().initialCount ?? 0;
-});
-```
-
-:::warning Reload is not destruction
-`onReload` does **not** trigger `onDestroy`. Every `on*` registration returns an idempotent `Unsubscribe` disposer—if your framework recreates its root instance or store on reload, call the previous instance's disposers so listeners do not pile up.
-:::
-
 ## 4. Host global events (`page.onGlobalEvent`) {#global-events}
 
-On the background thread, hosts emit global events such as keyboard visibility changes (`keyboardstatuschanged`), element exposure (`exposure` / `disexposure`), or custom client `sendGlobalEvent` broadcasts. Always subscribe through **`page.onGlobalEvent`** instead of calling `GlobalEventEmitter` directly:
+If your framework exposes hooks or subscriptions for host global events (such as `keyboardstatuschanged`, `exposure` / `disexposure`, or custom client `sendGlobalEvent`), wrap **`page.onGlobalEvent`** instead of `GlobalEventEmitter`:
 
-```ts title="Subscribe safely to host global events on BTS"
-const stopKeyboard = page.onGlobalEvent(
-  'keyboardstatuschanged',
-  (status, height) => {
-    console.log('Keyboard:', status, height);
-  },
-);
+```ts title="Expose a framework hook backed by page.onGlobalEvent"
+export function subscribeGlobalEvent(
+  page: BTSPageRuntime,
+  name: string,
+  listener: (...args: unknown[]) => void,
+) {
+  // Returns an idempotent Unsubscribe disposer for component cleanup.
+  return page.onGlobalEvent(name, listener);
+}
 ```
 
-Using `page.onGlobalEvent` keeps subscriptions isolated to your page inside a shared `LynxGroup`, shares one host listener per event name (so one subscriber unsubscribing never disables keyboard detection for other subscribers on the same page), and cleans up automatically when the page is destroyed.
+`page.onGlobalEvent` keeps listeners isolated per page in `LynxGroup`, shares one host listener per event name (so one component unmounting never disables keyboard detection for other components on the same page), and detaches all listeners automatically on destroy.
 
 ## 5. Page teardown (`onDestroy` and `isDestroyed`) {#teardown}
 
-Collect the `Unsubscribe` functions returned by your registrations and release everything inside `onDestroy`:
+Track every `Unsubscribe` disposer returned by Runtime registrations and release both your framework root and element references inside `onDestroy`:
 
-```ts title="src/main-thread.ts (teardown)"
+```ts title="src/bts-adapter.ts (clean teardown and async guard)"
 const stops = [
-  onRenderPage(mountPage),
-  onUpdateData(handleUpdate),
-  onReload(handleReload),
-  onMessage(COUNTER_PATCH_EVENT, handlePatch),
+  page.setEventHandler((id, ev, compId) => root.dispatchEvent(id, ev, compId)),
+  page.onUpdateData((data) => root.updateData(data)),
+  page.onReload(() => {
+    root.unmount();
+    root = mountRoot();
+  }),
 ];
 
-const stopDestroy = onDestroy(() => {
+const stopDestroy = page.onDestroy(() => {
+  // Run cleanup unconditionally—isDestroyed() is already true here.
+  root.unmount();
   for (const stop of stops) stop();
   stopDestroy();
-
-  if (button) {
-    __RemoveEventListener(button, 'tap', onTap, {});
-  }
-  button = undefined;
-  counterText = undefined;
 });
 ```
 
-When destruction starts, **`isDestroyed()` immediately flips to `true` before any `onDestroy` callback runs**. After that point, new registrations, `sendMessage`, and `flushElementTree` throw, while existing disposers remain idempotent and captured `getInitData()` / `getGlobalProps()` stay readable.
+When host destruction begins, **`isDestroyed()` immediately flips to `true` before any `onDestroy` callback runs**. Subsequent registrations, `sendMessage`, and `flushElementTree` calls throw, while existing disposers stay idempotent and captured `getInitData()` / `getGlobalProps()` remain readable.
 
-```ts title="Correct use of isDestroyed()"
-// ✅ Run cleanup unconditionally inside onDestroy (isDestroyed() is already true here!)
-page.onDestroy(() => {
-  clearTimeout(timer);
-  stopListeners();
-});
-
-// ✅ Guard async callbacks before calling Runtime APIs
-const timer = setTimeout(() => {
+```ts title="Guard framework schedulers and async effects with isDestroyed()"
+// ✅ Guard async work (timers, microtasks, fetch callbacks) before calling Runtime APIs
+queueMicrotask(() => {
   if (page.isDestroyed()) return;
-  page.sendMessage('refresh');
-}, 500);
+  page.sendMessage(PATCH_MESSAGE, flushPendingOps());
+});
 ```
+
+On the main thread, similarly invoke saved `Unsubscribe` disposers and clear the `nodes` map inside `onDestroy` so element references can be collected.
 
 ## 6. Optional: synchronous data hooks on MTS {#data-hooks}
 
-If your framework supports native data preprocessing or host-initiated page-data queries, register single-owner synchronous hooks on the main thread during startup:
+If your framework exposes native data-processor APIs or supports host-initiated page-data queries, install single-owner synchronous hooks on the main thread during startup:
 
-- `setDataProcessor((data, processorName) => processedData)`: transforms incoming host data synchronously (missing data normalizes to `{}`, empty default `processorName` normalizes to `undefined`).
+- `setDataProcessor((data, processorName) => processedData)`: transforms incoming host data synchronously (`undefined` / `null` normalizes to `{}`; empty default `processorName` normalizes to `undefined`).
 - `setPageDataGetter(() => snapshot)`: answers host page-data queries synchronously.
 
-Both hooks follow single-owner rules (latest wins; disposing restores passthrough / `null` rather than the previous owner; returned Promises are rejected at compile time) and stay active across reloads until disposed or destroyed.
+Both hooks follow single-owner rules (latest wins; disposing restores passthrough / `null` rather than the previous owner; Promise return types are rejected at compile time) and persist across reloads until disposed or destroyed.
 
-## What you built {#summary}
+## What you have so far {#summary}
 
-Your minimal framework now handles the entire page lifecycle—from first screen and user taps through host updates, `GlobalProps`, reloads, global events, and safe teardown. In the final chapter, we cover everything needed to ship and maintain it in production.
+Your framework adapter now bridges the entire Lynx page lifecycle—first screen, patches, component events, host updates, `GlobalProps`, reloads, global events, and teardown—into your framework's reactive root. Next, review compatibility, performance instrumentation, testing, and advanced delivery in Chapter 4.
 
 <NextSteps.Root>
   <NextSteps.Step
     href="/guide/framework-integration/production-guide"
     title="Chapter 4: Production Readiness"
-    description="Verify SDK compatibility, add performance pipelines, write headless tests, and explore advanced packaging."
+    description="Check SDK compatibility, instrument framework diffs, write headless tests, and explore .lynxml."
   />
 </NextSteps.Root>

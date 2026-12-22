@@ -1,182 +1,196 @@
 ---
-description: '第 3 章：处理宿主更新、GlobalProps、原地重载、全局事件与页面销毁。'
+description: '将宿主更新、GlobalProps、原地重载、全局事件与销毁接入框架适配层。'
 ---
 
 import { NextSteps } from '@lynx';
 
-# 3. 宿主数据、重载与生命周期
+# 3. 宿主数据、重载与组件生命周期
 
-前两章的更新都源自应用内部。在真实场景中，**Native 或 Web 宿主**也会主动驱动页面：下发增量数据、更新环境属性（`GlobalProps`）、触发原地重载、广播全局事件，以及最终关闭页面。
+第 2 章处理的是框架内部交互触发的更新。在生产应用中，**Native 或 Web 宿主**也会主动驱动页面生命周期：推送新数据、更新 `GlobalProps`、原地重载页面、广播全局事件，以及最终销毁页面。
 
-本章按时间顺序把这些宿主生命周期事件逐一接入计数器框架。
+本章把这些宿主信号逐一接入 `mts-adapter.ts` 与 `bts-adapter.ts`。
 
-## 1. 接收宿主增量数据（`onUpdateData`）{#host-updates}
+## 1. 宿主数据更新（`onUpdateData`）{#host-updates}
 
-宿主向已打开的页面推送新数据时，Lynx 会把 `onUpdateData` 同时直达**两个**线程。
+宿主向已打开页面推送新数据时，Lynx 会把 `onUpdateData` 同时直达**两个**线程。
 
-在主线程应用更新后，**即便画面没有任何变化，也必须把原始 `options` 传给 `flushElementTree(options)`**：
+在后台线程中，把新数据喂给框架根实例的 Props/Store；在主线程中，执行框架的主线程更新路径（如有），并**始终携带原始 `options` 调用 `flushElementTree(options)`——即便 Diff 结果没有任何节点变更**：
 
-```ts title="src/main-thread.ts（新增 onUpdateData）"
-onUpdateData<InitData>((data, options) => {
-  if (typeof data.initialCount === 'number') {
-    renderCount(data.initialCount);
+```ts title="src/mts-adapter.ts（承接宿主数据更新）"
+onUpdateData((data, options) => {
+  const ops = app.diffHostUpdate?.(data);
+  if (ops?.length) {
+    applyOps(ops);
   }
-  // 即便没有节点变化，也必须透传宿主 options。
+  // 即便 ops 为空，也必须透传宿主 options。
   flushElementTree(options);
 });
 ```
 
-```ts title="src/background.ts（新增 onUpdateData）"
-page.onUpdateData<InitData>((data) => {
-  if (typeof data.initialCount === 'number') {
-    count = data.initialCount;
-  }
+```ts title="src/bts-adapter.ts（承接宿主数据更新）"
+page.onUpdateData((data) => {
+  root.updateData(data);
 });
 ```
 
-### 为什么绝不能丢弃 `options` {#forward-host-options}
+### 为什么适配层绝不能丢弃 `options` {#forward-host-options}
 
-宿主更新附带内部序号和管线元数据（`nativeUpdateDataOrder`、`pipelineOptions`、`reloadTemplate`）。空 Diff 时提前返回，或调用 `flushElementTree()` 漏传 `options`，会导致宿主更新队列卡滞、性能指标缺失：
+宿主更新携带内部序号与性能管线元数据（`nativeUpdateDataOrder`、`pipelineOptions`、`reloadTemplate`）。空 Diff 时提前返回，或调用 `flushElementTree()` 漏传 `options`，会导致宿主更新队列卡滞、性能指标缺失：
 
-```ts title="宿主更新的正确与错误写法"
+```ts title="宿主更新 Flush 的正确与错误写法"
 // ✅ 正确：始终携带原始 options Flush
 onUpdateData((data, options) => {
-  if (hasChanges(data)) applyPatch(data);
+  const ops = app.diffHostUpdate?.(data);
+  if (ops?.length) applyOps(ops);
   flushElementTree(options);
 });
 
-// ❌ 避免：空更新直接返回，或丢失 options
+// ❌ 避免：空 Diff 提前返回，或丢失 options
 onUpdateData((data, options) => {
-  if (!hasChanges(data)) return; // 可能卡住宿主更新队列
-  applyPatch(data);
+  const ops = app.diffHostUpdate?.(data);
+  if (!ops?.length) return; // 可能卡住宿主更新队列
+  applyOps(ops);
   flushElementTree(); // 丢失了 options
 });
 ```
 
-- 如果框架对宿主更新做了批处理或延迟调度，请保留并在最终 Flush 时透传原始 `options`。
-- **List** 子项/子树局部刷新请在 List 适配层直接调用 `__FlushElementTree(listNode, listOptions)`——`flushElementTree` 仅提交页面根节点。
+- **延迟/批量调度器**：若框架在主线程异步合批更新，务必保留并在最终 Flush 时转发原始 `options`。
+- **List 适配层**：List 子项或子树局部刷新请直接调用 `__FlushElementTree(listNode, listOptions)`——`flushElementTree` 仅提交页面根节点。
 
-## 2. 读取环境属性（`GlobalProps`）{#global-props}
+## 2. 环境上下文（`GlobalProps`）{#global-props}
 
-宿主通过 `GlobalProps` 传递主题、安全区边距或语言等环境属性。两个线程都提供 `getGlobalProps()` 与 `onGlobalPropsChanged()`：
+宿主通过 `GlobalProps` 提供主题、安全区边距或语言等共享环境属性。可以将其桥接到框架的 Context 或只读全局响应式状态中：
 
-```ts title="在双线程订阅 GlobalProps"
-// 主线程（别忘了携带 options 调用 Flush！）
-const currentProps = getGlobalProps<{ theme?: string }>();
-onGlobalPropsChanged<{ theme?: string }>((nextProps, options) => {
-  applyTheme(nextProps.theme);
+```ts title="将 GlobalProps 桥接到框架"
+// 主线程（别忘了带 options 调用 flushElementTree）
+const initialGlobalProps = getGlobalProps();
+onGlobalPropsChanged((nextProps, options) => {
+  const ops = app.diffGlobalProps?.(nextProps);
+  if (ops?.length) applyOps(ops);
   flushElementTree(options);
 });
 
-// 后台线程
-const btsProps = page.getGlobalProps<{ theme?: string }>();
-page.onGlobalPropsChanged<{ theme?: string }>((nextProps) => {
-  // 在 LynxGroup 中按页隔离；回调内恒有 nextProps === page.getGlobalProps()。
-  syncTheme(nextProps.theme);
+// 后台线程（在 LynxGroup 中按页面隔离）
+page.onGlobalPropsChanged((nextProps) => {
+  // 回调内恒有 nextProps === page.getGlobalProps()
+  root.updateGlobalProps(nextProps);
 });
 ```
 
-注意区分 `getInitData()` 与 `getGlobalProps()` 的所有权差异：
+框架状态层需明确区分 `getInitData()` 与 `getGlobalProps()`：
 
-| API                | 框架能否原地修改                                                                                    | 触发 `onReload` 时的行为                                                   |
+| API                | 能否原地修改                                                                                        | 触发 `onReload` 时的行为                                                   |
 | ------------------ | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `getInitData()`    | **可以**——纯对象与数组返回隔离副本（`Date`、TypedArray 等非纯对象保持引用）。                       | **替换**上一轮动态键而非累积合并（BTS 侧保留模板静态键、清除过期动态键）。 |
 | `getGlobalProps()` | **不能**——零拷贝只读借用（默认 `{}`）。若框架要改根对象副本，请先浅拷贝 `{ ...getGlobalProps() }`。 | MTS 指向宿主实时 `GlobalProps`，BTS 指向当前页面隔离快照。                 |
 
-## 3. 处理原地重载（`onReload`）{#in-place-reload}
+## 3. 原地重载（`onReload`）{#in-place-reload}
 
-宿主可以在不销毁 JS 上下文的情况下用新数据原地重载页面。双线程都会收到 `onReload`，此时 `getInitData()` 已重置为新一轮的干净基准：
+宿主可以在不销毁 JS 上下文的前提下用新数据原地重载页面。双线程都会收到 `onReload`，且此时 `getInitData()` 已切换为新一轮的干净基准。
 
-```ts title="src/main-thread.ts（新增 onReload）"
-onReload<InitData>((_data, options) => {
-  const nextCount = getInitData<InitData>().initialCount ?? 0;
-  renderCount(nextCount);
+:::warning 重载不会触发 `onDestroy`
+由于 `onReload` 复用同一个 JS 上下文，**不会**调用 `onDestroy`。如果框架在重载时重建根实例或重新注册 Runtime 监听，必须先卸载旧根实例并调用上一轮保存的 `Unsubscribe` 注销函数，防止监听器堆积。
+:::
+
+```ts title="src/bts-adapter.ts（重载时卸载并重新挂载根实例）"
+let root = mountRoot();
+
+function mountRoot() {
+  return app.mountRoot({
+    initData: page.getInitData(),
+    globalProps: page.getGlobalProps(),
+    onCommit: (ops) => {
+      if (page.isDestroyed()) return;
+      page.sendMessage<PatchOp[]>(PATCH_MESSAGE, ops);
+    },
+  });
+}
+
+page.onReload(() => {
+  // 重新挂载前先释放旧组件树与副作用。
+  root.unmount();
+  root = mountRoot();
+});
+```
+
+主线程侧清空或重置元素树、按新的 `getInitData()` 重新生成初始节点并调用 `flushElementTree(options)`：
+
+```ts title="src/mts-adapter.ts（重载时重置元素树）"
+onReload((_data, options) => {
+  resetChildNodes();
+  applyOps(app.renderInitialOps(getInitData()));
   flushElementTree(options);
 });
 ```
 
-```ts title="src/background.ts（新增 onReload）"
-page.onReload<InitData>(() => {
-  count = page.getInitData<InitData>().initialCount ?? 0;
-});
+## 4. 宿主全局事件（`page.onGlobalEvent`）{#global-events}
+
+如果框架对外提供全局事件 Hook 或订阅能力（如 `keyboardstatuschanged`、`exposure` / `disexposure` 或客户端 `sendGlobalEvent`），请封装 **`page.onGlobalEvent`** 而非裸调 `GlobalEventEmitter`：
+
+```ts title="基于 page.onGlobalEvent 封装框架全局事件订阅"
+export function subscribeGlobalEvent(
+  page: BTSPageRuntime,
+  name: string,
+  listener: (...args: unknown[]) => void,
+) {
+  // 返回幂等的 Unsubscribe 注销函数，供组件卸载时调用。
+  return page.onGlobalEvent(name, listener);
+}
 ```
 
-:::warning 重载不等于销毁
-`onReload` **不会**触发 `onDestroy`。每次 `on*` 订阅都会返回一个幂等的 `Unsubscribe` 注销函数——如果你的框架在重载时重建了根实例或 Store，请务必先调用旧实例的注销函数，防止监听器堆积。
-:::
+`page.onGlobalEvent` 保证监听在 `LynxGroup` 中按页面隔离、同一事件名共享单个宿主监听（避免某个组件卸载时把同页其他组件的键盘检测关停），并在页面销毁时自动全量解绑。
 
-## 4. 订阅宿主全局事件（`page.onGlobalEvent`）{#global-events}
+## 5. 页面销毁与清理（`onDestroy` 与 `isDestroyed`）{#teardown}
 
-后台线程会收到宿主广播的全局事件，如键盘高度变化（`keyboardstatuschanged`）、元素曝光（`exposure` / `disexposure`）或客户端自定义 `sendGlobalEvent`。统一通过 **`page.onGlobalEvent`** 订阅，不要裸调 `GlobalEventEmitter`：
+收集各次 Runtime 订阅返回的 `Unsubscribe` 注销函数，在 `onDestroy` 中统一卸载框架根实例并释放引用：
 
-```ts title="在后台线程安全订阅宿主全局事件"
-const stopKeyboard = page.onGlobalEvent(
-  'keyboardstatuschanged',
-  (status, height) => {
-    console.log('Keyboard:', status, height);
-  },
-);
-```
-
-`page.onGlobalEvent` 保证监听在共享 `LynxGroup` 中按页面隔离、同一事件名共享单个宿主监听（避免某个订阅者取消时提前关停同页其他订阅者的键盘检测），并在页面销毁时自动全量解绑。
-
-## 5. 页面销毁清理（`onDestroy` 与 `isDestroyed`）{#teardown}
-
-保存各次订阅返回的 `Unsubscribe` 函数，并在 `onDestroy` 中统一释放：
-
-```ts title="src/main-thread.ts（销毁清理）"
+```ts title="src/bts-adapter.ts（销毁清理与异步守卫）"
 const stops = [
-  onRenderPage(mountPage),
-  onUpdateData(handleUpdate),
-  onReload(handleReload),
-  onMessage(COUNTER_PATCH_EVENT, handlePatch),
+  page.setEventHandler((id, ev, compId) => root.dispatchEvent(id, ev, compId)),
+  page.onUpdateData((data) => root.updateData(data)),
+  page.onReload(() => {
+    root.unmount();
+    root = mountRoot();
+  }),
 ];
 
-const stopDestroy = onDestroy(() => {
+const stopDestroy = page.onDestroy(() => {
+  // 无条件执行清理——进入 onDestroy 时 isDestroyed() 已经是 true。
+  root.unmount();
   for (const stop of stops) stop();
   stopDestroy();
-
-  if (button) {
-    __RemoveEventListener(button, 'tap', onTap, {});
-  }
-  button = undefined;
-  counterText = undefined;
 });
 ```
 
-宿主进入销毁时，**`isDestroyed()` 会先于任何 `onDestroy` 回调立即变为 `true`**。此后新增注册、`sendMessage` 与 `flushElementTree` 都会抛错，已有 disposer 保持幂等安全，已捕获的 `getInitData()` / `getGlobalProps()` 仍可读取。
+宿主进入销毁时，**`isDestroyed()` 会先于任何 `onDestroy` 回调变为 `true`**。此后新增注册、`sendMessage` 与 `flushElementTree` 都会抛错，已有 disposer 保持幂等安全，已捕获的 `getInitData()` / `getGlobalProps()` 仍可读取。
 
-```ts title="正确使用 isDestroyed()"
-// ✅ 在 onDestroy 内无条件清理（此时 isDestroyed() 已经是 true！）
-page.onDestroy(() => {
-  clearTimeout(timer);
-  stopListeners();
-});
-
-// ✅ 在异步回调调用 Runtime API 前用 isDestroyed() 守卫
-const timer = setTimeout(() => {
+```ts title="在框架调度器与异步副作用中用 isDestroyed() 守卫"
+// ✅ 在微任务、定时器、网络回调调用 Runtime API 前先检查
+queueMicrotask(() => {
   if (page.isDestroyed()) return;
-  page.sendMessage('refresh');
-}, 500);
+  page.sendMessage(PATCH_MESSAGE, flushPendingOps());
+});
 ```
+
+主线程侧同理，在 `onDestroy` 中执行已保存的 `Unsubscribe` 注销函数并清空 `nodes` 映射表，确保元素引用及时释放。
 
 ## 6. 可选：主线程同步数据钩子 {#data-hooks}
 
-如果你的框架需要支持原生数据预处理或宿主反向查询页面数据，可在主线程启动阶段注册单所有者同步钩子：
+如果框架需要暴露原生数据预处理能力，或支持宿主反向查询页面数据，可在主线程启动期注册单所有者同步钩子：
 
-- `setDataProcessor((data, processorName) => processedData)`：同步转换宿主传入的数据（缺省数据规范化为 `{}`，空默认 `processorName` 规范化为 `undefined`）。
+- `setDataProcessor((data, processorName) => processedData)`：同步转换宿主传入的数据（`undefined` / `null` 规范化为 `{}`，空默认 `processorName` 规范化为 `undefined`）。
 - `setPageDataGetter(() => snapshot)`：同步响应宿主发起的页面数据查询。
 
-两个钩子均为单所有者（后注册覆盖前者，注销恢复透传 / `null` 而非回退给前任；编译期拒绝返回 Promise），并跨越重载持续有效直至注销或销毁。
+两个钩子均遵循单所有者规则（后注册覆盖前者，注销恢复透传 / `null` 而非回退给前任；编译期拒绝返回 Promise），并跨越重载保持有效直至注销或销毁。
 
 ## 本章小结 {#summary}
 
-至此，这个最小框架已经完整闭环了 Lynx 页面的全部生命周期——首屏、点击交互、宿主更新、`GlobalProps`、原地重载、全局事件与销毁清理。最后一章整理生产上线前所需的兼容性、性能打点、测试与进阶打包指南。
+至此，你的框架适配层已把 Lynx 页面的全部生命周期——首屏、补丁、组件事件、宿主更新、`GlobalProps`、原地重载、全局事件与销毁清理——完整桥接到框架根实例。最后一章核对上线前的兼容性、性能管线、单测与进阶打包细节。
 
 <NextSteps.Root>
   <NextSteps.Step
     href="/guide/framework-integration/production-guide"
     title="第 4 章：生产上线准备"
-    description="核对 SDK 兼容性、接入性能管线、编写无设备单测并了解进阶打包方案。"
+    description="核对 SDK 兼容性、为框架 Diff 接入性能管线、编写无设备单测并了解 .lynxml。"
   />
 </NextSteps.Root>

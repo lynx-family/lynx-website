@@ -1,61 +1,75 @@
 ---
-description: 'Tutorial overview for integrating a custom UI framework with Lynx using @lynx-js/lynx-runtime and Element PAPI.'
+description: 'Tutorial for building a UI framework adapter on Lynx with @lynx-js/lynx-runtime, Element PAPI, and pluginLynx.'
 ---
 
 import { Mermaid, NextSteps } from '@lynx';
 
 # Integrate a UI Framework
 
-This tutorial walks step by step through integrating a frontend UI framework (such as Vue, Solid, or Svelte), a custom DSL, or a direct renderer with Lynx. Instead of listing APIs in isolation, each chapter adds one capability to the same minimal dual-thread framework until it is ready for production.
+If you maintain a frontend UI framework (such as Vue, Solid, Svelte, or Preact) or a custom DSL, this guide shows how to build a **Lynx runtime and build adapter** (the equivalent of Vue's `createRenderer` or React's `HostConfig`) rather than hand-writing application pages.
 
-> Looking to scaffold a full mobile or desktop app with native navigation instead? See [Build with an App Framework](/guide/start/build-with-app-framework) (Sparkling / Lynxtron).
+> Looking to scaffold a new mobile or desktop app with native navigation instead? See [Build with an App Framework](/guide/start/build-with-app-framework) (Sparkling / Lynxtron). For a minimal direct Element PAPI app without a framework, see [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla).
 
 :::warning Preview (`0.0.x`)
 `@lynx-js/lynx-runtime` is currently in early preview ahead of formal RFC stabilization. Public APIs and behavior may change in `0.0.x` / `0.x` releases—check the installed package's `dist/*.d.ts` and `README.md` for version-specific details.
 :::
 
-## How a UI framework runs on Lynx {#how-it-works}
+## How a UI framework adapter fits into Lynx {#architecture}
 
-On the Web, a UI framework runs on one thread and mutates a single DOM (`document.createElement`). In Lynx, your framework runs across **two JavaScript threads** (see [JavaScript Runtime](/guide/scripting-runtime/)):
+On the Web, a custom renderer implements one set of DOM host operations (`createElement`, `patchProp`, `insert`, `addEventListener`) on a single thread. On Lynx, JavaScript runs across **two threads** (see [JavaScript Runtime](/guide/scripting-runtime/)):
 
-- **Main thread (MTS)**: creates and updates native UI elements for instant first-screen rendering and responsive interactions.
-- **Background thread (BTS)**: owns component state, reactivity, timers, network calls, and heavy business logic without blocking rendering.
+- **Main thread (MTS)** owns the native UI tree via [Element PAPI](/api/engine/element-api), renders the first screen immediately, and applies incoming UI patches.
+- **Background thread (BTS)** runs user component instances, reactive state, effects, timers, and network I/O without blocking rendering.
 
-Three pieces connect your framework to the Lynx Engine:
+Your framework adapter sits between your framework core and two Lynx primitives—**`@lynx-js/lynx-runtime`** (page lifecycle, data, events, messaging, flushing) and **Element PAPI** (tree mutations):
 
-| Piece                                                        | Role                                                                                                                                       | What stays in your framework                                              |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| **Rsbuild + [`pluginLynx()`](/api/packages/rsbuild-plugin)** | Compiles your source into one bundle containing both threads and CSS                                                                       | Framework-specific compilers (JSX/SFC) or dev HMR                         |
-| **`@lynx-js/lynx-runtime`**                                  | Standard page lifecycle, initial data, `GlobalProps`, events, cross-thread messaging, page flushing, and host services (`/mts` and `/bts`) | Component model, state/reactivity, tree diffing, and custom RPC protocols |
-| **[Element PAPI](/api/engine/element-api)**                  | Main-thread engine functions (`__CreatePage`, `__CreateView`, `__SetClasses`, …) that build and mutate the UI tree                         | Virtual DOM, fine-grained signals, or compiled template runtime           |
-
-## The lifecycle of a Lynx page {#page-lifecycle}
-
-Every chapter in this tutorial follows one page from launch to teardown:
-
-<Mermaid title="Lynx Page Lifecycle Across Two Threads">
+<Mermaid title="UI Framework Adapter Architecture on Lynx">
   {`
-flowchart LR
-  Load["Host opens page"] --> Render["1. First Screen<br/>MTS: onRenderPage + Element PAPI<br/>BTS: bindPage() + initial state"]
-  Render --> Interact["2. User Interaction<br/>Events + sendMessage / onMessage<br/>MTS: patch + flushElementTree()"]
-  Interact --> HostEvents["3. Host Updates & Reload<br/>onUpdateData / GlobalProps / onReload<br/>MTS: flushElementTree(options)"]
-  HostEvents --> Destroy["4. Teardown<br/>onDestroy + isDestroyed()"]
+flowchart TB
+  App["User Application Components"]
+  Core["Your Framework Core<br/>Reactivity, components, diffing / reconciler"]
+  subgraph Adapter["Your Lynx Framework Adapter (@my-framework/lynx)"]
+    BTS["BTS Adapter<br/>bindPage(), root mount, event dispatch, sendMessage"]
+    MTS["MTS Adapter<br/>onRenderPage, apply patches, flushElementTree"]
+    HostOps["Element Host Ops<br/>createElement, setAttr, appendChild, bindEvent"]
+  end
+  Runtime["@lynx-js/lynx-runtime (/mts & /bts)"]
+  PAPI["Element PAPI (__CreatePage, __CreateView, ...)"]
+  Engine["Lynx Engine (Android, iOS, Harmony, Web, Desktop)"]
+
+App --> Core
+Core --> BTS
+Core -.->|"first-screen render"| MTS
+BTS --> Runtime
+MTS --> Runtime
+MTS --> HostOps
+HostOps --> PAPI
+Runtime --> Engine
+PAPI --> Engine
 `}
+
 </Mermaid>
 
-## What you will build {#tutorial-roadmap}
+| Layer                                     | Responsibility                                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **Your framework core**                   | Component model, reactivity, diffing / reconciler, scheduling, and user-facing APIs                                                  |
+| **Your Lynx adapter**                     | Element Host Ops, MTS patch applier, BTS root lifecycle & event registry, and Rsbuild compiler plugin                                |
+| **`@lynx-js/lynx-runtime`**               | Standard page lifecycle, `getInitData` / `GlobalProps`, raw & global events, peer messaging, page-level flush, performance pipelines |
+| **Element PAPI & Rsbuild `pluginLynx()`** | Low-level element tree mutations and dual-thread `.lynx.bundle` / `.web.bundle` compilation                                          |
 
-Follow the four chapters in order. Each chapter adds a few dozen lines to the same working counter framework:
+## What this guide covers {#tutorial-roadmap}
 
-1. **[Setup and First Screen](./first-screen)** — Configure Rsbuild with `pluginLynx()`, split one entry into two threads, render initial text from host data (`onRenderPage` + `getInitData`), and bind the background thread (`bindPage()`).
-2. **[Events and Cross-Thread Updates](./events-and-updates)** — Add a button, route taps across threads (`sendMessage` / `onMessage`), update UI with `flushElementTree()`, compare direct background event routing (`setEventHandler`), and coalesce high-frequency updates with `requestNextFlush()`.
-3. **[Host Data, Reload, and Lifecycle](./lifecycle-and-data)** — Handle everything the host can send after launch: incremental updates (`onUpdateData`), environment properties (`GlobalProps`), in-place reloads (`onReload`), global events (`onGlobalEvent`), and clean teardown (`onDestroy` / `isDestroyed()`).
-4. **[Production Readiness](./production-guide)** — Check minimum SDK versions, wire Lynx performance pipelines, write headless unit tests, avoid direct host API caveats, and explore custom Rsbuild plugins or build-free `.lynxml` usage.
+Follow the four chapters in order to build each layer of a dual-thread framework adapter:
+
+1. **[Element Host Ops and Dual-Thread Builds](./renderer-and-build)** — Map your renderer's host operations (`createElement`, `setAttr`, `appendChild`, `removeChild`, `bindEvent`) to Element PAPI, configure dual-thread compilation with `pluginLynx()`, and see how to wrap it in your own Rsbuild plugin.
+2. **[Mounting, Patching, and Event Dispatch](./mounting-and-events)** — Implement the main-thread adapter (`onRenderPage`, patch application, `flushElementTree`, `requestNextFlush`) and background-thread adapter (`bindPage()`, component root mounting, `sendMessage`), and choose between background event registries (`setEventHandler`) and main-thread event listeners (`__AddEventListener`).
+3. **[Host Data, Reload, and Component Lifecycle](./lifecycle-and-data)** — Wire host-driven updates (`onUpdateData`), read-only `GlobalProps`, in-place reloads (`onReload`), global host events (`onGlobalEvent`), and component teardown (`onDestroy` / `isDestroyed()`) into your framework's lifecycle.
+4. **[Production Readiness](./production-guide)** — Verify Native SDK and Web compatibility, instrument your framework's diff/commit cycle with Lynx performance pipelines, write headless adapter tests, handle direct host API caveats, and support build-free `.lynxml` documents.
 
 <NextSteps.Root>
   <NextSteps.Step
-    href="/guide/framework-integration/first-screen"
-    title="Start Chapter 1: Setup and First Screen"
-    description="Set up Rsbuild, split your entry by thread, and render your first Lynx page."
+    href="/guide/framework-integration/renderer-and-build"
+    title="Chapter 1: Element Host Ops and Dual-Thread Builds"
+    description="Map renderer host operations to Element PAPI and configure dual-thread bundling."
   />
 </NextSteps.Root>

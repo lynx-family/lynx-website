@@ -1,0 +1,269 @@
+---
+description: 'Implement dual-thread mounting, patch flushing, and event dispatch using @lynx-js/lynx-runtime.'
+---
+
+import { Mermaid, NextSteps } from '@lynx';
+import { Steps } from '@theme';
+
+# 2. Mounting, Patching, and Event Dispatch
+
+With `host-ops.ts` in place, the core job of a Lynx framework adapter is coordinating the two threads:
+
+- **Background thread (BTS)** runs your framework's component tree, reactivity, effects, and async work so user code never blocks rendering.
+- **Main thread (MTS)** renders the first screen immediately and applies minimal element patches sent from the background thread.
+
+## How a framework update cycle flows {#update-cycle}
+
+<Mermaid title="Framework Dual-Thread Update Cycle">
+  {`
+sequenceDiagram
+  participant User
+  participant MTS as Main Thread Adapter (Element PAPI)
+  participant BTS as Background Thread Adapter (Framework Core)
+
+Note over MTS,BTS: Startup: MTS renders first screen (onRenderPage); BTS mounts component tree (bindPage)
+User->>MTS: Triggers element event (e.g. tap)
+MTS->>BTS: Routes handlerId + event via setEventHandler
+BTS->>BTS: Component handler updates reactive state & diffs
+BTS->>MTS: page.sendMessage('framework:patch', ops)
+MTS->>MTS: applyOps(ops) via hostOps + flushElementTree()
+MTS-->>User: Native UI updates
+`}
+
+</Mermaid>
+
+<Steps>
+
+### Step 1: Define your framework's patch protocol {#step-1-patch-protocol}
+
+`@lynx-js/lynx-runtime` provides a raw message channel (`sendMessage` / `onMessage`) and leaves the patch format to your framework. Most dual-thread adapters serialize tree diffs into a compact array of operations referencing numeric node IDs (where `0` is the page root):
+
+```ts title="src/protocol.ts"
+export const PATCH_MESSAGE = 'framework:patch';
+
+export type PatchOp =
+  | { op: 'create'; id: number; tag: string }
+  | { op: 'text'; id: number; value: string }
+  | { op: 'append'; parentId: number; childId: number }
+  | { op: 'remove'; parentId: number; childId: number }
+  | { op: 'class'; id: number; value: string }
+  | { op: 'attr'; id: number; key: string; value: unknown }
+  | { op: 'event'; id: number; name: string; handlerId: string | null };
+```
+
+### Step 2: Implement the main-thread adapter {#step-2-mts-adapter}
+
+On the main thread, your adapter owns the `nodeId -> ElementRef` map, mounts the first screen inside `onRenderPage`, and applies patches from `onMessage`:
+
+```ts title="src/mts-adapter.ts"
+import {
+  flushElementTree,
+  getInitData,
+  onMessage,
+  onRenderPage,
+} from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import {
+  appendChild,
+  bindBackgroundEvent,
+  createElement,
+  createPageRoot,
+  createText,
+  removeChild,
+  setAttr,
+  setClass,
+  setText,
+} from './host-ops.js';
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface MainThreadApp {
+  /** Produces initial PatchOps from host initData for instant first-screen render. */
+  renderInitialOps(initData: Record<string, unknown>): PatchOp[];
+}
+
+export function mountMainThreadAdapter(app: MainThreadApp): void {
+  const { root, pageId } = createPageRoot();
+  const nodes = new Map<number, ElementRef>([[0, root]]);
+
+  function applyOps(ops: PatchOp[]): void {
+    for (const item of ops) {
+      switch (item.op) {
+        case 'create':
+          nodes.set(item.id, createElement(item.tag, pageId));
+          break;
+        case 'text': {
+          const existing = nodes.get(item.id);
+          if (existing) {
+            setText(existing, item.value);
+          } else {
+            nodes.set(item.id, createText(item.value));
+          }
+          break;
+        }
+        case 'append': {
+          const parent = nodes.get(item.parentId);
+          const child = nodes.get(item.childId);
+          if (parent && child) appendChild(parent, child);
+          break;
+        }
+        case 'remove': {
+          const parent = nodes.get(item.parentId);
+          const child = nodes.get(item.childId);
+          if (parent && child) removeChild(parent, child);
+          nodes.delete(item.childId);
+          break;
+        }
+        case 'class': {
+          const el = nodes.get(item.id);
+          if (el) setClass(el, item.value);
+          break;
+        }
+        case 'attr': {
+          const el = nodes.get(item.id);
+          if (el) setAttr(el, item.key, item.value);
+          break;
+        }
+        case 'event': {
+          const el = nodes.get(item.id);
+          if (el) bindBackgroundEvent(el, item.name, item.handlerId);
+          break;
+        }
+      }
+    }
+  }
+
+  // 1. First screen: the host flushes automatically when onRenderPage returns.
+  onRenderPage(() => {
+    const ops = app.renderInitialOps(getInitData());
+    applyOps(ops);
+  });
+
+  // 2. Subsequent framework commits: apply ops and flush explicitly.
+  onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
+    if (!Array.isArray(ops) || ops.length === 0) return;
+    applyOps(ops);
+    flushElementTree();
+  });
+}
+```
+
+Keep three main-thread rules in mind:
+
+- **Sole host bridge**: Register `onRenderPage` and `onMessage` synchronously during startup. Do not also assign `globalThis.renderPage` or call raw `__FlushElementTree()` for page updates alongside `@lynx-js/lynx-runtime/mts`.
+- **Implicit vs. explicit flush**: `onRenderPage` flushes automatically on return. Outside `onRenderPage`, mutations stay in memory until you call `flushElementTree()` (and returning from `flushElementTree()` only submits the request—it does not mean layout or paint has finished).
+- **Hydration & first screen**: If your framework compiles a main-thread first-screen render (like ReactLynx or Vue Lynx), `renderInitialOps` paints immediately while BTS boots; simpler frameworks can alternatively leave `onRenderPage` empty and send the initial tree from BTS via `PATCH_MESSAGE` (trading instant first-screen speed for a simpler compiler).
+
+### Step 3: Implement the background-thread adapter {#step-3-bts-adapter}
+
+On the background thread, call `bindPage()` **synchronously** during bootstrap, mount your framework's root instance, forward committed patches to MTS, and wire your framework's event registry into `page.setEventHandler(...)`:
+
+```ts title="src/bts-adapter.ts"
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface FrameworkRoot {
+  updateData(data: Record<string, unknown>): void;
+  dispatchEvent(
+    handlerId: string,
+    event: unknown,
+    componentId?: string,
+  ): unknown;
+  unmount(): void;
+}
+
+export interface BackgroundApp {
+  mountRoot(options: {
+    initData: Record<string, unknown>;
+    globalProps: Readonly<Record<string, unknown>>;
+    onCommit: (ops: PatchOp[]) => void;
+  }): FrameworkRoot;
+}
+
+export function mountBackgroundAdapter(app: BackgroundApp): void {
+  // Capture the page handle synchronously during bootstrap.
+  const page = bindPage();
+
+  const root = app.mountRoot({
+    initData: page.getInitData(),
+    globalProps: page.getGlobalProps(),
+    onCommit: (ops) => {
+      if (page.isDestroyed()) return;
+      page.sendMessage<PatchOp[]>(PATCH_MESSAGE, ops);
+    },
+  });
+
+  // Route element events bound via __AddEvent into your framework's event registry.
+  page.setEventHandler((handlerId, event, componentId) => {
+    return root.dispatchEvent(handlerId, event, componentId);
+  });
+}
+```
+
+### Step 4: Keep BTS page handles isolated in `LynxGroup` {#step-4-lynxgroup}
+
+A host app can open multiple Lynx pages inside one shared background JS context (a **`LynxGroup`**). Always call `bindPage()` synchronously at startup and pass that `page` handle into your framework's schedulers, effects, and async callbacks:
+
+```ts title="Preserve page ownership across async framework work"
+// ✅ Good: capture `page` synchronously at bootstrap
+const page = bindPage();
+scheduleEffect(() => {
+  if (!page.isDestroyed()) {
+    page.sendMessage(PATCH_MESSAGE, pendingOps);
+  }
+});
+
+// ❌ Avoid: calling bindPage() lazily inside an async scheduler or timer
+scheduleEffect(() => {
+  bindPage().sendMessage(PATCH_MESSAGE, pendingOps); // may hit a newer page in LynxGroup
+});
+```
+
+</Steps>
+
+## Choosing an event-routing strategy {#event-strategies}
+
+Frameworks on Lynx typically combine two event-binding mechanisms depending on where a handler should run:
+
+| Strategy                          | Main-thread binding                                            | Where handler runs         | Typical framework use                                                                  |
+| --------------------------------- | -------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------- |
+| **Background event registry**     | `__AddEvent(el, 'bindEvent', name, handlerId)` / `__SetEvents` | BTS `page.setEventHandler` | Standard component events (`onClick`, `@tap`), event tables, synchronous return values |
+| **Main-thread closure / worklet** | `__AddEventListener(el, name, fn, {})`                         | Main thread immediately    | Gesture/scroll handlers, instant animations, custom MTS-to-BTS messages                |
+
+:::warning Do not mix up `__AddEvent` and `__AddEventListener`
+
+```ts
+// ✅ String handlerId -> routes to BTS `page.setEventHandler`
+__AddEvent(el, 'bindEvent', 'tap', 'h_42');
+
+// ✅ Closure function -> executes on MTS (requires `enableEventHandleRefactor: true`)
+__AddEventListener(el, 'tap', (e) => handleGesture(e), {});
+
+// ❌ Silently ignored: `__AddEventListener` accepts functions only, never strings
+__AddEventListener(el, 'tap', 'h_42' as any, {});
+```
+
+`page.setEventHandler` is a **single-owner synchronous hook**: the latest registration wins, disposing restores returning `undefined` (not the previous owner), Promises are not awaited, and `false` is treated as ordinary return data (Native callbacks may inspect return values; Web dispatch is one-way). For page events `componentId` is `undefined`; for component events it preserves the raw string (including `""`).
+:::
+
+## Cross-thread messaging and high-frequency flushes {#messaging-and-flushing}
+
+Keep two runtime guarantees in mind when designing your framework's scheduler:
+
+- **`sendMessage` / `onMessage` is fire-and-forget**: Listeners receive `data` directly (not `{ type, data }`). `sendMessage` returns `void`, does not buffer messages sent before the peer calls `onMessage`, and does not guarantee ordering across different `type` names. Install `onMessage` during startup, and implement batching, hydration queues, or Promise RPC in your framework layer if needed.
+- **Coalesce main-thread animation/scroll updates with `requestNextFlush()`**: If your framework supports main-thread script or worklet callbacks for scroll, animation, transition, or continuous gestures, call **`requestNextFlush()`** instead of synchronous `flushElementTree()`. It coalesces repeated 0-arg flushes into one `requestAnimationFrame` callback. Because it defers **only** `__FlushElementTree()`—not Element PAPI mutations—**never insert, remove, or replace elements synchronously** inside those callbacks (toggle classes/`opacity`, or defer both structural mutations and flushing into `requestAnimationFrame` with a stale-run guard and `onDestroy` cancellation). Explicit `flushElementTree(...)` calls do not cancel a pending `requestNextFlush()`.
+
+## What you have so far {#summary}
+
+Your framework adapter now mounts components across both threads, applies serialized patches via `hostOps`, flushes updates, and dispatches component events. In Chapter 3, we connect host-driven data updates, `GlobalProps`, in-place reloads, global events, and teardown into your framework's lifecycle.
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/lifecycle-and-data"
+    title="Chapter 3: Host Data, Reload, and Component Lifecycle"
+    description="Connect host updates, GlobalProps, reloads, global events, and teardown into your framework root."
+  />
+</NextSteps.Root>
