@@ -1,0 +1,113 @@
+---
+description: '@lynx-js/lynx-runtime 的页面隔离、Flush、事件路由与数据契约。'
+---
+
+import { NextSteps } from '@lynx';
+
+# 运行时契约与常见陷阱
+
+本页梳理 `@lynx-js/lynx-runtime` 的核心行为契约，帮助框架适配层规避静默丢事件、共享 `LynxGroup` 串页、宿主更新队列卡滞以及重载残留等高频问题。
+
+## MTS 惰性激活与唯一宿主桥接原则 {#mts-activation}
+
+导入 `@lynx-js/lynx-runtime/mts` 没有任何模块求值期副作用。纯查询与性能辅助接口（`isDestroyed`、`getSystemInfo`、`createPipeline`、`markTiming`）也不会挂载宿主输入绑定。
+
+首次调用任一 MTS 页面能力（`onRenderPage`、`onUpdateData`、`onReload`、`onGlobalPropsChanged`、`getInitData`、`getGlobalProps`、`setDataProcessor`、`setPageDataGetter`、`flushElementTree`、`requestNextFlush`、`sendMessage`、`onMessage`、`onDestroy`）时，Runtime 会为当前上下文一次性完成宿主绑定：
+
+- **在启动阶段同步初始化**：务必在宿主送达首次输入前完成订阅注册；激活前已经送达的输入无法找回。
+- **保持唯一宿主桥接**：不要在同一页面中混用 `@lynx-js/lynx-runtime/mts` 与裸写 `globalThis.renderPage`、`updatePage`、`updateGlobalProps`、`lynx.getEngine()` 或页面级 `__FlushElementTree()` 调用。
+- **每线程仅加载单实例**：确保每个线程上下文只打包一份 `@lynx-js/lynx-runtime`，使所有订阅与单所有者槽位共享同一注册表。
+
+## BTS 页面归属与 `LynxGroup` 隔离 {#bts-page-ownership}
+
+同一 `LynxGroup` 内的多个页面共享同一个后台 JavaScript 上下文。如果在异步回调（定时器、Promise、原生模块回调）里临时查找全局当前页面，可能漂移到后来加载的其他页面。
+
+- **启动期同步调用 `bindPage()`**：在页面启动阶段同步获取并保留 `BTSPageRuntime` 句柄。
+- **全程透传页面句柄**：该页面的所有异步回调、事件监听与服务调用都应复用这个 `page` 句柄。对同一页面重复调用 `bindPage()` 会返回同一个句柄并共享注册状态。
+- **全局事件统一走 `page.onGlobalEvent(name, listener)`**：不要裸调 `GlobalEventEmitter`。`page.onGlobalEvent` 自动绑定到当前页面的发射器，同一事件名仅挂载单个宿主监听（避免某个订阅者解绑时把同页其他订阅者依赖的宿主能力如键盘检测提前关停），并在页面进入销毁时自动全量解绑。
+
+## Flush 纪律（`flushElementTree` 与 `requestNextFlush`）{#flush-discipline}
+
+| 更新来源                                           | 必须遵守的 Flush 行为                                                                                     |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `onRenderPage`                                     | **隐式提交**——回调返回后宿主自动 Flush。                                                                  |
+| `onUpdateData`、`onReload`、`onGlobalPropsChanged` | **显式带参提交**——必须透传原始 `options` 调用 `flushElementTree(options)`，**即便当次没有元素属性变化**。 |
+| `onMessage` 或框架自发更新                         | **显式无参提交**——立即调用 `flushElementTree()`，或调用 `requestNextFlush()` 合并到下一帧。               |
+| List 子项 / 子树局部刷新                           | 在 List 适配层直接调用 `__FlushElementTree(listNode, listOptions)`——`flushElementTree` 仅面向页面根节点。 |
+
+务必遵守以下 Flush 约束：
+
+- **绝不丢弃宿主 `options`**：宿主更新携带更新序号与性能管线上下文（`nativeUpdateDataOrder`、`pipelineOptions`、`reloadTemplate`）。空 Diff 时漏调 `flushElementTree(options)` 或丢弃 `options`，可能导致宿主更新队列错位或管线无法收口；如果框架做了延迟调度，也必须保留并转发原始 `options`。
+- **调用返回不等于绘制完成**：`flushElementTree` 返回只表示请求已登记给宿主，不表示布局或异步绘制已经结束。
+- **滚动、动画与手势回调保持非重入**：在同步滚动、动画、过渡或连续手势回调中触发无选项视觉更新时，应使用 `requestNextFlush()`（不要同步调用 `flushElementTree()`）。由于 `requestNextFlush()` 只推迟 `__FlushElementTree()` 调用而不推迟 Element PAPI 变更，切勿在这些回调里同步插入、删除或替换元素节点；显隐类 UI 应保持挂载并切换 class/`opacity`，或将整段结构变更与提交放入 `requestAnimationFrame`，同时加上过期守卫与 `onDestroy` 取消逻辑。
+- **`requestNextFlush()` 与显式 `flushElementTree()` 互不吞并**：显式调用 `flushElementTree()`（例如 `{ triggerLayout: false }` 或 `{ emptyPatch: true }`）不会取消已排队的 `requestNextFlush()`。挂起的请求会在 `onReload` 触发前及观测到页面销毁时自动失效。
+
+## 事件路由与单所有者钩子 {#event-routing}
+
+- **字符串 handler 与闭包陷阱**：在 MTS 上，只有 `__AddEvent(el, type, name, 'handlerName')` 或 `__SetEvents` 才能把事件路由到 BTS 的 `page.setEventHandler`。`__AddEventListener` **仅接受 MTS 本地闭包**，传入字符串 handler 会被静默忽略。
+- **单所有者语义**：`setDataProcessor`、`setPageDataGetter`（MTS）与 `page.setEventHandler`（BTS）均采用单所有者同步模型，后注册覆盖前注册。注销当前所有者时会恢复安全默认值（透传 / `null` / 返回 `undefined`），**不会**回退到上一个注册者。
+- **同步返回与异常**：单所有者钩子均不等待返回的 Promise。在 `page.setEventHandler` 中，返回 `false` 仅作为普通数据（不代表取消事件），抛出的异常会直接传播给宿主。需要注意，Native 回调可能会消费同步返回值，而 Web 端事件派发为单向调用。
+- **页面事件与组件事件**：`page.setEventHandler((handlerName, data, componentId) => ...)` 在页面事件中将 `componentId` 设为 `undefined`，在组件事件中保留宿主原始 `componentId` 字符串（包括空字符串 `""`）。
+
+## 数据所有权、重载与销毁 {#data-and-lifecycle}
+
+### 三类独立的数据通道 {#data-channels}
+
+| 通道                                     | 所有权与可变性                                                                                                                              | 跨越 `onReload` 的行为                                                                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `getInitData()`                          | 返回纯对象与数组的**隔离副本**（可直接作为可变状态初值）。非纯对象（`Date`、TypedArray、类实例）保持引用共享。                              | **替换**上一轮动态字段而非累积合并。BTS 侧会将重载载荷覆盖在模板静态初始数据基底上，保留静态键并清除过期的动态键。                 |
+| `getGlobalProps()`                       | **零拷贝只读借用**（未设置时返回 `{}`）。禁止原地修改其根对象或嵌套属性；若框架要写入根对象副本，启动时先浅拷贝 `{ ...getGlobalProps() }`。 | MTS 指向宿主实时 `GlobalProps`，BTS 指向绑定页面的隔离快照（在 `onGlobalPropsChanged` 内恒有 `props === page.getGlobalProps()`）。 |
+| `setDataProcessor` / `setPageDataGetter` | MTS 同步钩子，分别用于宿主数据预处理与宿主反向查询页面数据。                                                                                | 跨越重载持续有效，直至显式注销或页面销毁。                                                                                         |
+
+### 重载不等于销毁 {#reload-vs-destroy}
+
+原地重载（`onReload`）**不会**触发 `onDestroy`。如果框架在重载或入口重新求值时重建了根实例、Store 或状态管理器，必须主动调用旧实例保存的 `Unsubscribe` 注销函数，避免监听器重复触发。
+
+### 销毁终态 {#destruction-state}
+
+宿主进入销毁流程时：
+
+1. `isDestroyed()` 立即变为 `true`，**先于**任何 `onDestroy` 回调执行。
+2. 后续的新增监听、单所有者注册、`sendMessage` 与 `flushElementTree` 均会抛错。
+3. 已有 disposer 保持幂等安全，已捕获的 `getInitData()` 与 `getGlobalProps()` 仍可读取。
+
+:::tip 何处检查 `isDestroyed()`
+**不要**在 `onDestroy` 回调内部用 `if (isDestroyed()) return;` 拦截清理逻辑——此时 `isDestroyed()` 已经是 `true`。`onDestroy` 内应无条件执行释放；`isDestroyed()` 应当用来守卫**异步回调**（定时器、网络请求、原生模块回调），避免在销毁后继续调用 Runtime API。
+:::
+
+## 双端通信语义 {#peer-messaging}
+
+`sendMessage(type, data?)` 与 `onMessage<T>(type, listener)` 面向同一页面的对端线程：
+
+- **零包装透传**：监听器直接收到原始 `data`（含 `undefined` 与 `null`），且 `this` 为 `undefined`。泛型 `T` 仅是编译期类型契约，不做运行时校验。
+- **单向无回执（`void`）**：`sendMessage` 不返回回执、不对对端注册 `onMessage` 前发出的消息做启动缓冲，也不保证不同 `type` 之间的全局先后顺序。
+- **先装接收端再发消息**：在双线程启动阶段先注册好 `onMessage` 监听器。若框架需要 ACK、批量合并或请求-响应 RPC，应在框架协议层自行实现。
+
+## 直调宿主原语与已知注意事项 {#direct-host-globals}
+
+`@lynx-js/lynx-runtime` 刻意不对跨框架通用且已清晰的宿主能力再套一层封装：`NativeModules`、`SelectorQuery`、`IntersectionObserver`、标准定时器（`setTimeout`、`requestAnimationFrame`）、`lynx.reportError`、`lynx.getCustomSectionSync`、`lynx.performance.profile*`、`lynx.loadScript` 与 `lynx.fetchBundle` 均直接调用。
+
+直接调用时需避开以下三处已知宿主陷阱：
+
+| 宿主 API                               | 已知陷阱                                                                                                 | 安全用法                                                                                                    |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `lynx.loadScript(key, options)`（BTS） | 部分宿主没有为第二个参数提供默认值。                                                                     | 无额外选项时务必显式传入空对象：`lynx.loadScript(key, {})`。                                                |
+| `lynx.fetchBundle(...)`                | 返回仅支持回调的 `ResponseHandler`（伪 Thenable，`then` 返回 `undefined`，`wait` 按秒同步阻塞）。        | 严禁 `await lynx.fetchBundle(...)` 或链式 `.then().catch()`；按回调风格使用，并确保目标产物开启了动态组件。 |
+| `lynx.performance.createObserver`      | **仅 BTS 可用**（MTS 为 `undefined`）；同一实例 `disconnect()` 后再次 `observe()` 可能导致宿主监听泄漏。 | 需要重新观察时创建新的 observer 实例，不要复用已断开的实例。                                                |
+
+读取屏幕与设备信息时，优先使用 `@lynx-js/lynx-runtime/mts` 的 `getSystemInfo()` 或 BTS 的 `page.getSystemInfo()`，以保证屏幕指标变化（如 `pixelRatio`）在各平台实时生效。
+
+## 下一步 {#next-steps}
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/compatibility-and-testing"
+    title="兼容性、性能打点与测试"
+    description="核对宿主 SDK 版本边界、接入性能管线打点并编写确定性单元测试。"
+  />
+  <NextSteps.Step
+    href="/api/engine/element-api"
+    title="Element PAPI 参考"
+    description="浏览完整的元素创建、样式与事件底层原语文档。"
+  />
+</NextSteps.Root>

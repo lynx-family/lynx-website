@@ -1,0 +1,163 @@
+---
+description: 'Configure Rsbuild with pluginLynx for dual-thread custom framework builds and tree-shaking.'
+---
+
+import { NextSteps } from '@lynx';
+import { PackageManagerTabs } from '@theme';
+
+# Build and Bundling Setup
+
+This page explains how to compile a custom UI framework or direct Element PAPI project into dual-thread `.lynx.bundle` and `.web.bundle` outputs with [Rsbuild](https://rsbuild.rs/) and [`@lynx-js/rsbuild-plugin`](/api/packages/rsbuild-plugin), as well as how to load `@lynx-js/lynx-runtime` in build-free `.lynxml` documents.
+
+For general Rsbuild bundle concepts, assets, CSS, and output inspection, see [From Source to Bundle](/guide/build/).
+
+## Install dependencies {#install-dependencies}
+
+Install `@lynx-js/lynx-runtime` as a runtime dependency alongside the Lynx Rsbuild plugins and Element PAPI type definitions:
+
+<PackageManagerTabs command="add @lynx-js/lynx-runtime" />
+
+<PackageManagerTabs command="add -D @rsbuild/core @lynx-js/rsbuild-plugin @lynx-js/config-rsbuild-plugin @lynx-js/type-element-api" />
+
+## Configure Rsbuild with `pluginLynx()` {#configure-rsbuild}
+
+Without a framework-specific plugin, `pluginLynx()` compiles each Rsbuild `source.entry` for both the main thread and the background thread. Add [`pluginLynxConfig()`](/api/packages/config-rsbuild-plugin) to enable page-level engine flags needed by your framework (for example `enableEventHandleRefactor` when using Element PAPI event listeners):
+
+```ts title="rsbuild.config.ts"
+import { pluginLynxConfig } from '@lynx-js/config-rsbuild-plugin';
+import { pluginLynx } from '@lynx-js/rsbuild-plugin';
+import { defineConfig } from '@rsbuild/core';
+
+export default defineConfig({
+  source: {
+    entry: {
+      main: './src/index.ts',
+    },
+  },
+  plugins: [
+    pluginLynx(),
+    pluginLynxConfig({ enableEventHandleRefactor: true }),
+  ],
+  environments: {
+    lynx: {},
+    web: {},
+  },
+});
+```
+
+Running `rsbuild build` produces `dist/main.lynx.bundle` and `dist/main.web.bundle`.
+
+## Split entries and guard thread imports {#split-entries}
+
+A single entry compiles twice—once for the main thread and once for the background thread. Branch on the compile-time thread macros (`__MAIN_THREAD__` / `__BACKGROUND__`, or `__LEPUS__` / `__JS__` in Rspeedy/ReactLynx builds) inside your entry and shared modules:
+
+```ts title="src/index.ts"
+import { setUpBackgroundThread } from './background.js';
+import { setUpMainThread } from './main-thread.js';
+
+if (__MAIN_THREAD__) {
+  setUpMainThread();
+} else if (__BACKGROUND__) {
+  setUpBackgroundThread();
+}
+```
+
+Add the compile-time macro declarations to your TypeScript project (for example in `src/env.d.ts`):
+
+```ts title="src/env.d.ts"
+/// <reference types="@lynx-js/type-element-api" />
+
+declare const __MAIN_THREAD__: boolean;
+declare const __BACKGROUND__: boolean;
+```
+
+:::tip Dual-thread tree-shaking discipline
+
+- Import shared TypeScript types only from the root package `@lynx-js/lynx-runtime`.
+- Import runtime functions exclusively from `@lynx-js/lynx-runtime/mts` or `@lynx-js/lynx-runtime/bts`.
+- In files shared by both threads, guard every `/mts` and `/bts` runtime call behind `__MAIN_THREAD__` / `__BACKGROUND__` (or `__LEPUS__` / `__JS__`) so dead-code elimination removes cross-thread references before bundler module-graph resolution.
+- Keep initialization inside setup functions and import page stylesheets from the main-thread module so unused setup code and styles are omitted from the background bundle.
+  :::
+
+## Bundler constraints for direct entries {#bundler-constraints}
+
+When compiling direct entries with `pluginLynx()`, keep these engine and bundler constraints in mind:
+
+| Constraint                         | Requirement                                                                                                                                                                                                                                                    |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Single file per thread**         | Each thread entry must emit one self-contained JavaScript file. Independent runtimes, shared chunks, `dependOn`, and dynamic `import()` producing async chunks are rejected during compilation. Set `performance.chunkSplit.strategy: 'all-in-one'` if needed. |
+| **Encoding mode (`react_nodiff`)** | Direct entries are encoded in `react_nodiff` mode, which selects the engine's Element PAPI / Fiber runtime path and does **not** add a React runtime.                                                                                                          |
+| **Page config flags**              | Direct entry assembly does not inject page configuration flags automatically; declare required flags explicitly via `pluginLynxConfig(...)`.                                                                                                                   |
+| **Engine version**                 | Direct entries use the encoder's default `engineVersion` (`3.2`). Ensure your target host Lynx Engine version is greater than or equal to the bundle's `engineVersion`.                                                                                        |
+| **Dev reload**                     | Direct entries do not install an HMR or live-reload runtime. After the dev server rebuilds, reload the page in Lynx Explorer or Web.                                                                                                                           |
+| **Polyfills**                      | Polyfills are off by default. Install `core-js` and set `output.polyfill` to `'usage'` or `'entry'` if your framework relies on newer built-ins; always verify availability against your target [JavaScript Runtime](/guide/scripting-runtime/).               |
+
+### Writing a dedicated framework plugin {#framework-plugin}
+
+Starting with `pluginLynx()` works well for prototyping, direct Element PAPI apps, and small renderers. Once your framework needs its own compiler transforms (such as SFC/JSX compilation, thread splitting, or custom dev reload), wrap `pluginLynx()` inside a dedicated Rsbuild plugin (similar to [`pluginReactLynx`](/api/packages/react-rsbuild-plugin)):
+
+- Assign custom bundler entry layers for your framework's main-thread and background-thread entries (`pluginLynx()` runs its direct-entry fallback only when no framework plugin claims the entry layers).
+- Keep separate framework environments isolated—mixing direct Vanilla entry layers and framework-plugin entry layers inside the same Rsbuild environment is rejected.
+
+## Build-free `.lynxml` usage (IIFE) {#build-free-lynxml}
+
+Build-free `.lynxml` documents have no bundler or ESM `import`. Instead of loading `@lynx-js/lynx-runtime` at runtime via blocking `lynx.fetchBundle(...).wait(...)` (which can stall the OS UI thread on cache misses), inline the verbatim prebuilt ES2017 scripts from `@lynx-js/lynx-runtime/iife/mts` (`dist/iife/mts.js`) and `@lynx-js/lynx-runtime/iife/bts` (`dist/iife/bts.js`).
+
+Place each inlined script at the top of `<script thread="main">` or `<script thread="background">`—after any `"use strict";` directive and before executable code. Each script declares a script-scoped `var LynxRuntime` binding with that thread's exports:
+
+```xml
+<!doctype lynx>
+<lynx engine-version="4.2">
+  <script thread="main">
+    // BEGIN @lynx-js/lynx-runtime iife/mts
+    /* paste verbatim contents of node_modules/@lynx-js/lynx-runtime/dist/iife/mts.js */
+    // END @lynx-js/lynx-runtime iife/mts
+    const mts = LynxRuntime;
+
+    function mountPage(data) {
+      // build initial element tree
+    }
+
+    function onPageUpdate(data, options) {
+      // apply updates
+      mts.flushElementTree(options);
+    }
+
+    mts.onRenderPage(mountPage);
+    mts.onUpdateData(onPageUpdate);
+  </script>
+
+  <script thread="background">
+    // BEGIN @lynx-js/lynx-runtime iife/bts
+    /* paste verbatim contents of node_modules/@lynx-js/lynx-runtime/dist/iife/bts.js */
+    // END @lynx-js/lynx-runtime iife/bts
+    const bts = LynxRuntime.bindPage();
+
+    bts.onMessage('ready', (payload) => {
+      // handle message from main thread
+    });
+    bts.onDestroy(() => {
+      // release timers and listeners
+    });
+  </script>
+</lynx>
+```
+
+:::warning Avoid reserved top-level names in classic `<script thread="main">`
+When MTS activates, `@lynx-js/lynx-runtime/mts` installs host entry handlers on `globalThis` (`renderPage`, `updatePage`, `updateGlobalProps`, `processData`, `getPageData`, `removeComponents`). In a classic `<script>`, top-level `function` or `var` declarations with those same names share `globalThis` and can collide or recurse into Runtime's dispatcher. Name your callbacks distinctly (for example `mountPage` and `onPageUpdate`).
+:::
+
+## Next steps {#next-steps}
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/walkthrough"
+    title="Build a Minimal Dual-Thread Framework"
+    description="Use this Rsbuild setup to implement a complete dual-thread counter with updates, reload, and teardown."
+  />
+  <NextSteps.Step
+    href="/api/packages/rsbuild-plugin"
+    title="@lynx-js/rsbuild-plugin Reference"
+    description="Explore Lynx build options, output customization, and environment settings."
+  />
+</NextSteps.Root>

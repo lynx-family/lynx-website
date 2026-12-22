@@ -1,0 +1,163 @@
+---
+description: '使用 Rsbuild 与 pluginLynx 配置自定义框架的双线程构建与编译期裁剪。'
+---
+
+import { NextSteps } from '@lynx';
+import { PackageManagerTabs } from '@theme';
+
+# 构建与打包配置
+
+本页介绍如何使用 [Rsbuild](https://rsbuild.rs/zh/) 与 [`@lynx-js/rsbuild-plugin`](/api/packages/rsbuild-plugin) 将自定义 UI 框架或直调 Element PAPI 项目编译为双线程 `.lynx.bundle` 与 `.web.bundle` 产物，以及在零构建 `.lynxml` 文档中内联加载 `@lynx-js/lynx-runtime` 的方式。
+
+关于 Rsbuild 通用构建概念、静态资源、CSS 与产物调试，请参阅[从源码到 Bundle](/guide/build/)。
+
+## 安装依赖 {#install-dependencies}
+
+安装运行时依赖 `@lynx-js/lynx-runtime`，以及 Lynx Rsbuild 插件与 Element PAPI 类型声明：
+
+<PackageManagerTabs command="add @lynx-js/lynx-runtime" />
+
+<PackageManagerTabs command="add -D @rsbuild/core @lynx-js/rsbuild-plugin @lynx-js/config-rsbuild-plugin @lynx-js/type-element-api" />
+
+## 使用 `pluginLynx()` 配置 Rsbuild {#configure-rsbuild}
+
+在不接入特定框架插件的情况下，`pluginLynx()` 会自动将每个 Rsbuild `source.entry` 分别编译为主线程与后台线程代码。配合 [`pluginLynxConfig()`](/api/packages/config-rsbuild-plugin) 显式开启框架所需的页面级引擎配置（例如使用 Element PAPI 事件监听时开启 `enableEventHandleRefactor`）：
+
+```ts title="rsbuild.config.ts"
+import { pluginLynxConfig } from '@lynx-js/config-rsbuild-plugin';
+import { pluginLynx } from '@lynx-js/rsbuild-plugin';
+import { defineConfig } from '@rsbuild/core';
+
+export default defineConfig({
+  source: {
+    entry: {
+      main: './src/index.ts',
+    },
+  },
+  plugins: [
+    pluginLynx(),
+    pluginLynxConfig({ enableEventHandleRefactor: true }),
+  ],
+  environments: {
+    lynx: {},
+    web: {},
+  },
+});
+```
+
+执行 `rsbuild build` 后会产出 `dist/main.lynx.bundle` 与 `dist/main.web.bundle`。
+
+## 拆分双线程入口与守卫导入 {#split-entries}
+
+同一个入口文件会面向主线程和后台线程各编译一次。在入口及双线程共享模块中，通过编译期线程宏（`__MAIN_THREAD__` / `__BACKGROUND__`，在 Rspeedy / ReactLynx 构建中对应 `__LEPUS__` / `__JS__`）隔离各线程初始化逻辑：
+
+```ts title="src/index.ts"
+import { setUpBackgroundThread } from './background.js';
+import { setUpMainThread } from './main-thread.js';
+
+if (__MAIN_THREAD__) {
+  setUpMainThread();
+} else if (__BACKGROUND__) {
+  setUpBackgroundThread();
+}
+```
+
+在 TypeScript 工程中补充编译期宏声明（例如 `src/env.d.ts`）：
+
+```ts title="src/env.d.ts"
+/// <reference types="@lynx-js/type-element-api" />
+
+declare const __MAIN_THREAD__: boolean;
+declare const __BACKGROUND__: boolean;
+```
+
+:::tip 双线程 Tree-Shaking 纪律
+
+- 共享的 TypeScript 类型统一从根入口 `@lynx-js/lynx-runtime` 导入。
+- 运行时函数严格从 `@lynx-js/lynx-runtime/mts` 或 `@lynx-js/lynx-runtime/bts` 导入。
+- 在双线程共享文件中，所有 `/mts` 与 `/bts` 运行时调用必须位于 `__MAIN_THREAD__` / `__BACKGROUND__`（或 `__LEPUS__` / `__JS__`）分支保护内，确保死代码消除（DCE）在打包器解析模块图前移除跨线程引用。
+- 将初始化代码收敛在 setup 函数中，并在主线程模块内引入页面样式，这样后台线程产物可以彻底剔除未使用的主线程代码和样式表。
+  :::
+
+## 直接入口的打包约束 {#bundler-constraints}
+
+使用 `pluginLynx()` 直接编译入口时，需遵守以下引擎与打包约束：
+
+| 约束项                         | 具体要求                                                                                                                                                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **每线程单文件**               | 每个线程入口必须输出单一自包含 JS 文件。独立 runtime chunk、共享 chunk、`dependOn` 以及生成异步 chunk 的动态 `import()` 在编译期会被拒绝；必要时设置 `performance.chunkSplit.strategy: 'all-in-one'`。 |
+| **编码模式（`react_nodiff`）** | 直接入口默认使用 `react_nodiff` 编码模式，表示启用引擎的 Element PAPI / Fiber 路径，**不会**引入 React 运行时。                                                                                        |
+| **页面配置标志**               | 直接入口装配不会自动注入页面级开关，需通过 `pluginLynxConfig(...)` 显式声明。                                                                                                                          |
+| **引擎版本**                   | 直接入口默认使用编码器的 `engineVersion`（`3.2`）。请确保目标宿主 Lynx 引擎版本不低于产物的 `engineVersion`。                                                                                          |
+| **开发期重载**                 | 直接入口不包含 HMR 或自动刷新客户端。开发服务器重新构建后，需在 Lynx Explorer 或 Web 宿主中手动刷新页面。                                                                                              |
+| **Polyfill**                   | 默认关闭 Polyfill。若框架依赖较新的标准内建对象，需安装 `core-js` 并将 `output.polyfill` 设为 `'usage'` 或 `'entry'`，同时核对目标 [JavaScript 环境](/guide/scripting-runtime/) 的实际支持情况。       |
+
+### 编写专用框架插件 {#framework-plugin}
+
+原型验证、直调 Element PAPI 页面与轻量渲染器可以直接基于 `pluginLynx()` 开发。当框架需要自定义编译转换（如 SFC / JSX 编译、代码线程切分或自定义热更新）时，建议参考 [`pluginReactLynx`](/api/packages/react-rsbuild-plugin) 将 `pluginLynx()` 封装为专用 Rsbuild 插件：
+
+- 为框架的主线程与后台线程入口分配专属 bundler entry layers（只有未被框架插件认领入口时，`pluginLynx()` 才会回退到直接入口模式）。
+- 同一 Rsbuild environment 内不能混用直接入口层与框架插件入口层；如需并存请拆分到不同的 environment。
+
+## 零构建 `.lynxml` 用法（IIFE）{#build-free-lynxml}
+
+零构建 `.lynxml` 文档没有打包器与 ESM `import`。不要通过阻塞式的 `lynx.fetchBundle(...).wait(...)` 加载 `@lynx-js/lynx-runtime`（缓存未命中时会阻塞操作系统 UI 线程），应直接原样内联 `@lynx-js/lynx-runtime/iife/mts`（`dist/iife/mts.js`）与 `@lynx-js/lynx-runtime/iife/bts`（`dist/iife/bts.js`）这两个预构建 ES2017 经典脚本。
+
+将脚本置于 `<script thread="main">` 与 `<script thread="background">` 顶部（位于 `"use strict";` 之后、业务代码之前）。每份脚本都会声明脚本作用域的 `var LynxRuntime`，暴露对应线程的全部导出：
+
+```xml
+<!doctype lynx>
+<lynx engine-version="4.2">
+  <script thread="main">
+    // BEGIN @lynx-js/lynx-runtime iife/mts
+    /* 原样粘贴 node_modules/@lynx-js/lynx-runtime/dist/iife/mts.js 的完整内容 */
+    // END @lynx-js/lynx-runtime iife/mts
+    const mts = LynxRuntime;
+
+    function mountPage(data) {
+      // 构建初始元素树
+    }
+
+    function onPageUpdate(data, options) {
+      // 应用更新
+      mts.flushElementTree(options);
+    }
+
+    mts.onRenderPage(mountPage);
+    mts.onUpdateData(onPageUpdate);
+  </script>
+
+  <script thread="background">
+    // BEGIN @lynx-js/lynx-runtime iife/bts
+    /* 原样粘贴 node_modules/@lynx-js/lynx-runtime/dist/iife/bts.js 的完整内容 */
+    // END @lynx-js/lynx-runtime iife/bts
+    const bts = LynxRuntime.bindPage();
+
+    bts.onMessage('ready', (payload) => {
+      // 处理来自主线程的消息
+    });
+    bts.onDestroy(() => {
+      // 释放定时器与监听器
+    });
+  </script>
+</lynx>
+```
+
+:::warning 在经典 `<script thread="main">` 中避开保留顶层命名
+MTS 激活时，`@lynx-js/lynx-runtime/mts` 会在 `globalThis` 上安装宿主入口处理器（`renderPage`、`updatePage`、`updateGlobalProps`、`processData`、`getPageData`、`removeComponents`）。在经典 `<script>` 中，同名的顶层 `function` 或 `var` 声明与 `globalThis` 共享绑定，可能互相覆盖甚至触发递归调用。请为页面回调使用独立命名（例如 `mountPage`、`onPageUpdate`）。
+:::
+
+## 下一步 {#next-steps}
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/walkthrough"
+    title="构建最小双线程框架"
+    description="基于本页的 Rsbuild 配置，一步步实现带更新、重载与销毁的双线程计数器。"
+  />
+  <NextSteps.Step
+    href="/api/packages/rsbuild-plugin"
+    title="@lynx-js/rsbuild-plugin 参考"
+    description="查看 Lynx 构建选项、产物文件名定制与多环境配置。"
+  />
+</NextSteps.Root>

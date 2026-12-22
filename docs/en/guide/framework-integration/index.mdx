@@ -1,0 +1,103 @@
+---
+description: 'Architecture, thread models, and ownership boundaries for integrating a custom UI framework with Lynx.'
+---
+
+import { Mermaid, NextSteps } from '@lynx';
+
+# Integrate a UI Framework
+
+Use this guide when integrating a frontend UI framework, custom DSL, or direct Element PAPI renderer with Lynx. It brings together the build layer ([`@lynx-js/rsbuild-plugin`](/api/packages/rsbuild-plugin)), the DSL-neutral host runtime (`@lynx-js/lynx-runtime`), and [Element PAPI](/api/engine/element-api) into one integration path.
+
+:::warning Preview
+`@lynx-js/lynx-runtime` is currently released as an early preview (`0.0.x`) ahead of formal RFC stabilization. Public APIs and behavior may change in `0.0.x` / `0.x` releases. Check the installed package's `dist/*.d.ts` and `README.md` for version-specific details.
+:::
+
+:::info Looking for an app framework instead?
+This guide is for **UI framework and DSL authors** (such as Vue, Solid, Svelte, or custom renderers). If you want to build a new mobile or desktop app using an end-to-end native app scaffold such as Sparkling or Lynxtron, see [Build with an App Framework](/guide/start/build-with-app-framework).
+:::
+
+## Architecture and ownership boundaries {#architecture}
+
+Lynx separates host page capabilities from UI tree manipulation and framework semantics. Instead of re-implementing low-level host wiring or SDK version branches per framework, a UI framework sits on top of `@lynx-js/lynx-runtime` for page lifecycle and host services, and calls Element PAPI directly to build and update elements.
+
+<Mermaid title="Framework Integration Layers">
+  {`
+flowchart TB
+  App["User Application"]
+  DSL["Your UI Framework / DSL<br/>(Components, State, Diffing, Hydration, RPC Protocol)"]
+  Runtime["@lynx-js/lynx-runtime<br/>(/mts & /bts Host Lifecycle, Data, Messaging, Flush)"]
+  PAPI["Element PAPI & Direct Host Globals<br/>(__CreatePage, __CreateView, NativeModules, SelectorQuery)"]
+  Host["Lynx Engine & Host Platform<br/>(Android, iOS, Harmony, Web, Desktop)"]
+
+App --> DSL
+DSL --> Runtime
+DSL --> PAPI
+Runtime --> Host
+PAPI --> Host
+`}
+
+</Mermaid>
+
+| Layer                                  | Owns                                                                                                                                                                                                                                                               | Leaves to other layers                                                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| **Lynx Engine & Host**                 | Page context lifetime, layout, painting, native modules, input delivery, and ordering                                                                                                                                                                              | Framework component model, reactivity, diffing, and hydration                                                              |
+| **`@lynx-js/lynx-runtime`**            | Page lifecycle (`onRenderPage`, `onUpdateData`, `onReload`, `onDestroy`), `getInitData` / `getGlobalProps`, `onGlobalEvent`, `setEventHandler`, peer messaging, page-level flush (`flushElementTree` / `requestNextFlush`), performance pipelines, `getSystemInfo` | Element creation/mutation, application state mirroring, component trees, render scheduling, and cross-thread RPC protocols |
+| **Element PAPI & Direct Host Globals** | Element tree creation and mutation (`__CreatePage`, `__CreateElement`, `__AddEvent`, etc.), `NativeModules`, `SelectorQuery`, `IntersectionObserver`, timers, `lynx.fetchBundle`, `lynx.loadScript`, `lynx.performance.profile*`                                   | Page-level host wiring and multi-page context isolation                                                                    |
+| **Your UI Framework / DSL**            | Component model, state and reactivity, tree diffing, hydration, event handler registries, cross-thread patch/RPC protocols, List subtree flushing, and dev HMR/live-reload                                                                                         | Low-level host bootstrap wiring and SDK version branching                                                                  |
+
+## Choosing a dual-thread pattern {#thread-patterns}
+
+Lynx runs JavaScript on two threads: the **main thread (MTS)** handles first-screen rendering and latency-sensitive UI work, while the **background thread (BTS)** runs application logic, asynchronous work, and heavy state updates (see [JavaScript Runtime](/guide/scripting-runtime/)). Before writing your adapter, decide which thread split matches your framework:
+
+| Pattern                                                | Main thread (MTS)                                                                            | Background thread (BTS)                                                            | Best fit                                                           |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| **Main-thread-first / thin BTS**                       | Owns UI tree, local interactions, and direct DOM-like updates                                | Owns async I/O, timers, native modules, and coarse business state                  | Compiled templates, Islands, Vanilla Element PAPI apps             |
+| **Dual-thread (BTS state + MTS instant first screen)** | Renders first screen from `onRenderPage`, handles instant gestures, applies incoming patches | Owns component instances, reactivity, effects, and sends UI patches to MTS         | Component frameworks such as ReactLynx or Vue Lynx                 |
+| **Build-free `.lynxml` (IIFE)**                        | Embeds `@lynx-js/lynx-runtime/iife/mts` directly in `<script thread="main">`                 | Embeds `@lynx-js/lynx-runtime/iife/bts` directly in `<script thread="background">` | Lightweight pages, prototyping, or generative UI without a bundler |
+
+## Contract at a glance {#contract-at-a-glance}
+
+`@lynx-js/lynx-runtime` splits its exports strictly by thread:
+
+- **`@lynx-js/lynx-runtime`**: shared TypeScript types only (`"sideEffects": false`).
+- **`@lynx-js/lynx-runtime/mts`**: top-level main-thread functions.
+- **`@lynx-js/lynx-runtime/bts`**: single entrypoint `bindPage()` returning an isolated `BTSPageRuntime` handle.
+- **`@lynx-js/lynx-runtime/iife/mts` & `/iife/bts`**: prebuilt ES2017 classic scripts for build-free `.lynxml` documents.
+
+| API                                                               | Thread & timing                                                        | Ownership and semantics                                                                                                             |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `bindPage()`                                                      | BTS synchronous bootstrap                                              | Binds to the current page instance; reuse the returned handle in all async work to stay isolated in a shared `LynxGroup`.           |
+| `getInitData()`                                                   | MTS before first input; BTS after `bindPage()`                         | Returns a detached copy of plain records/arrays for the current initial or reload round; does not accumulate incremental updates.   |
+| `getGlobalProps()`                                                | MTS or BTS bound handle                                                | Borrows the current `GlobalProps` object without copying (defaults to `{}`); treat it as read-only, including nested values.        |
+| `onRenderPage` / `onUpdateData` / `onReload`                      | MTS before first input; BTS bound handle (`onUpdateData` / `onReload`) | Multi-listener notifications returning an idempotent `Unsubscribe` disposer; does not replay inputs delivered before registration.  |
+| `page.onGlobalEvent(name, listener)`                              | BTS bound handle                                                       | Subscribes to page-scoped host global events (client `sendGlobalEvent`, exposure, keyboard) and cleans up automatically on destroy. |
+| `sendMessage` / `onMessage`                                       | Same-page peer thread                                                  | Zero-envelope, fire-and-forget (`void`) delivery. Install receivers before sending; no startup buffer, ACK, or cross-type ordering. |
+| `flushElementTree(options?)`                                      | MTS after applying updates                                             | Submits the page root (not List subtrees). Forward the originating `options` on host updates even if nothing changed.               |
+| `requestNextFlush()`                                              | MTS optionless UI updates                                              | Coalesces 0-arg `flushElementTree()` calls into one `requestAnimationFrame` callback; independent of explicit `flushElementTree`.   |
+| `setDataProcessor` / `setPageDataGetter` / `page.setEventHandler` | Owning thread while alive                                              | Single-owner synchronous hooks (latest wins). Disposing restores the safe default rather than the previous owner.                   |
+| `onDestroy` / `isDestroyed`                                       | Host page lifetime                                                     | `isDestroyed()` flips to `true` before `onDestroy` callbacks run; later registrations, messages, and flushes throw.                 |
+
+## Next steps {#next-steps}
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/build-setup"
+    title="Build & Bundling Setup"
+    description="Configure Rsbuild with pluginLynx, compile-time thread guards, or build-free .lynxml IIFE scripts."
+  />
+  <NextSteps.Step
+    href="/guide/framework-integration/walkthrough"
+    title="Build a Minimal Dual-Thread Framework"
+    description="Walk through an end-to-end counter covering first-screen render, events, host updates, reload, and teardown."
+  />
+  <NextSteps.Step
+    href="/guide/framework-integration/runtime-contracts"
+    title="Runtime Contracts & Pitfalls"
+    description="Learn the flush, event-routing, data-ownership, and host-API invariants every framework adapter must uphold."
+  />
+  <NextSteps.Step
+    href="/guide/framework-integration/compatibility-and-testing"
+    title="Compatibility, Performance & Testing"
+    description="Review SDK version boundaries, instrument performance pipelines, and unit-test adapters without a device."
+  />
+</NextSteps.Root>

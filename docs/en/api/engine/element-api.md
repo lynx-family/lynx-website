@@ -5,6 +5,10 @@ overviewHeaders: [2]
 
 This section aims to introduce the [Element PAPI](/guide/spec.html#elementscomponents-element-papi) currently exposed to the front-end framework. It includes the functions of these APIs and their capability boundaries. Based on this document, the developers can develop the front-end framework. Additionally, based on this, we will discuss how the Element PAPI can be further iterated.
 
+:::tip Integrating a UI framework?
+Element PAPI covers element tree creation and mutation only. For end-to-end dual-thread bundling (`pluginLynx`), host page lifecycle (`@lynx-js/lynx-runtime`), flush contracts, and testing, see the [UI Framework Integration Guide](/guide/framework-integration/).
+:::
+
 ## Event listeners and dispatch
 
 These APIs are for framework main-thread code. [`enableEventHandleRefactor`](/api/packages/config-rsbuild-plugin/interfaces/Config#enableeventhandlerefactor) defaults to `false`. Set it explicitly to `true` in the page configuration to use this listener and dispatch flow for page events such as `tap`.

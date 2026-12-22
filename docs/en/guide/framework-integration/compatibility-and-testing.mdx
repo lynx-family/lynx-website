@@ -1,0 +1,96 @@
+---
+description: 'Host SDK compatibility boundaries, performance pipeline instrumentation, and headless unit testing for custom frameworks.'
+---
+
+import { NextSteps } from '@lynx';
+
+# Compatibility, Performance, and Testing
+
+This page covers host SDK compatibility boundaries for `@lynx-js/lynx-runtime`, how to integrate custom frameworks with Lynx's performance pipeline, and how to unit-test dual-thread adapters without a physical device.
+
+## Host SDK and Web compatibility {#host-compatibility}
+
+Upgrading the `@lynx-js/lynx-runtime` npm package does not add missing capabilities to older Native SDKs or Web hosts. Check your target host matrix against these boundaries:
+
+| Capability                                    | Native (Android / iOS / Harmony)                                                                                             | Web (`@lynx-js/web-core`)                                      |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| **Baseline**                                  | Lynx SDK 2.14+ (Fiber / `react_nodiff` bundles)                                                                              | Supported by `@lynx-js/web-core`                               |
+| **BTS `page.onDestroy()`**                    | Lynx SDK 2.14+                                                                                                               | Supported                                                      |
+| **MTS `onDestroy()`**                         | Lynx SDK 3.4+ (via `lynx.getNative()`)                                                                                       | `@lynx-js/web-core` 0.29.0+                                    |
+| **MTS `onDestroy()` fallback**                | SDK 2.14–3.3: returns an idempotent no-op disposer; `isDestroyed()` remains `false` (relying on whole-page context teardown) | Earlier hosts without `lynx.getNative()` use the same fallback |
+| **MTS live `getGlobalProps()`**               | Lynx SDK 2.14+                                                                                                               | `@lynx-js/web-core` 0.29.0+ (earlier hosts default to `{}`)    |
+| **MTS `requestNextFlush()`**                  | Lynx SDK 3.0+ (requires global `requestAnimationFrame`)                                                                      | Hosts with global `requestAnimationFrame`                      |
+| **BTS `page.onUpdateData()`**                 | Direct delivery on `REACT_NODIFF` bundles (default for `pluginLynx()` and modern `.lynxml`)                                  | Direct BTS RPC                                                 |
+| **BTS `page.setEventHandler()` return value** | Synchronous return values can be inspected by Native callbacks                                                               | One-way event RPC                                              |
+
+:::info Missing host capabilities fail fast
+Capabilities that cannot be polyfilled safely in JavaScript (such as peer context proxies for `sendMessage` / `onMessage`, or missing `requestAnimationFrame` for `requestNextFlush()`) throw explicitly instead of falling back silently.
+:::
+
+## Performance instrumentation {#performance-instrumentation}
+
+Custom frameworks can participate in Lynx's built-in timing and trace pipeline using `createPipeline()` and `markTiming()`, which normalize API differences across MTS, BTS, and SDK versions:
+
+```ts title="Instrument a framework update pipeline"
+import {
+  createPipeline,
+  flushElementTree,
+  markTiming,
+} from '@lynx-js/lynx-runtime/mts';
+
+function commitFrameworkUpdate(timingFlag?: string): void {
+  const pipeline = createPipeline({
+    pipelineOrigin: 'myFrameworkUpdate',
+    timingFlag,
+  });
+
+  markTiming(pipeline, 'diffStart');
+  applyElementPatches();
+  markTiming(pipeline, 'diffEnd');
+
+  flushElementTree({
+    pipelineOptions: pipeline,
+    timingFlag,
+  });
+}
+```
+
+- `createPipeline()` returns `undefined` when the page is destroying/destroyed or when the host does not support pipeline creation; `markTiming()` safely no-ops when passed `undefined`.
+- Passing `timingFlag` to `flushElementTree({ timingFlag })` automatically maps it to `__lynx_timing_flag` on a shallow copy without mutating your options object.
+- For trace flame-graph spans, call `lynx.performance.profileStart` / `profileEnd` / `profileMark` directly. See [Evaluating Performance](/guide/performance/monitor-performance) and [Trace](/guide/devtool/trace) for analyzing recorded timelines.
+
+## Unit testing without a device {#unit-testing}
+
+### Testing bundled ESM framework adapters {#testing-esm}
+
+You can test framework runtime adapters in Node.js with Vitest or [`@lynx-js/testing-environment`](/api/packages/testing-environment):
+
+- **Reset module state cleanly**: Because `@lynx-js/lynx-runtime/mts` treats host destruction as an irreversible terminal state, resetting a test case requires dispatching a real host destruction signal (or resetting module registries with `vi.resetModules()`) and re-initializing mocks—do not overwrite globals in place to fake a fresh page.
+- **Verify both threads and reload cycles**: Include tests for `onReload` listener cleanup (confirming retiring an entry disposes previous subscriptions), empty `onUpdateData` flushes forwarding `options`, and async callbacks guarded by `isDestroyed()`.
+
+### Testing build-free `.lynxml` scripts in `node:vm` {#testing-lynxml}
+
+When executing `.lynxml` scripts against the inlined `/iife/mts` and `/iife/bts` scripts in `node:vm`:
+
+- **MTS mock**: Provide `lynx.getEngine()`, `lynx.getJSContext()`, and `lynx.getNative()` (for `__DestroyLifetime`). Dispatch engine inputs as `{ data: [payload, options] }`, and construct `options` **inside the VM realm** (for example `vm.runInContext('({ data: [{}, { timingFlag: "t" }] })', ctx)`) so cross-realm plain-object checks in `flushElementTree(options)` pass.
+- **BTS mock**: Provide `lynx.getApp()` with `callDestroyLifetimeFun()`, `removeEventListener` on `lynx.getCoreContext()`, and `removeListener` on `lynx.getJSModule('GlobalEventEmitter')`.
+- **Teardown and async listeners**: Trigger destruction by dispatching `'__DestroyLifetime'` on `lynx.getNative()` (MTS) and calling `app.callDestroyLifetimeFun()` (BTS). Because `onMessage` and `onGlobalEvent` wrappers return `undefined` (and do not await async listeners), flush microtasks/turns before asserting async handler side effects.
+
+## AI-assisted integration {#ai-skill}
+
+`@lynx-js/lynx-runtime` ships a version-matched Agent Skill at `@lynx-js/lynx-runtime/skill` (`skills/lynx-runtime/SKILL.md`) covering ESM `/mts` & `/bts` patterns, `.lynxml` IIFE inlining rules, classic-script pitfalls, and `node:vm` test setup. Point your coding agent to that file alongside the installed package's `dist/*.d.ts` when scaffolding or migrating a framework adapter.
+
+## Next steps {#next-steps}
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/"
+    title="Back to Overview"
+    description="Review the architecture map and contract summary."
+  />
+  <NextSteps.Step
+    href="/api/packages/testing-environment"
+    title="@lynx-js/testing-environment"
+    description="Explore Lynx's headless testing environment for dual-thread unit tests."
+  />
+</NextSteps.Root>

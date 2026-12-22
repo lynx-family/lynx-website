@@ -5,6 +5,10 @@ overviewHeaders: [2]
 
 本节旨在介绍目前对前端框架暴露的 [Element PAPI](/guide/spec.html#elementscomponents-element-papi)。包括这些 API 的作用以及能力边界。方便框架开发者以此文档为基础进行开发。同时以此为基础，讨论 Element PAPI 如何进一步迭代。
 
+:::tip 正在接入前端框架？
+Element PAPI 仅涵盖元素树创建与变更。关于完整的双线程构建（`pluginLynx`）、宿主页面生命周期（`@lynx-js/lynx-runtime`）、Flush 契约与单元测试，请参阅 [前端框架接入指南](/guide/framework-integration/)。
+:::
+
 ## 事件监听与分发
 
 这组接口供框架主线程代码使用。[`enableEventHandleRefactor`](/api/packages/config-rsbuild-plugin/interfaces/Config#enableeventhandlerefactor) 默认为 `false`。要让 `tap` 等页面事件使用本文所述的监听与分发流程，请在页面配置中显式将其设为 `true`。

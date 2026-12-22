@@ -1,0 +1,103 @@
+---
+description: '基于 Lynx 双线程与 @lynx-js/lynx-runtime 接入前端框架的架构边界。'
+---
+
+import { Mermaid, NextSteps } from '@lynx';
+
+# 接入前端框架
+
+本指南面向需要将前端 UI 框架、自研 DSL 或直调 Element PAPI 的渲染器接入 Lynx 的开发者，将构建层（[`@lynx-js/rsbuild-plugin`](/api/packages/rsbuild-plugin)）、DSL 中立的宿主运行时（`@lynx-js/lynx-runtime`）与 [Element PAPI](/api/engine/element-api) 串成一条完整路径。
+
+:::warning 预览版本
+`@lynx-js/lynx-runtime` 目前处于正式 RFC 稳定前的早期预览阶段（`0.0.x`），公共 API 与行为在 `0.0.x` / `0.x` 版本间可能调整。请以实际安装版本的 `dist/*.d.ts` 与 `README.md` 为准。
+:::
+
+:::info 寻找整包应用脚手架？
+本指南面向 **UI 框架与 DSL 作者**（如 Vue、Solid、Svelte 或自定义渲染器）。如果你希望基于原生应用框架（如 Sparkling 或 Lynxtron）从零构建移动或桌面应用，请参阅[使用应用框架构建](/guide/start/build-with-app-framework)。
+:::
+
+## 架构与职责边界 {#architecture}
+
+Lynx 将宿主页面能力、元素树操作与框架语义解耦。UI 框架无需重复维护底层宿主接线或 SDK 版本分支：页面生命周期与宿主服务交给 `@lynx-js/lynx-runtime`，元素树构建与更新直接调用 Element PAPI。
+
+<Mermaid title="框架接入分层架构">
+  {`
+flowchart TB
+  App["业务应用"]
+  DSL["你的 UI 框架 / DSL<br/>（组件、状态、Diff、水合、跨线程 RPC 协议）"]
+  Runtime["@lynx-js/lynx-runtime<br/>（/mts 与 /bts 页面生命周期、数据、通信、Flush）"]
+  PAPI["Element PAPI 与直调宿主能力<br/>（__CreatePage、__CreateView、NativeModules、SelectorQuery）"]
+  Host["Lynx 引擎与宿主平台<br/>（Android、iOS、Harmony、Web、桌面端）"]
+
+App --> DSL
+DSL --> Runtime
+DSL --> PAPI
+Runtime --> Host
+PAPI --> Host
+`}
+
+</Mermaid>
+
+| 层级                            | 负责内容                                                                                                                                                                                                                                   | 交由其他层负责                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| **Lynx 引擎与宿主**             | 页面上下文寿命、布局与绘制、原生模块执行、输入分发与顺序保证                                                                                                                                                                               | 框架组件模型、响应式系统、Diff 与水合                              |
+| **`@lynx-js/lynx-runtime`**     | 页面生命周期（`onRenderPage`、`onUpdateData`、`onReload`、`onDestroy`）、`getInitData` / `getGlobalProps`、`onGlobalEvent`、`setEventHandler`、双端通信、页面级提交（`flushElementTree` / `requestNextFlush`）、性能管线与 `getSystemInfo` | 元素创建/变更、应用状态镜像、组件树、渲染调度队列与跨线程 RPC 协议 |
+| **Element PAPI 与直调宿主能力** | 元素树创建与更新（`__CreatePage`、`__CreateElement`、`__AddEvent` 等）、`NativeModules`、`SelectorQuery`、`IntersectionObserver`、定时器、`lynx.fetchBundle`、`lynx.loadScript`、`lynx.performance.profile*`                               | 页面级宿主接线与多页上下文隔离                                     |
+| **你的 UI 框架 / DSL**          | 组件模型、状态与响应式、树 Diff、水合、事件处理器注册表、跨线程补丁/RPC 协议、List 子树局部刷新以及开发期 HMR/热重载                                                                                                                       | 底层宿主引导接线与 SDK 版本分叉处理                                |
+
+## 选择双线程模式 {#thread-patterns}
+
+Lynx 在两个线程上执行 JavaScript：**主线程（MTS）**负责首屏渲染与延迟敏感的 UI 交互，**后台线程（BTS）**运行业务逻辑、异步任务与较重的状态计算（参见 [JavaScript 环境](/guide/scripting-runtime/)）。动手编写适配层前，先确定最契合你的框架的线程分工：
+
+| 模式                                      | 主线程（MTS）                                                     | 后台线程（BTS）                                                         | 适用场景                                       |
+| ----------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------- |
+| **主线程优先 / 轻量 BTS**                 | 拥有元素树、本地交互与直接更新                                    | 负责异步 I/O、定时器、原生模块与粗粒度业务状态                          | 编译型模板、Islands、Vanilla Element PAPI 页面 |
+| **双线程分工（BTS 状态 + MTS 即时首屏）** | 响应 `onRenderPage` 渲染首屏、处理即时手势、应用增量补丁          | 维护组件实例、响应式状态与副作用，向 MTS 推送 UI 补丁                   | ReactLynx、Vue Lynx 等组件框架                 |
+| **零构建 `.lynxml`（IIFE）**              | 在 `<script thread="main">` 内联 `@lynx-js/lynx-runtime/iife/mts` | 在 `<script thread="background">` 内联 `@lynx-js/lynx-runtime/iife/bts` | 无需打包器的轻量页面、原型验证或生成式 UI      |
+
+## 契约速查 {#contract-at-a-glance}
+
+`@lynx-js/lynx-runtime` 按线程严格拆分子路径导出：
+
+- **`@lynx-js/lynx-runtime`**：仅导出共享 TypeScript 类型（声明 `"sideEffects": false`）。
+- **`@lynx-js/lynx-runtime/mts`**：主线程顶层具名函数。
+- **`@lynx-js/lynx-runtime/bts`**：唯一入口 `bindPage()`，返回按页面隔离的 `BTSPageRuntime` 句柄。
+- **`@lynx-js/lynx-runtime/iife/mts` 与 `/iife/bts`**：预构建的 ES2017 经典脚本，供零构建 `.lynxml` 文档直接内联。
+
+| API                                                               | 适用线程与时机                                              | 所有权与语义                                                                                                  |
+| ----------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `bindPage()`                                                      | BTS 同步启动阶段                                            | 绑定当前页面实例；在后续所有异步回调中复用返回的句柄，避免共享 `LynxGroup` 串页。                             |
+| `getInitData()`                                                   | MTS 首次输入前激活；BTS 在 `bindPage()` 后可用              | 返回当轮初始或重载基准中纯对象与数组的隔离副本，不累积增量更新。                                              |
+| `getGlobalProps()`                                                | MTS 或 BTS 绑定句柄                                         | 零拷贝只读借用当前 `GlobalProps` 引用（默认 `{}`）；包含嵌套对象在内均不可原地修改。                          |
+| `onRenderPage` / `onUpdateData` / `onReload`                      | MTS 首次输入前；BTS 绑定句柄（`onUpdateData` / `onReload`） | 多监听通知，返回幂等 `Unsubscribe` 注销函数；不回放注册前已送达的输入。                                       |
+| `page.onGlobalEvent(name, listener)`                              | BTS 绑定句柄                                                | 订阅当前页面隔离的宿主全局事件（客户端 `sendGlobalEvent`、曝光、键盘），销毁时自动解绑。                      |
+| `sendMessage` / `onMessage`                                       | 同页对端线程                                                | 零包装单向发送（返回 `void`）。发送前须先安装接收端；无启动缓冲、ACK 或跨 `type` 有序保证。                   |
+| `flushElementTree(options?)`                                      | MTS 完成更新后                                              | 提交页面根节点（非 List 子树）。宿主更新即便无变更也必须透传原始 `options`。                                  |
+| `requestNextFlush()`                                              | MTS 无选项 UI 更新                                          | 将多次无参 `flushElementTree()` 合并到一次 `requestAnimationFrame` 回调；与显式 `flushElementTree` 相互独立。 |
+| `setDataProcessor` / `setPageDataGetter` / `page.setEventHandler` | 存活期间在所属线程安装                                      | 单所有者同步钩子（后注册覆盖前者）。注销或销毁恢复安全默认值，不回退到前任。                                  |
+| `onDestroy` / `isDestroyed`                                       | 宿主页面生命周期                                            | 进入销毁即先令 `isDestroyed()` 返回 `true`，随后执行 `onDestroy` 回调；后续注册、发消息与 Flush 均抛错。      |
+
+## 下一步 {#next-steps}
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/build-setup"
+    title="构建与打包配置"
+    description="配置 Rsbuild 与 pluginLynx、双线程编译期守卫，或零构建 .lynxml 脚本。"
+  />
+  <NextSteps.Step
+    href="/guide/framework-integration/walkthrough"
+    title="构建最小双线程框架"
+    description="通过完整计数器示例走通首屏渲染、事件交互、宿主更新、页面重载与销毁闭环。"
+  />
+  <NextSteps.Step
+    href="/guide/framework-integration/runtime-contracts"
+    title="运行时契约与常见陷阱"
+    description="掌握 Flush 纪律、事件路由、数据所有权与宿主原语直调的必守约束。"
+  />
+  <NextSteps.Step
+    href="/guide/framework-integration/compatibility-and-testing"
+    title="兼容性、性能打点与测试"
+    description="查看宿主 SDK 兼容边界、接入性能管线打点并编写无设备单元测试。"
+  />
+</NextSteps.Root>

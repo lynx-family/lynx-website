@@ -1,0 +1,273 @@
+---
+description: '逐步演示如何结合 @lynx-js/lynx-runtime 与 Element PAPI 实现最小双线程框架闭环。'
+---
+
+import { NextSteps } from '@lynx';
+import { Steps } from '@theme';
+
+# 构建最小双线程框架
+
+本教程结合 `@lynx-js/lynx-runtime` 与 Element PAPI 实现一个最小双线程计数器，完整覆盖 UI 框架适配层必须处理的页面生命周期：初始数据、首屏渲染、用户交互、宿主增量更新、原地重载与页面销毁。
+
+你也可以参考 `lynx-stack` 仓库中基于 `pluginLynx()` 的最小可运行示例 [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla)。
+
+<Steps>
+
+### 第 1 步：定义共享消息契约与线程入口 {#step-1-shared-contract}
+
+将消息名称与载荷类型放在无运行时副作用的线程中立模块中：
+
+```ts title="src/events.ts"
+export const INCREMENT_EVENT = 'counter:increment';
+export const COUNTER_PATCH_EVENT = 'counter:patch';
+
+export interface InitData {
+  initialCount?: number;
+}
+
+export interface CounterPatch {
+  count: number;
+}
+```
+
+按[构建与打包配置](./build-setup#split-entries)的约定在单入口中按线程分支：
+
+```ts title="src/index.ts"
+import { setUpBackgroundThread } from './background.js';
+import { setUpMainThread } from './main-thread.js';
+
+if (__MAIN_THREAD__) {
+  setUpMainThread();
+} else if (__BACKGROUND__) {
+  setUpBackgroundThread();
+}
+```
+
+### 第 2 步：实现主线程渲染层 {#step-2-main-thread}
+
+在主线程启动阶段、宿主送达首次输入前同步注册所有入口回调。重点留意以下三条规则：
+
+- `onRenderPage` 返回后由宿主**隐式** Flush。
+- `onUpdateData` 与 `onReload` 必须把原始 `options` 透传给 `flushElementTree(options)`——即便当次没有文本变更。
+- `onMessage` 触发的更新源自后台线程，直接调用无参 `flushElementTree()`。
+
+```ts title="src/main-thread.ts"
+import type { Unsubscribe } from '@lynx-js/lynx-runtime';
+import {
+  flushElementTree,
+  getInitData,
+  onDestroy,
+  onMessage,
+  onReload,
+  onRenderPage,
+  onUpdateData,
+  sendMessage,
+} from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import type { CounterPatch, InitData } from './events.js';
+import { COUNTER_PATCH_EVENT, INCREMENT_EVENT } from './events.js';
+import './style.css';
+
+function onTap(): void {
+  sendMessage(INCREMENT_EVENT);
+}
+
+export function setUpMainThread(): void {
+  const page = __CreatePage('0', 0);
+  const pageId = __GetElementUniqueID(page);
+  __SetClasses(page, 'page');
+
+  let button: ElementRef | undefined;
+  let counterText: ElementRef | undefined;
+
+  function setCounterLabel(count: number): void {
+    if (!counterText) {
+      return;
+    }
+    __ReplaceElements(
+      counterText,
+      [__CreateRawText(`Clicked ${count} times`)],
+      __GetChildren(counterText),
+    );
+  }
+
+  function mountPage(): void {
+    if (button || counterText) {
+      return;
+    }
+
+    const initData = getInitData<InitData>();
+    const initialCount = initData.initialCount ?? 0;
+
+    const content = __CreateView(pageId);
+    __SetClasses(content, 'content');
+    __AppendElement(page, content);
+
+    counterText = __CreateText(pageId);
+    __SetClasses(counterText, 'counter');
+    __AppendElement(
+      counterText,
+      __CreateRawText(`Clicked ${initialCount} times`),
+    );
+    __AppendElement(content, counterText);
+
+    button = __CreateView(pageId);
+    __SetClasses(button, 'button');
+    const label = __CreateText(pageId);
+    __AppendElement(label, __CreateRawText('Increment'));
+    __AppendElement(button, label);
+    __AppendElement(content, button);
+
+    // 闭包监听器运行在主线程，并将意图消息发往后台线程。
+    __AddEventListener(button, 'tap', onTap, {});
+  }
+
+  const stops: Unsubscribe[] = [
+    onRenderPage(mountPage),
+
+    onUpdateData<InitData>((data, options) => {
+      if (typeof data.initialCount === 'number') {
+        setCounterLabel(data.initialCount);
+      }
+      // 即便没有属性变更，也必须透传宿主 options。
+      flushElementTree(options);
+    }),
+
+    onReload<InitData>((_data, options) => {
+      const nextInit = getInitData<InitData>();
+      setCounterLabel(nextInit.initialCount ?? 0);
+      flushElementTree(options);
+    }),
+
+    onMessage<CounterPatch>(COUNTER_PATCH_EVENT, (patch) => {
+      if (typeof patch?.count !== 'number') {
+        return;
+      }
+      setCounterLabel(patch.count);
+      flushElementTree();
+    }),
+  ];
+
+  const stopDestroy = onDestroy(() => {
+    for (const stop of stops) {
+      stop();
+    }
+    stopDestroy();
+
+    if (button) {
+      __RemoveEventListener(button, 'tap', onTap, {});
+    }
+    button = undefined;
+    counterText = undefined;
+  });
+}
+```
+
+### 第 3 步：在后台线程绑定页面并管理状态 {#step-3-background-thread}
+
+在后台线程启动时同步调用 `bindPage()`，并在后续所有订阅、通信与异步回调中持续使用返回的 `page` 句柄：
+
+```ts title="src/background.ts"
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
+import type { CounterPatch, InitData } from './events.js';
+import { COUNTER_PATCH_EVENT, INCREMENT_EVENT } from './events.js';
+
+export function setUpBackgroundThread(): void {
+  const page = bindPage();
+  let count = page.getInitData<InitData>().initialCount ?? 0;
+
+  const stopIncrement = page.onMessage(INCREMENT_EVENT, () => {
+    count += 1;
+    page.sendMessage<CounterPatch>(COUNTER_PATCH_EVENT, { count });
+  });
+
+  const stopUpdate = page.onUpdateData<InitData>((data) => {
+    if (typeof data.initialCount === 'number') {
+      count = data.initialCount;
+    }
+  });
+
+  const stopReload = page.onReload<InitData>(() => {
+    // getInitData() 已替换为当前重载轮次的干净基准。
+    count = page.getInitData<InitData>().initialCount ?? 0;
+  });
+
+  const stopDestroy = page.onDestroy(() => {
+    stopIncrement();
+    stopUpdate();
+    stopReload();
+    stopDestroy();
+  });
+}
+```
+
+### 第 4 步：选择事件路由方式 {#step-4-event-routing}
+
+上面的示例采用 **MTS 闭包监听**（`__AddEventListener`）配合 `sendMessage`。如果你的框架需要在后台线程统一分发页面与组件事件，也可以使用**字符串 handler 直连 BTS** 链路：
+
+```ts title="替代方式：将元素事件直接路由到后台线程"
+// 主线程：使用 __AddEvent 绑定字符串 handler 名称（不要用 __AddEventListener）
+__AddEvent(button, 'bindEvent', 'tap', 'counter:tap');
+
+// 后台线程：注册单所有者事件分发器
+const stopEvents = page.setEventHandler((handlerName, event, componentId) => {
+  if (componentId !== undefined) {
+    return components.get(componentId)?.dispatch(handlerName, event);
+  }
+  return pageHandlers.get(handlerName)?.(event);
+});
+```
+
+| 事件路由方式                           | 主线程绑定 API                                          | 回调执行线程                     | 典型用途                                     |
+| -------------------------------------- | ------------------------------------------------------- | -------------------------------- | -------------------------------------------- |
+| **MTS 闭包 + `sendMessage`**           | `__AddEventListener(el, 'tap', fn, {})`                 | 先在主线程执行，按需发消息给 BTS | 主线程即时反馈、自定义批量通信协议           |
+| **字符串 handler + `setEventHandler`** | `__AddEvent(el, type, name, 'handler')` / `__SetEvents` | 后台线程分发器                   | 组件事件注册表、需要向原生返回同步结果的事件 |
+
+### 第 5 步：补充样式、构建与预览 {#step-5-build-and-preview}
+
+在 `src/main-thread.ts` 中引入基础样式表：
+
+```css title="src/style.css"
+.page {
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+  align-items: center;
+}
+
+.content {
+  align-items: center;
+  gap: 16px;
+}
+
+.counter {
+  font-size: 20px;
+}
+
+.button {
+  padding: 12px 24px;
+  border-radius: 8px;
+  background-color: #1677ff;
+}
+```
+
+运行 `rsbuild dev` 启动本地服务，或运行 `rsbuild build` 产出 `dist/main.lynx.bundle` 与 `dist/main.web.bundle`，随后在 [Lynx Explorer](/guide/start/quick-start) 或 `<lynx-view>` 中加载预览。由于直接入口未内置 HMR 客户端，重新构建后请在宿主中手动刷新页面。
+
+</Steps>
+
+## 下一步 {#next-steps}
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/runtime-contracts"
+    title="运行时契约与常见陷阱"
+    description="在扩展为完整框架前，核对 Flush、事件路由、重载与宿主原语的全部关键契约。"
+  />
+  <NextSteps.Step
+    href="/guide/framework-integration/compatibility-and-testing"
+    title="兼容性、性能打点与测试"
+    description="查看宿主 SDK 版本边界，并学习如何无设备测试框架适配层。"
+  />
+</NextSteps.Root>

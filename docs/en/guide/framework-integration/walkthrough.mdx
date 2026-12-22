@@ -1,0 +1,273 @@
+---
+description: 'Step-by-step walkthrough building a dual-thread Lynx counter with @lynx-js/lynx-runtime and Element PAPI.'
+---
+
+import { NextSteps } from '@lynx';
+import { Steps } from '@theme';
+
+# Build a Minimal Dual-Thread Framework
+
+This walkthrough builds a minimal dual-thread counter using `@lynx-js/lynx-runtime` and Element PAPI. It covers the full page lifecycle that a real UI framework adapter must handle: initial data, first-screen render, user interaction, host updates, in-place reload, and page destruction.
+
+For a minimal runnable repository example using `pluginLynx()`, see [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla) in `lynx-stack`.
+
+<Steps>
+
+### Step 1: Define the shared message contract and entry split {#step-1-shared-contract}
+
+Keep shared message names and payload types in a thread-neutral module with zero runtime side effects:
+
+```ts title="src/events.ts"
+export const INCREMENT_EVENT = 'counter:increment';
+export const COUNTER_PATCH_EVENT = 'counter:patch';
+
+export interface InitData {
+  initialCount?: number;
+}
+
+export interface CounterPatch {
+  count: number;
+}
+```
+
+Branch the single entry by thread as shown in [Build and Bundling Setup](./build-setup#split-entries):
+
+```ts title="src/index.ts"
+import { setUpBackgroundThread } from './background.js';
+import { setUpMainThread } from './main-thread.js';
+
+if (__MAIN_THREAD__) {
+  setUpMainThread();
+} else if (__BACKGROUND__) {
+  setUpBackgroundThread();
+}
+```
+
+### Step 2: Implement the main-thread renderer {#step-2-main-thread}
+
+On the main thread, register all input hooks synchronously during bootstrap before the host delivers its first input. Notice three core rules in the code below:
+
+- `onRenderPage` is flushed **implicitly** by the host when it returns.
+- `onUpdateData` and `onReload` must call `flushElementTree(options)` with the originating `options`—even when no element text changed.
+- `onMessage` updates originate from the background thread and call `flushElementTree()` with no arguments.
+
+```ts title="src/main-thread.ts"
+import type { Unsubscribe } from '@lynx-js/lynx-runtime';
+import {
+  flushElementTree,
+  getInitData,
+  onDestroy,
+  onMessage,
+  onReload,
+  onRenderPage,
+  onUpdateData,
+  sendMessage,
+} from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import type { CounterPatch, InitData } from './events.js';
+import { COUNTER_PATCH_EVENT, INCREMENT_EVENT } from './events.js';
+import './style.css';
+
+function onTap(): void {
+  sendMessage(INCREMENT_EVENT);
+}
+
+export function setUpMainThread(): void {
+  const page = __CreatePage('0', 0);
+  const pageId = __GetElementUniqueID(page);
+  __SetClasses(page, 'page');
+
+  let button: ElementRef | undefined;
+  let counterText: ElementRef | undefined;
+
+  function setCounterLabel(count: number): void {
+    if (!counterText) {
+      return;
+    }
+    __ReplaceElements(
+      counterText,
+      [__CreateRawText(`Clicked ${count} times`)],
+      __GetChildren(counterText),
+    );
+  }
+
+  function mountPage(): void {
+    if (button || counterText) {
+      return;
+    }
+
+    const initData = getInitData<InitData>();
+    const initialCount = initData.initialCount ?? 0;
+
+    const content = __CreateView(pageId);
+    __SetClasses(content, 'content');
+    __AppendElement(page, content);
+
+    counterText = __CreateText(pageId);
+    __SetClasses(counterText, 'counter');
+    __AppendElement(
+      counterText,
+      __CreateRawText(`Clicked ${initialCount} times`),
+    );
+    __AppendElement(content, counterText);
+
+    button = __CreateView(pageId);
+    __SetClasses(button, 'button');
+    const label = __CreateText(pageId);
+    __AppendElement(label, __CreateRawText('Increment'));
+    __AppendElement(button, label);
+    __AppendElement(content, button);
+
+    // Closure listener runs on MTS and forwards an intent message to BTS.
+    __AddEventListener(button, 'tap', onTap, {});
+  }
+
+  const stops: Unsubscribe[] = [
+    onRenderPage(mountPage),
+
+    onUpdateData<InitData>((data, options) => {
+      if (typeof data.initialCount === 'number') {
+        setCounterLabel(data.initialCount);
+      }
+      // Always forward host options, even if no attribute changed.
+      flushElementTree(options);
+    }),
+
+    onReload<InitData>((_data, options) => {
+      const nextInit = getInitData<InitData>();
+      setCounterLabel(nextInit.initialCount ?? 0);
+      flushElementTree(options);
+    }),
+
+    onMessage<CounterPatch>(COUNTER_PATCH_EVENT, (patch) => {
+      if (typeof patch?.count !== 'number') {
+        return;
+      }
+      setCounterLabel(patch.count);
+      flushElementTree();
+    }),
+  ];
+
+  const stopDestroy = onDestroy(() => {
+    for (const stop of stops) {
+      stop();
+    }
+    stopDestroy();
+
+    if (button) {
+      __RemoveEventListener(button, 'tap', onTap, {});
+    }
+    button = undefined;
+    counterText = undefined;
+  });
+}
+```
+
+### Step 3: Bind the page on the background thread {#step-3-background-thread}
+
+Call `bindPage()` synchronously during background bootstrap and keep the returned `page` handle for all subscriptions, messages, and async callbacks.
+
+```ts title="src/background.ts"
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
+import type { CounterPatch, InitData } from './events.js';
+import { COUNTER_PATCH_EVENT, INCREMENT_EVENT } from './events.js';
+
+export function setUpBackgroundThread(): void {
+  const page = bindPage();
+  let count = page.getInitData<InitData>().initialCount ?? 0;
+
+  const stopIncrement = page.onMessage(INCREMENT_EVENT, () => {
+    count += 1;
+    page.sendMessage<CounterPatch>(COUNTER_PATCH_EVENT, { count });
+  });
+
+  const stopUpdate = page.onUpdateData<InitData>((data) => {
+    if (typeof data.initialCount === 'number') {
+      count = data.initialCount;
+    }
+  });
+
+  const stopReload = page.onReload<InitData>(() => {
+    // getInitData() already reflects the reload round's clean baseline.
+    count = page.getInitData<InitData>().initialCount ?? 0;
+  });
+
+  const stopDestroy = page.onDestroy(() => {
+    stopIncrement();
+    stopUpdate();
+    stopReload();
+    stopDestroy();
+  });
+}
+```
+
+### Step 4: Choose your event routing path {#step-4-event-routing}
+
+The walkthrough above uses an **MTS closure listener** (`__AddEventListener`) paired with `sendMessage`. Lynx also supports a **direct string-handler route** to BTS when your framework dispatches component/page events in the background thread:
+
+```ts title="Alternative: route element events directly to BTS"
+// Main thread: bind a string handler name via __AddEvent (not __AddEventListener)
+__AddEvent(button, 'bindEvent', 'tap', 'counter:tap');
+
+// Background thread: register the single-owner event dispatcher
+const stopEvents = page.setEventHandler((handlerName, event, componentId) => {
+  if (componentId !== undefined) {
+    return components.get(componentId)?.dispatch(handlerName, event);
+  }
+  return pageHandlers.get(handlerName)?.(event);
+});
+```
+
+| Event route                            | MTS binding API                                         | Where callback runs                        | Typical use                                                       |
+| -------------------------------------- | ------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------- |
+| **MTS closure + `sendMessage`**        | `__AddEventListener(el, 'tap', fn, {})`                 | Main thread first, optional message to BTS | Instant main-thread feedback, custom batched protocols            |
+| **String handler + `setEventHandler`** | `__AddEvent(el, type, name, 'handler')` / `__SetEvents` | Background thread dispatcher               | Framework component event tables, synchronous event return values |
+
+### Step 5: Add styles, build, and preview {#step-5-build-and-preview}
+
+Add a minimal stylesheet imported from `src/main-thread.ts`:
+
+```css title="src/style.css"
+.page {
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+  align-items: center;
+}
+
+.content {
+  align-items: center;
+  gap: 16px;
+}
+
+.counter {
+  font-size: 20px;
+}
+
+.button {
+  padding: 12px 24px;
+  border-radius: 8px;
+  background-color: #1677ff;
+}
+```
+
+Run `rsbuild dev` to serve the bundle or `rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`, then load the bundle in [Lynx Explorer](/guide/start/quick-start) or `<lynx-view>`. Remember to reload the host page manually after rebuilding, as direct entries do not include an HMR client.
+
+</Steps>
+
+## Next steps {#next-steps}
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/framework-integration/runtime-contracts"
+    title="Runtime Contracts & Pitfalls"
+    description="Review the exact flush, event, reload, and host-API invariants before scaling up your framework."
+  />
+  <NextSteps.Step
+    href="/guide/framework-integration/compatibility-and-testing"
+    title="Compatibility, Performance & Testing"
+    description="Check host SDK version boundaries and learn how to test your adapter headlessly."
+  />
+</NextSteps.Root>
