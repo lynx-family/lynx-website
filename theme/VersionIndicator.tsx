@@ -1,4 +1,4 @@
-import { useLocation, useLang } from '@rspress/core/runtime';
+import { useLocation, useLang, withBase } from '@rspress/core/runtime';
 import { useI18n } from '@/hooks/use-i18n';
 import { useState, useEffect, useId } from 'react';
 import {
@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { useIfMobile } from '@/hooks/use-if-mobile';
 import { ChevronDown } from 'lucide-react';
 
-import { getLangPrefix, SITE_BASE_PREFIX } from '@route-config';
+import { getLangPrefix, siteRouting } from '@route-config';
 import versionJson from '@version-data';
 import { versionNavigation } from './version-navigation';
 
@@ -22,10 +22,12 @@ const {
   series,
   guideLabel,
   menuSource,
+  allVersionsPath,
+  switchVersionUrl,
   versions: menuVersions,
 } = versionNavigation(
   currentVersion,
-  SITE_BASE_PREFIX,
+  siteRouting.SITE_ROLE,
   versionJson.LYNX_VERSION,
 );
 const localVersions = versionJson.versions
@@ -121,16 +123,13 @@ function VersionMenu({
 
   const changeVersion = (version: string) => {
     setIsOpen(false);
-    if (version === selected) return;
-
-    const url = new URL(window.location.href);
-    url.pathname = `/${version}${pathname}`;
-    window.location.href = url.href;
+    const url = switchVersionUrl(version, pathname, window.location.href);
+    if (url) window.location.href = url;
   };
 
   const viewAllVersions = () => {
     setIsOpen(false);
-    window.open(`${menuSource ? '/next' : ''}${langPrefix}/versions`, '_blank');
+    window.open(allVersionsPath(langPrefix, withBase), '_blank', 'noopener');
   };
 
   const t = useI18n();
@@ -155,9 +154,7 @@ function VersionMenu({
           onClick={() => changeVersion(version)}
         >
           <span>
-            {version === 'current' || (role === 'archive' && version === 'next')
-              ? guideEntryLabel
-              : version}
+            {version === 'current' ? guideEntryLabel : version}
             {version === 'next' && nextDescription && (
               <span
                 id={descriptionId}

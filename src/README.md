@@ -131,26 +131,28 @@ section `since` labels express minimum requirements independently.
 Other subsites keep their own identity.
 
 [`resolveSiteRole`](./lib/versioning/site-role.ts) uses the local
-`current_version` and its matching `docs_link`. The picker uses the host's
-declared home; the OSS [route config](../shared-route-config.ts) exports
-the same decision as `SITE_ROLE`. Changing the Rspress mount or SDK pin
-does not change the role.
+`current_version` and its matching `docs_link`. The picker reads the resulting
+`siteRouting.SITE_ROLE` from the host's [route config](../shared-route-config.ts).
+Changing the Rspress mount or SDK pin does not change the role.
 
-| Role        | Local site and home | Guide trigger        | Menu data         |
-| ----------- | ------------------- | -------------------- | ----------------- |
-| Stable      | `4.3` at `/`        | `4.3`                | Shared            |
-| Development | `next` at `/next`   | `next`               | Shared            |
-| Archive     | `4.3` at `/4.3`     | `4.3 · Archived`     | Frozen local list |
-| Mainline    | `next` at `/`       | `4.3` on both mounts | Local list        |
+| Role        | Local site and home | Guide trigger        | Menu data         | All versions (English)          |
+| ----------- | ------------------- | -------------------- | ----------------- | ------------------------------- |
+| Stable      | `4.3` at `/`        | `4.3`                | Shared            | `/next/versions`                |
+| Development | `next` at `/next`   | `next`               | Shared            | `/next/versions`                |
+| Archive     | `4.3` at `/4.3`     | `4.3 · Archived`     | Frozen local list | `/versions`                     |
+| Mainline    | `next` at `/`       | `4.3` on both mounts | Local list        | `/versions` on the viewed mount |
 
 Shared menus fetch `/next/version.json` and always include the local site
-once, even during promotion or an outage. Keep this endpoint and the numbered
-routes available for older builds. Both mainline mounts select **Current
-guide (4.3)** when the Guide uses SDK 4.3.x. Archives select their own number.
-Their **Latest guide** entry opens the same page under `/next/`, keeping
-the language, query and fragment. That path reaches the maintained guide
-whether a release branch or `main` serves `/`. An archive does not need to
-fetch the shared menu or know the maintained guide's SDK series.
+once, even during promotion or an outage. Keep that endpoint, `/next/versions`
+and the numbered routes available for already published pickers. **All versions**
+opens in the reader's language: on mainline, for example, a Chinese preview page
+opens `/next/zh/versions`, while the root build opens `/zh/versions`.
+
+Both mainline mounts select **Current guide (4.3)** when the Guide uses SDK
+4.3.x. Archives select their own number. In new archive builds, **Latest guide**
+opens the same page at the root. Like switching to a numbered version, it keeps
+the language, query and fragment. Already published archives keep their existing
+links to `/next/`.
 
 ## Checks
 
