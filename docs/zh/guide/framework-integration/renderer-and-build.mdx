@@ -150,7 +150,7 @@ if (__MAIN_THREAD__) {
 
 Rsbuild 会将 `src/entry.ts` 编译**两次**——一次令 `__MAIN_THREAD__ = true`，一次令 `__BACKGROUND__ = true`——并剔除未命中的分支。把 `app.mts.ts` 与 `app.bts.ts` 拆成独立模块后，打包器才能干净裁掉另一线程的整棵依赖树（包括仅在 MTS 引入的 CSS，以及仅在 BTS 引入的框架运行时）。
 
-> 第 2 章中的 `MainThreadApp`、`BackgroundApp` 与 `FrameworkRoot` 表示框架核心与 Lynx 适配层之间的边界。完整框架工具链通常由编译器从单个用户组件产出独立的 MTS 与 BTS 模块；第 2 章会补齐极简的 `app.mts.ts` 与 `app.bts.ts` 驱动壳，让你能够直接构建并运行验证。`pluginLynx()` 直接入口默认不安装 HMR 客户端，改动代码重新构建后请在宿主中手动刷新页面。
+> 第 2 章中的 `MainThreadApp`、`BackgroundApp` 与 `FrameworkRoot` 表示框架核心与 Lynx 适配层之间的边界。完整框架工具链通常由编译器从单个用户组件产出独立的 MTS 与 BTS 模块；第 2 章会补齐极简的 `app.mts.ts` 与 `app.bts.ts` 驱动壳，让你能够直接构建并运行验证。`pluginLynx()` 直接入口默认不安装热模块替换（HMR）客户端，改动代码重新构建后请在宿主中手动刷新页面。
 
 :::tip 如何避免打包另一线程的代码
 
@@ -163,7 +163,7 @@ Rsbuild 会将 `src/entry.ts` 编译**两次**——一次令 `__MAIN_THREAD__ =
 
 ### 第 4 步：演进为框架专属 Rsbuild 插件 {#step-4-framework-plugin}
 
-原型阶段直接用 `pluginLynx()` 能最快跑通运行时适配。当你要交付完整框架工具链（JSX/SFC 编译转换、自动线程切分或自定义 HMR）时，可参考 [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin) 将 `pluginLynx()` 封装进自己的 Rsbuild 插件。关于 entry layers 隔离与单文件输出约束，详见[进阶打包与自定义 Rsbuild 插件](./production-guide#advanced-bundling)。
+原型阶段直接用 `pluginLynx()` 能最快跑通运行时适配。当你要交付完整框架工具链（JSX 或单文件组件（SFC）编译转换、自动线程切分或自定义 HMR）时，可参考 [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin) 将 `pluginLynx()` 封装进自己的 Rsbuild 插件。关于 entry layers 隔离与单文件输出约束，详见[进阶打包与自定义 Rsbuild 插件](./production-guide#advanced-bundling)。
 
 </Steps>
 
@@ -175,6 +175,6 @@ Rsbuild 会将 `src/entry.ts` 编译**两次**——一次令 `__MAIN_THREAD__ =
   <NextSteps.Step
     href="/guide/framework-integration/mounting-and-events"
     title="第 2 章：双线程挂载、补丁与事件分发"
-    description="实现 MTS 与 BTS 适配层、对齐首屏水合，并运行第一个双线程产物。"
+    description="实现 MTS 与 BTS 适配层、对齐首屏接管，并运行第一个双线程产物。"
   />
 </NextSteps.Root>

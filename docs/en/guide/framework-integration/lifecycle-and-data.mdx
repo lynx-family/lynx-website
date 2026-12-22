@@ -6,7 +6,7 @@ import { NextSteps } from '@lynx';
 
 # 3. Host Data, Reload, and Component Lifecycle
 
-In a browser SPA, the page usually owns its own data fetching and reloading simply destroys and recreates `window`. A Lynx page runs embedded inside a **native app or Web host** that actively drives the page—pushing business data updates or full resets, updating shared environment settings (`GlobalProps` such as theme or safe area), broadcasting global events, and even **reloading the page in place** without tearing down the JS context for faster navigation.
+In a browser single-page app (SPA), the page usually owns its own data fetching and reloading simply destroys and recreates `window`. A Lynx page runs embedded inside a **native app or Web host** that actively drives the page—pushing business data updates or full resets, updating shared environment settings (`GlobalProps` such as theme or safe area), broadcasting global events, and even **reloading the page in place** without tearing down the JS context for faster navigation.
 
 This chapter wires each of those host signals into `mts-adapter.ts` and `bts-adapter.ts` (each snippet notes whether to add it or replace a Chapter 2 block).
 
@@ -14,13 +14,13 @@ This chapter wires each of those host signals into `mts-adapter.ts` and `bts-ada
 
 When the host pushes new data to a live page, Lynx notifies **both** threads via `onUpdateData`. `@lynx-js/lynx-runtime` does **not** maintain your framework's live application state—always forward both `data` and `options` into your framework so it can tell incremental updates apart from full data resets (`options.resetPageData`):
 
-| Host signal                            | State update in your framework                 | Example (`{ title: 'Hi', count: 3 }` + `{ count: 0 }`) |
-| -------------------------------------- | ---------------------------------------------- | ------------------------------------------------------ |
-| `onUpdateData` (`resetPageData` falsy) | Merge `data` into existing state               | `{ title: 'Hi', count: 0 }`                            |
-| `onUpdateData` (`resetPageData: true`) | Replace framework state with `data`            | `{ count: 0 }`                                         |
-| `onReload`                             | Unmount and remount from fresh `getInitData()` | Fresh initial state from reload payload                |
+| Host signal                            | State update in your framework                 | Example (`{ label: 'Tap to sync', badge: 'NEW' }` + `{ label: 'Updated' }`) |
+| -------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------- |
+| `onUpdateData` (`resetPageData` falsy) | Merge `data` into existing state               | `{ label: 'Updated', badge: 'NEW' }`                                        |
+| `onUpdateData` (`resetPageData: true`) | Replace framework state with `data`            | `{ label: 'Updated' }`                                                      |
+| `onReload`                             | Unmount and remount from fresh `getInitData()` | Fresh initial state from reload payload                                     |
 
-Add `onUpdateData` inside `mountMainThreadAdapter` and `mountBackgroundAdapter`. On the main thread, **always call `flushElementTree(options)` with the originating `options`—even if your diff produces zero element changes**:
+Add `onUpdateData` inside `mountMainThreadAdapter` and `mountBackgroundAdapter` (also add `onUpdateData`, `onGlobalPropsChanged`, `onReload`, and `onDestroy` to the `@lynx-js/lynx-runtime/mts` import in `src/mts-adapter.ts`). On the main thread, **always call `flushElementTree(options)` with the originating `options`—even if your diff produces zero element changes**:
 
 ```ts title="src/mts-adapter.ts (add inside mountMainThreadAdapter)"
 onUpdateData((data, options) => {

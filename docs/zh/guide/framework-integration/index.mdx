@@ -6,7 +6,7 @@ import { Mermaid, NextSteps } from '@lynx';
 
 # 接入前端框架
 
-如果你在维护一个前端 UI 框架（如 Vue、Solid、Svelte、Preact）或自研 DSL，本指南先解释为什么 Web 框架不能原样跑在 Lynx 上，再手把手带你搭建一套 **Lynx 运行时与构建适配层**。
+如果你在维护 Vue、Solid、Svelte、Preact 这类前端 UI 框架或自研领域特定语言（DSL），本指南先解释为什么 Web 框架不能原样跑在 Lynx 上，再手把手带你搭建一套 **Lynx 运行时与构建适配层**。
 
 > 如果你是想用带原生路由的整包应用框架开发新 App，请参阅[使用应用框架构建](/guide/start/build-with-app-framework)（Sparkling / Lynxtron）。如果想看无框架的最小直调 Element PAPI 页面，可参考 [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla)。
 
@@ -41,7 +41,7 @@ Web UI 框架默认依赖浏览器的三个前提，但 Lynx 打破了这三个�
 
 ## 大局总览：需要适配哪四块 {#what-to-adapt}
 
-`@lynx-js/lynx-runtime` 把底层宿主接线（页面生命周期、数据、事件、双端通信、页面级 Flush 与性能管线）统一收拢成标准接口，让框架适配层只专注把自己的框架核心桥接到 Lynx：
+`@lynx-js/lynx-runtime` 把底层宿主接线（页面生命周期、数据、事件、跨线程通信、页面级 Flush 与性能管线）统一收拢成标准接口，让框架适配层只专注把自己的框架核心桥接到 Lynx：
 
 <Mermaid title="Lynx 上的 UI 框架适配层架构">
   {`
@@ -56,24 +56,22 @@ flowchart TB
   Runtime["@lynx-js/lynx-runtime（/mts 与 /bts）"]
   PAPI["Element PAPI（__CreatePage、__CreateView 等）"]
   Engine["Lynx 引擎（Android、iOS、Harmony、Web、桌面端）"]
-
-App --> Core
-Core --> BTS
-Core -.->|"首屏渲染"| MTS
-BTS --> Runtime
-MTS --> Runtime
-MTS --> HostOps
-HostOps --> PAPI
-Runtime --> Engine
-PAPI --> Engine
+  App --> Core
+  Core --> BTS
+  Core -.->|"首屏渲染"| MTS
+  BTS --> Runtime
+  MTS --> Runtime
+  MTS --> HostOps
+  HostOps --> PAPI
+  Runtime --> Engine
+  PAPI --> Engine
 `}
-
 </Mermaid>
 
 落到工程上，接入一个框架主要就是适配以下**四块内容**，正好对应本教程的四章：
 
 1. **[映射渲染原语与双线程构建](./renderer-and-build)** — 把渲染器的 DOM 操作翻译为 Element PAPI（类似 Vue `createRenderer` 或 React `HostConfig`），明确组件边界与样式模型，并用 [`pluginLynx()`](/api/packages/rsbuild-plugin) 将代码分别编入 MTS 与 BTS 入口。
-2. **[双线程挂载、补丁与事件分发](./mounting-and-events)** — 打通两个线程：主线程画出首屏，后台线程同步 `bindPage()` 隔离页面并水合组件树，通过 `sendMessage` / `onMessage` 与 `flushElementTree` 同步补丁，配置事件分发（`setEventHandler` vs `__AddEventListener`），并跑通一个最小驱动壳。
+2. **[双线程挂载、补丁与事件分发](./mounting-and-events)** — 打通两个线程：主线程画出首屏，后台线程同步 `bindPage()` 隔离页面并认领首屏元素树，通过 `sendMessage` / `onMessage` 与 `flushElementTree` 同步补丁，配置事件分发（`setEventHandler` vs `__AddEventListener`），并跑通一个最小驱动壳。
 3. **[宿主数据、重载与组件生命周期](./lifecycle-and-data)** — 把宿主推送更新（`onUpdateData` 含 `resetPageData`）、只读 `GlobalProps`、原地重载（`onReload`）、全局宿主事件（`onGlobalEvent`）与销毁清理（`onDestroy` / `isDestroyed()`）接入框架根实例。
 4. **[生产上线准备](./production-guide)** — 分层核对 SDK、构建与 PAPI 兼容性、为框架 Diff/Commit 接入性能管线、编写无设备单测、避开直调宿主原语陷阱，以及按需扩展自定义 Rsbuild 插件或零构建 `.lynxml`。
 

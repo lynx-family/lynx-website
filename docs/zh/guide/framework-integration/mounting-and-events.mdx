@@ -7,9 +7,9 @@ import { Steps } from '@theme';
 
 # 2. 双线程挂载、补丁与事件分发
 
-在 Web 上，组件可以直接持有 DOM 节点引用、原地修改属性，然后等待浏览器下一帧自动重绘。在 Lynx 中，组件状态与异步逻辑运行在**后台线程（BTS）**，Element PAPI 运行在**主线程（MTS）**，且两个线程之间无法共享 JavaScript 对象或闭包。
+在 Web 上，组件可以直接持有 DOM 节点引用、原地修改属性，然后等待浏览器下一帧自动重绘。在 Lynx 中，组件状态与异步逻辑运行在**后台线程**（BTS），Element PAPI 运行在**主线程**（MTS），且两个线程之间无法共享 JavaScript 对象或闭包。
 
-正因如此，Lynx 框架适配层比 Web 多出三件事：一套跨线程传递 Diff 的**序列化补丁协议**、把内存树修改交给排版绘制的**显式 `flushElementTree()`**，以及在共享 `LynxGroup` 中锁定当前页面的**同步 `bindPage()` 句柄**。本章实现双端适配层并端到端跑通。
+正因如此，Lynx 框架适配层比 Web 多出三件事：一套跨线程传递 Diff 的**序列化补丁协议**、把内存树修改交给排版绘制的**显式 `flushElementTree()`**，以及在共享 `LynxGroup` 中锁定当前页面的**同步 `bindPage()` 句柄**。本章实现双线程适配层并端到端跑通。
 
 ## 一次框架更新的完整流转 {#update-cycle}
 
@@ -19,16 +19,14 @@ sequenceDiagram
   participant User as 用户
   participant MTS as 主线程适配层（Element PAPI）
   participant BTS as 后台线程适配层（框架核心）
-
-Note over MTS,BTS: 启动：MTS 画出首屏（onRenderPage）；BTS 水合组件树（bindPage）
-User->>MTS: 触发元素事件（如 tap）
-MTS->>BTS: 通过 setEventHandler 路由 handlerId + event
-BTS->>BTS: 组件事件回调执行逻辑/异步任务并 Diff
-BTS->>MTS: page.sendMessage('framework:patch', ops)
-MTS->>MTS: 通过 hostOps 执行 applyOps(ops) + flushElementTree()
-MTS-->>User: 原生界面刷新
+  Note over MTS,BTS: 启动：MTS 画出首屏（onRenderPage）；BTS 认领元素树（bindPage）
+  User->>MTS: 触发元素事件（如 tap）
+  MTS->>BTS: 通过 setEventHandler 路由 handlerId + event
+  BTS->>BTS: 组件事件回调执行逻辑/异步任务并 Diff
+  BTS->>MTS: sendMessage 推送 framework:patch 补丁
+  MTS->>MTS: 通过 hostOps 执行 applyOps + flushElementTree
+  MTS-->>User: 原生界面刷新
 `}
-
 </Mermaid>
 
 <Steps>
@@ -155,35 +153,39 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
 - **分清隐式与显式 Flush**：`onRenderPage` 返回时宿主自动 Flush；其余所有更新都停留在内存树，直到调用 `flushElementTree()` 才会提交（且调用返回只代表提交请求已发出，不表示布局或绘制完成）。
 - **子树释放与叶子 `setText` 约定**：由于 `remove` 只从 `nodes` 删除 `item.childId`，卸载子树时 BTS Reconciler 须按**后序遍历**（先子节点后父节点）发出 `remove` 并清理对应事件注册，避免 `nodes` 残留已脱离页面的后代引用。`setText` 会替换目标节点的全部子节点，仅用于不包含其他受管子节点的 `<text>` 叶子元素。
 
-#### 对齐首屏渲染与 BTS 水合 {#first-screen-alignment}
+#### 对齐首屏渲染与 BTS 接管 {#first-screen-alignment}
 
 编写后台适配层之前，先明确框架如何在双线程之间对齐初始元素树，避免 BTS 重复创建 MTS 已建好的节点：
 
-| 方案                    | 首屏如何工作                                                                                                                                          | 权衡取舍                                                                                            |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| **BTS 驱动首屏**        | `onRenderPage` 留空；BTS 挂载时单源分配全部节点 ID，并通过 `PATCH_MESSAGE` 发出首屏 `PatchOp[]`。                                                     | 实现最简（无需水合对齐）；首屏需等待 BTS 启动。                                                     |
-| **MTS 首屏 + BTS 水合** | MTS 在 `onRenderPage` 中用确定性 ID（或编译模板）先画首屏；BTS 建立同构逻辑节点与事件表，**不重复发送**初始 `create` / `append`，仅推送后续增量补丁。 | 无需等待 BTS 启动即可生成首屏（ReactLynx 与 Vue Lynx 采用此模式）；需要确定性 ID 分配或编译器支持。 |
+| 方案                    | 首屏如何工作                                                                                                                                              | 权衡取舍                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **BTS 驱动首屏**        | `onRenderPage` 留空；BTS 挂载时单源分配全部节点 ID，并通过 `PATCH_MESSAGE` 发出首屏 `PatchOp[]`。                                                         | 实现最简（无需接管对齐）；首屏需等待 BTS 启动。                                                     |
+| **MTS 首屏 + BTS 接管** | MTS 在 `onRenderPage` 中用确定性 ID（或编译模板）先画首屏；BTS 认领对应逻辑节点 ID 与事件表，**不重复发送**初始 `create` / `append`，仅推送后续增量补丁。 | 无需等待 BTS 启动即可生成首屏（ReactLynx 与 Vue Lynx 采用此模式）；需要确定性 ID 分配或编译器支持。 |
 
-本教程采用 **MTS 首屏 + BTS 水合**，其具体操作序列如下：
+BTS 接管（认领）与 Web SSR Hydration 的相似之处在于“跳过初始节点创建、直接复用已有树”，但执行时机与接管后的生命周期截然不同：Lynx 的首屏由 MTS 在端侧直接建出活的原生元素树（且已在 `onRenderPage` 阶段绑定好事件 `handlerId`），而 BTS 在另一条隔离线程中认领节点 ID 与事件表，全程不直接遍历或操作原生元素，后续所有变更都通过序列化补丁发回 MTS。
+
+在下面第 5 步实现的 **MTS 首屏 + BTS 接管**模型中，完整操作序列如下：
 
 ```text
 MTS onRenderPage（首屏）
   create(1, 'view') -> class(1, 'card') -> append(0, 1)
-  create(2, 'text') -> setText(2, 'Status: idle') -> event(2, 'tap', 'h_sync') -> append(1, 2)
+  create(2, 'text') -> class(2, 'action') -> setText(2, 'Tap to sync')
+                    -> event(2, 'tap', 'h_sync') -> append(1, 2)
 
-BTS mountRoot（仅水合——不重复发送首屏 PatchOp）
-  基于同一初始输入建立逻辑节点映射 { 1, 2 }
-  在事件表中注册 'h_sync' -> onSync
+BTS mountRoot（仅认领已有节点——不重复发送首屏 PatchOp）
+  基于同一 initData 认领逻辑节点映射 { 1, 2 }
+  在事件表中注册 'h_sync' -> 发起异步同步
 
-用户点击节点 2 后（后续更新）
-  BTS 发送：[ { op: 'setText', id: 2, value: 'Status: synced (1)' } ]
+用户点击节点 2 后（后续增量更新）
+  BTS 立即发送：[ { op: 'setText', id: 2, value: 'Syncing...' } ]
+  异步完成后发送：[ { op: 'setText', id: 2, value: 'Synced (1)' } ]
 ```
 
-> 生产中需留意两件事：(1) BTS 的 `page.getInitData()` 会把动态宿主数据叠加在模板静态 `initData` 之上，因此首屏输入应保持双端确定一致；(2) 宿主下发更新时应约定由哪一侧负责产出 UI 补丁（例如统一由 BTS `onCommit` 或 MTS `diffHostUpdate` 产出），避免两端并发修改产生状态分叉。
+> 生产中需留意两件事：(1) BTS 的 `page.getInitData()` 会把动态宿主数据叠加在模板静态 `initData` 之上，因此首屏输入应在双线程间保持确定一致；(2) 宿主下发更新时应约定由哪一侧负责产出 UI 补丁（例如统一由 BTS `onCommit` 或 MTS `diffHostUpdate` 产出），避免两线程并发修改产生状态分叉。
 
 ### 第 3 步：实现后台线程适配层 {#step-3-bts-adapter}
 
-在后台线程启动阶段**同步**调用 `bindPage()`，水合框架根实例，把框架 Commit 产出的补丁推给主线程，并将框架的事件注册表接到 `page.setEventHandler(...)`：
+在后台线程启动阶段**同步**调用 `bindPage()`，将首屏状态接入并认领为框架根实例，把框架 Commit 产出的补丁推给主线程，并将框架的事件注册表接到 `page.setEventHandler(...)`：
 
 ```ts title="src/bts-adapter.ts"
 import type { BTSUpdateOptions } from '@lynx-js/lynx-runtime';
@@ -299,7 +301,7 @@ import type { BackgroundApp } from './bts-adapter.js';
 
 export const backgroundApp: BackgroundApp = {
   mountRoot({ initData, onCommit }) {
-    // 水合与 MTS 首屏一致的状态——不重复发送初始 create / append。
+    // 认领与 MTS 首屏一致的初始状态——不重复发送初始 create / append。
     let state = { ...initData };
     let syncCount = 0;
     let active = true;
@@ -367,9 +369,9 @@ __AddEventListener(el, 'tap', (e) => handleGesture(e), {});
 __AddEventListener(el, 'tap', 'h_42', {});
 ```
 
-如果框架需要使用 `__AddEventListener` 监听页面事件，请安装 `@lynx-js/config-rsbuild-plugin` 并启用 `pluginLynxConfig({ enableEventHandleRefactor: true })`（Native 端要求 Lynx SDK 3.5+）。
+如果框架需要使用 `__AddEventListener` 监听页面事件，请安装 `@lynx-js/config-rsbuild-plugin` 并启用 `pluginLynxConfig({ enableEventHandleRefactor: true })`（原生端要求 Lynx SDK 3.5+）。
 
-`page.setEventHandler` 是**单所有者同步钩子**：后注册覆盖前者；注销后处理器会返回 `undefined`，不会回退到前任所有者。返回 Promise 不会被等待，`false` 仅作普通数据（Native 回调可读取返回值，Web 派发为单向）。页面事件的 `componentId` 为 `undefined`，组件事件保留原始字符串（含 `""`）。
+`page.setEventHandler` 是**单所有者同步钩子**：后注册覆盖前者；注销后处理器会返回 `undefined`，不会回退到前任所有者。返回 Promise 不会被等待，`false` 仅作普通数据（原生回调可读取返回值，Web 派发为单向）。页面事件的 `componentId` 为 `undefined`，组件事件保留原始字符串（含 `""`）。
 :::
 
 ## 跨线程通信与高频 Flush {#messaging-and-flushing}
@@ -378,7 +380,7 @@ __AddEventListener(el, 'tap', 'h_42', {});
 
 - **直传载荷**：`onMessage(type, (data) => ...)` 直接收到 `data`（而非 `{ type, data }`）。
 - **单向无回执**：`sendMessage` 返回 `void`，不对对端注册 `onMessage` 之前发出的消息做启动缓冲，也不保证不同 `type` 之间的跨通道顺序。
-- **协议留在框架层**：请在启动期先安装 `onMessage`；批量合并、水合前队列或 Promise RPC 由框架层按需封装。
+- **协议留在框架层**：请在启动期先安装 `onMessage`；批量合并、启动期缓冲队列或 Promise 请求/响应封装由框架层按需实现。
 
 ### 用 `requestNextFlush()` 合并主线程更新 {#request-next-flush}
 
@@ -393,7 +395,7 @@ __AddEventListener(el, 'tap', 'h_42', {});
 
 ## 本章小结 {#summary}
 
-至此，你的框架适配层已经打通双线程挂载与水合、序列化补丁执行、显式 Flush 与事件分发，并且可以在本地跑通验证。下一章我们把宿主下发的数据更新、`GlobalProps`、原地重载、全局事件与销毁清理接入适配层。
+至此，你的框架适配层已经打通双线程首屏渲染与接管、序列化补丁执行、显式 Flush 与事件分发，并且可以在本地跑通验证。下一章我们把宿主下发的数据更新、`GlobalProps`、原地重载、全局事件与销毁清理接入适配层。
 
 <NextSteps.Root>
   <NextSteps.Step

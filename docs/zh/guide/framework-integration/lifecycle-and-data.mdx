@@ -6,7 +6,7 @@ import { NextSteps } from '@lynx';
 
 # 3. 宿主数据、重载与组件生命周期
 
-在浏览器 SPA 里，页面通常自己拉取数据，刷新页面就是直接销毁并重建整个 `window`。而 Lynx 页面嵌在 **Native App 或 Web 宿主**中运行，宿主会主动驱动页面——下发业务数据更新或全量重置、变更主题/安全区等共享环境属性（`GlobalProps`）、广播全局事件，甚至为了快速切页在**不销毁 JS 上下文的情况下原地重载页面**。
+在浏览器单页应用（SPA）里，页面通常自己拉取数据，刷新页面就是直接销毁并重建整个 `window`。而 Lynx 页面嵌在**原生 App 或 Web 宿主**中运行，宿主会主动驱动页面——下发业务数据更新或全量重置、变更主题/安全区等共享环境属性（`GlobalProps`）、广播全局事件，甚至为了快速切页在**不销毁 JS 上下文的情况下原地重载页面**。
 
 本章把这些宿主信号逐一接入 `mts-adapter.ts` 与 `bts-adapter.ts`（每段代码均标明了是追加还是替换第 2 章中的对应位置）。
 
@@ -14,13 +14,13 @@ import { NextSteps } from '@lynx';
 
 宿主向已打开页面推送新数据时，Lynx 会通过 `onUpdateData` 分别通知**两个**线程。`@lynx-js/lynx-runtime` **不会**替框架维护最新业务状态——务必同时把 `data` 和 `options` 传入框架，使框架能区分增量合并与全量重置（`options.resetPageData`）：
 
-| 宿主信号                                 | 框架状态处理                                  | 示例（原 `{ title: 'Hi', count: 3 }` + 新 `{ count: 0 }`） |
-| ---------------------------------------- | --------------------------------------------- | ---------------------------------------------------------- |
-| `onUpdateData`（`resetPageData` 为假值） | 将 `data` 合并入现有状态                      | `{ title: 'Hi', count: 0 }`                                |
-| `onUpdateData`（`resetPageData: true`）  | 用 `data` 替换现有状态                        | `{ count: 0 }`                                             |
-| `onReload`                               | 卸载旧根实例，并用新 `getInitData()` 重新挂载 | 按重载载荷重建初始状态                                     |
+| 宿主信号                                 | 框架状态处理                                  | 示例（原 `{ label: 'Tap to sync', badge: 'NEW' }` + 新 `{ label: 'Updated' }`） |
+| ---------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------- |
+| `onUpdateData`（`resetPageData` 为假值） | 将 `data` 合并入现有状态                      | `{ label: 'Updated', badge: 'NEW' }`                                            |
+| `onUpdateData`（`resetPageData: true`）  | 用 `data` 替换现有状态                        | `{ label: 'Updated' }`                                                          |
+| `onReload`                               | 卸载旧根实例，并用新 `getInitData()` 重新挂载 | 按重载载荷重建初始状态                                                          |
 
-在 `mountMainThreadAdapter` 与 `mountBackgroundAdapter` 中添加 `onUpdateData`。在主线程上，**即便 Diff 结果没有任何节点变更，也必须携带原始 `options` 调用 `flushElementTree(options)`**：
+在 `mountMainThreadAdapter` 与 `mountBackgroundAdapter` 中添加 `onUpdateData`（并从 `@lynx-js/lynx-runtime/mts` 补充导入 `onUpdateData`、`onGlobalPropsChanged`、`onReload` 与 `onDestroy`）。在主线程上，**即便 Diff 结果没有任何节点变更，也必须携带原始 `options` 调用 `flushElementTree(options)`**：
 
 ```ts title="src/mts-adapter.ts（追加在 mountMainThreadAdapter 内）"
 onUpdateData((data, options) => {
@@ -199,6 +199,6 @@ queueMicrotask(() => {
   <NextSteps.Step
     href="/guide/framework-integration/production-guide"
     title="第 4 章：生产上线准备"
-    description="核对 SDK 兼容性、为框架 Diff 接入性能管线、编写无设备单测并了解 .lynxml。"
+    description="核对 SDK 兼容性、为框架 Diff 接入性能管线、编写无设备单测与进阶打包方案。"
   />
 </NextSteps.Root>

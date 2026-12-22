@@ -19,16 +19,14 @@ sequenceDiagram
   participant User
   participant MTS as Main Thread Adapter (Element PAPI)
   participant BTS as Background Thread Adapter (Framework Core)
-
-Note over MTS,BTS: Startup: MTS paints first screen (onRenderPage); BTS hydrates component tree (bindPage)
-User->>MTS: Triggers element event (e.g. tap)
-MTS->>BTS: Routes handlerId + event via setEventHandler
-BTS->>BTS: Component handler runs logic / async work & diffs
-BTS->>MTS: page.sendMessage('framework:patch', ops)
-MTS->>MTS: applyOps(ops) via hostOps + flushElementTree()
-MTS-->>User: Native UI updates
+  Note over MTS,BTS: Startup: MTS paints first screen (onRenderPage); BTS adopts initial tree (bindPage)
+  User->>MTS: Triggers element event (e.g. tap)
+  MTS->>BTS: Routes handlerId + event via setEventHandler
+  BTS->>BTS: Component handler runs logic / async work & diffs
+  BTS->>MTS: sendMessage pushes framework:patch ops
+  MTS->>MTS: applyOps(ops) via hostOps + flushElementTree()
+  MTS-->>User: Native UI updates
 `}
-
 </Mermaid>
 
 <Steps>
@@ -155,35 +153,39 @@ Keep these main-thread and protocol rules in mind:
 - **Implicit vs. explicit flush**: `onRenderPage` flushes automatically on return. Outside `onRenderPage`, mutations stay in memory until you call `flushElementTree()` (returning only confirms the request was submitted—not that layout or paint has finished).
 - **Subtree cleanup and leaf `setText`**: Because `remove` deletes only `item.childId` from `nodes`, your BTS reconciler must emit `remove` in **post-order** (children before parent) and clear their event registrations so detached descendants are not leaked in `nodes`. Use `setText` only on leaf `<text>` elements with no other managed children.
 
-#### Aligning first-screen rendering with BTS hydration {#first-screen-alignment}
+#### Aligning first-screen rendering with BTS handover {#first-screen-alignment}
 
 Before writing the background adapter, choose how your framework aligns the initial tree across both threads so BTS does not duplicate elements already created on MTS:
 
-| Approach                             | How initial render works                                                                                                                                                                                                              | Trade-off                                                                                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **BTS-driven initial render**        | Leave `onRenderPage` empty; BTS allocates all node IDs on mount and sends the first `PatchOp[]` via `PATCH_MESSAGE`.                                                                                                                  | Simplest to implement (no hydration alignment); first screen waits for BTS bootstrap.                                                        |
-| **MTS first screen + BTS hydration** | MTS paints the first screen in `onRenderPage` with deterministic IDs (or compiled templates); BTS initializes its matching logical nodes and event handlers **without** re-emitting `create` / `append`, then sends only later diffs. | Renders the first screen without waiting for BTS (used by ReactLynx and Vue Lynx); requires deterministic ID assignment or compiler support. |
+| Approach                                       | How initial render works                                                                                                                                                                                                             | Trade-off                                                                                                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **BTS-driven initial render**                  | Leave `onRenderPage` empty; BTS allocates all node IDs on mount and sends the first `PatchOp[]` via `PATCH_MESSAGE`.                                                                                                                 | Simplest to implement (no handover alignment); first screen waits for BTS bootstrap.                                                         |
+| **MTS first screen + BTS handover (adoption)** | MTS paints the first screen in `onRenderPage` with deterministic IDs (or compiled templates); BTS adopts those logical node IDs and builds its event table **without** re-emitting `create` / `append`, then sends only later diffs. | Renders the first screen without waiting for BTS (used by ReactLynx and Vue Lynx); requires deterministic ID assignment or compiler support. |
 
-In the **MTS first screen + BTS hydration** model used below, the operation timeline looks like this:
+Although BTS adoption resembles Web SSR hydration in skipping initial element creation, the execution model differs: MTS builds the live native element tree directly on the device (and already attaches event `handlerId`s during `onRenderPage`), while BTS initializes its logical component tree on a separate isolated thread without touching native elements directly—communicating all subsequent updates through serialized patches.
+
+In the **MTS first screen + BTS handover** model implemented in Step 5 below, the exact operation sequence looks like this:
 
 ```text
 MTS onRenderPage (first screen)
   create(1, 'view') -> class(1, 'card') -> append(0, 1)
-  create(2, 'text') -> setText(2, 'Status: idle') -> event(2, 'tap', 'h_sync') -> append(1, 2)
+  create(2, 'text') -> class(2, 'action') -> setText(2, 'Tap to sync')
+                    -> event(2, 'tap', 'h_sync') -> append(1, 2)
 
-BTS mountRoot (hydration only—no initial PatchOps sent)
-  builds logical node map { 1, 2 } from the same initial input
-  registers event handler 'h_sync' -> onSync
+BTS mountRoot (adoption only—no initial PatchOps sent)
+  adopts logical node IDs { 1, 2 } from the same initData
+  registers event handler 'h_sync' -> async sync workflow
 
-After user taps node 2 (subsequent update)
-  BTS emits: [ { op: 'setText', id: 2, value: 'Status: synced (1)' } ]
+After user taps node 2 (subsequent incremental updates)
+  BTS emits immediately: [ { op: 'setText', id: 2, value: 'Syncing...' } ]
+  BTS emits after async: [ { op: 'setText', id: 2, value: 'Synced (1)' } ]
 ```
 
 > Two details matter in production: (1) on BTS, `page.getInitData()` overlays dynamic host data onto static template `initData`, so keep first-screen inputs deterministic across threads; (2) pick one thread to generate UI patches on host updates (for example BTS `onCommit`, or MTS `diffHostUpdate`—avoid conflicting patches from both).
 
 ### Step 3: Implement the background-thread adapter {#step-3-bts-adapter}
 
-On the background thread, call `bindPage()` **synchronously** during bootstrap, hydrate your framework's root instance, forward committed patches to MTS, and wire your framework's event registry into `page.setEventHandler(...)`:
+On the background thread, call `bindPage()` **synchronously** during bootstrap, adopt the initial screen state into your framework's root instance, forward committed patches to MTS, and wire your framework's event registry into `page.setEventHandler(...)`:
 
 ```ts title="src/bts-adapter.ts"
 import type { BTSUpdateOptions } from '@lynx-js/lynx-runtime';
@@ -299,7 +301,7 @@ import type { BackgroundApp } from './bts-adapter.js';
 
 export const backgroundApp: BackgroundApp = {
   mountRoot({ initData, onCommit }) {
-    // Hydrate state matching the MTS first screen—do not re-emit initial create/append ops.
+    // Adopt state matching the MTS first screen—do not re-emit initial create/append ops.
     let state = { ...initData };
     let syncCount = 0;
     let active = true;
@@ -378,7 +380,7 @@ To use `__AddEventListener` for page events, install `@lynx-js/config-rsbuild-pl
 
 - **Direct payload**: `onMessage(type, (data) => ...)` delivers `data` directly (not `{ type, data }`).
 - **Fire-and-forget**: `sendMessage` returns `void`, does not buffer messages sent before the peer calls `onMessage`, and does not guarantee ordering across different `type` names.
-- **Protocol lives in your framework**: Install `onMessage` during startup, and implement batching, hydration queues, or Promise RPC in your framework layer if needed.
+- **Protocol lives in your framework**: Install `onMessage` during startup, and implement batching, startup buffering, or Promise request/response helpers in your framework layer if needed.
 
 ### Coalescing main-thread updates with `requestNextFlush()` {#request-next-flush}
 
@@ -393,7 +395,7 @@ If your framework supports main-thread script or worklet callbacks for scroll, a
 
 ## What you have so far {#summary}
 
-Your framework adapter now mounts and hydrates across both threads, applies serialized patches via `hostOps`, flushes updates, and dispatches component events—and you can run and verify it locally. In Chapter 3, we connect host-driven data updates, `GlobalProps`, in-place reloads, global events, and teardown into your adapter.
+Your framework adapter now mounts and hands over the first screen across both threads, applies serialized patches via `hostOps`, flushes updates, and dispatches component events—and you can run and verify it locally. In Chapter 3, we connect host-driven data updates, `GlobalProps`, in-place reloads, global events, and teardown into your adapter.
 
 <NextSteps.Root>
   <NextSteps.Step

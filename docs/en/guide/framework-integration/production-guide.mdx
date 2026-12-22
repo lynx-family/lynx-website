@@ -6,7 +6,7 @@ import { NextSteps } from '@lynx';
 
 # 4. Production Readiness
 
-This chapter is split into two parts: **essentials before shipping** (compatibility, performance instrumentation, headless unit tests) and **optional advanced topics** (direct host API caveats, custom Rsbuild plugins, build-free `.lynxml` delivery, and AI-assisted integration).
+This chapter is split into two parts: **essentials before shipping** (compatibility, performance instrumentation, headless unit tests) and **optional advanced topics** (direct host API caveats, custom Rsbuild plugins, and build-free `.lynxml` delivery).
 
 ## Before you ship {#before-you-ship}
 
@@ -18,15 +18,15 @@ Upgrading `@lynx-js/lynx-runtime` on npm does not add missing host capabilities 
 2. **Default build output (`pluginLynx()`)**: Direct entries default to `engineVersion: '3.2'`, so your host Lynx Engine version must be `>=` the bundle's `engineVersion`.
 3. **Optional Element PAPI features**: `__AddEventListener` requires Native SDK **3.4+**, and its `enableEventHandleRefactor` page flag requires **3.5+** (only needed if you bind main-thread event closures).
 
-| Capability                               | Native (Android / iOS / Harmony)                                                            | Web (`@lynx-js/web-core`)                             |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| **Runtime baseline**                     | Lynx SDK 2.14+ (Fiber / `react_nodiff` bundles)                                             | Supported                                             |
-| **BTS `page.onDestroy()`**               | Lynx SDK 2.14+                                                                              | Supported                                             |
-| **MTS `onDestroy()`**                    | Lynx SDK 3.4+ (2.14–3.3 safely degrade to a no-op disposer; `isDestroyed()` stays `false`)  | `0.29.0+` (earlier hosts use the same no-op fallback) |
-| **MTS live `getGlobalProps()`**          | Lynx SDK 2.14+                                                                              | `0.29.0+` (earlier hosts default to `{}`)             |
-| **MTS `requestNextFlush()`**             | Lynx SDK 3.0+ (requires global `requestAnimationFrame`)                                     | Hosts with `requestAnimationFrame`                    |
-| **BTS `page.onUpdateData()`**            | Direct delivery on `REACT_NODIFF` bundles (default for `pluginLynx()` and modern `.lynxml`) | Direct BTS RPC                                        |
-| **BTS `setEventHandler()` return value** | Native callbacks can read synchronous return values                                         | One-way event RPC                                     |
+| Capability                               | Native (Android / iOS / Harmony)                                                           | Web (`@lynx-js/web-core`)                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| **Runtime baseline**                     | Lynx SDK 2.14+ (Element PAPI bundles)                                                      | Supported                                             |
+| **BTS `page.onDestroy()`**               | Lynx SDK 2.14+                                                                             | Supported                                             |
+| **MTS `onDestroy()`**                    | Lynx SDK 3.4+ (2.14–3.3 safely degrade to a no-op disposer; `isDestroyed()` stays `false`) | `0.29.0+` (earlier hosts use the same no-op fallback) |
+| **MTS live `getGlobalProps()`**          | Lynx SDK 2.14+                                                                             | `0.29.0+` (earlier hosts default to `{}`)             |
+| **MTS `requestNextFlush()`**             | Lynx SDK 3.0+ (requires global `requestAnimationFrame`)                                    | Hosts with `requestAnimationFrame`                    |
+| **BTS `page.onUpdateData()`**            | Direct delivery on Element PAPI bundles (default for `pluginLynx()` and modern `.lynxml`)  | Direct BTS delivery                                   |
+| **BTS `setEventHandler()` return value** | Native callbacks can read synchronous return values                                        | One-way event dispatch                                |
 
 :::info Missing capabilities fail fast
 Active capabilities that cannot be emulated safely in JavaScript (such as missing peer context proxies for `sendMessage` / `onMessage`, or missing `requestAnimationFrame` for `requestNextFlush()`) throw explicitly rather than failing silently.
@@ -95,12 +95,12 @@ When compiling direct entries with `pluginLynx()` (as in Chapter 1), keep these 
 
 - **One file per thread**: Each thread must emit one self-contained JS file (no shared chunks, `dependOn`, or async dynamic `import()`; set `performance.chunkSplit.strategy: 'all-in-one'` if needed).
 - **Single Runtime instance**: Ensure your bundler does not duplicate `@lynx-js/lynx-runtime` within a thread so all subscriptions share one registry.
-- **Defaults**: Direct entries encode in `react_nodiff` mode (the Fiber / Element PAPI format—it does **not** bundle React), default to `engineVersion: '3.2'`, omit HMR/live-reload, and leave polyfills off unless you install `core-js` and configure `output.polyfill`.
+- **Defaults**: Direct entries target the engine's Element PAPI bundle format (without bundling React), default to `engineVersion: '3.2'`, omit HMR/live-reload, and leave polyfills off unless you install `core-js` and configure `output.polyfill`.
 - **Wrapping `pluginLynx()` in a dedicated framework plugin**: Once your framework needs compiler transforms (SFC/JSX compilation, automatic thread splitting, or custom HMR), wrap `pluginLynx()` inside your own Rsbuild plugin (similar to [`pluginReactLynx`](/api/packages/react-rsbuild-plugin)) and claim custom entry layers. Keep direct Vanilla entries and framework-plugin entries in separate Rsbuild environments.
 
 ### Build-free `.lynxml` documents (IIFE) {#build-free-lynxml}
 
-Build-free `.lynxml` documents have no bundler or ESM `import`. Inline the verbatim ES2017 scripts `@lynx-js/lynx-runtime/iife/mts` (`dist/iife/mts.js`) and `@lynx-js/lynx-runtime/iife/bts` (`dist/iife/bts.js`) at the top of `<script thread="main">` and `<script thread="background">`—never load the runtime via blocking `lynx.fetchBundle(...).wait(...)`. Each script exposes a script-scoped `var LynxRuntime`:
+Build-free `.lynxml` documents have no bundler or ESM `import`. Inline the prebuilt Immediately Invoked Function Expression (IIFE) ES2017 scripts `@lynx-js/lynx-runtime/iife/mts` (`dist/iife/mts.js`) and `@lynx-js/lynx-runtime/iife/bts` (`dist/iife/bts.js`) verbatim at the top of `<script thread="main">` and `<script thread="background">`—never load the runtime via blocking `lynx.fetchBundle(...).wait(...)`. Each script exposes a script-scoped `var LynxRuntime`:
 
 ```xml
 <!doctype lynx>
@@ -157,6 +157,10 @@ const btsContext = vm.createContext({
 
 - **Construct `options` inside the VM realm**: Dispatch `{ data: [payload, options] }` built inside the VM (for example `vm.runInContext('({ data: [{}, { timingFlag: "t" }] })', mtsContext)`) so plain-object handling stays consistent across runtime versions and realms.
 - **Flush microtasks for async listeners**: `onMessage` and `onGlobalEvent` wrappers return `undefined` (ignoring async Promises), so flush microtasks (`await new Promise((r) => setImmediate(r))`) before asserting async side effects.
+
+## Wrapping up: from startup to teardown {#summary}
+
+Across the full page lifecycle—**startup** (MTS first screen and synchronous BTS `bindPage()`), **steady-state updates** (serialized patches, event dispatch, host data updates, `GlobalProps`, and in-place reloads), and **teardown** (`onDestroy` and `isDestroyed()`)—`@lynx-js/lynx-runtime` and `pluginLynx()` handle dual-thread compilation, `LynxGroup` page isolation, cross-version capability fallback, and host option/pipeline plumbing by default so your adapter stays focused on your framework's own renderer and component model. When you need deeper customization, revisit [Advanced bundling](#advanced-bundling) to ship a dedicated Rsbuild plugin or [Element PAPI Reference](/api/engine/element-api) to add native component boundaries and scoped CSS.
 
 <NextSteps.Root>
   <NextSteps.Step
