@@ -2,20 +2,45 @@
 description: 'Step-by-step walkthrough building a dual-thread Lynx counter with @lynx-js/lynx-runtime and Element PAPI.'
 ---
 
-import { NextSteps } from '@lynx';
+import { Mermaid, NextSteps } from '@lynx';
 import { Steps } from '@theme';
 
 # Build a Minimal Dual-Thread Framework
 
-This walkthrough builds a minimal dual-thread counter using `@lynx-js/lynx-runtime` and Element PAPI. It covers the full page lifecycle that a real UI framework adapter must handle: initial data, first-screen render, user interaction, host updates, in-place reload, and page destruction.
+In this walkthrough, you will build a minimal dual-thread counter using `@lynx-js/lynx-runtime` and Element PAPI. Even though the UI is just a label and a button, it exercises every lifecycle phase a real UI framework adapter must handle: initial data, first-screen render, tap interaction, host updates, in-place reload, and teardown.
 
-For a minimal runnable repository example using `pluginLynx()`, see [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla) in `lynx-stack`.
+For a runnable repository starter using `pluginLynx()`, see [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla) in `lynx-stack`.
+
+## How the two threads cooperate {#how-it-works}
+
+Before reading the code, trace one tap through the two threads:
+
+<Mermaid title="Dual-Thread Counter Flow">
+  {`
+sequenceDiagram
+  participant User
+  participant MTS as Main Thread (UI)
+  participant BTS as Background Thread (State)
+
+User->>MTS: Taps button
+MTS->>BTS: sendMessage('counter:increment')
+BTS->>BTS: count += 1
+BTS->>MTS: sendMessage('counter:patch', { count })
+MTS->>MTS: Update text node + flushElementTree()
+MTS-->>User: Updated screen
+`}
+
+</Mermaid>
+
+In addition to user taps, the host app can push updated data (`onUpdateData`) or reload the page in place (`onReload`). Both threads subscribe to those events so UI and state stay in sync.
+
+## Step-by-step implementation {#implementation}
 
 <Steps>
 
-### Step 1: Define the shared message contract and entry split {#step-1-shared-contract}
+### Step 1: Define shared events and the entry split {#step-1-shared-contract}
 
-Keep shared message names and payload types in a thread-neutral module with zero runtime side effects:
+Put shared message names and TypeScript payload types in a tiny, side-effect-free module imported by both threads:
 
 ```ts title="src/events.ts"
 export const INCREMENT_EVENT = 'counter:increment';
@@ -30,7 +55,7 @@ export interface CounterPatch {
 }
 ```
 
-Branch the single entry by thread as shown in [Build and Bundling Setup](./build-setup#split-entries):
+Use the dual-thread entry split from [Build and Bundling Setup](./build-setup#split-entries):
 
 ```ts title="src/index.ts"
 import { setUpBackgroundThread } from './background.js';
@@ -43,13 +68,13 @@ if (__MAIN_THREAD__) {
 }
 ```
 
-### Step 2: Implement the main-thread renderer {#step-2-main-thread}
+### Step 2: Render and update elements on the main thread {#step-2-main-thread}
 
-On the main thread, register all input hooks synchronously during bootstrap before the host delivers its first input. Notice three core rules in the code below:
+If you are new to [Element PAPI](/api/engine/element-api), three calls explain most of the main-thread file:
 
-- `onRenderPage` is flushed **implicitly** by the host when it returns.
-- `onUpdateData` and `onReload` must call `flushElementTree(options)` with the originating `options`—even when no element text changed.
-- `onMessage` updates originate from the background thread and call `flushElementTree()` with no arguments.
+- `__CreatePage('0', 0)` creates the root page element; its numeric ID (`__GetElementUniqueID(page)`) is passed when creating child nodes (`__CreateView`, `__CreateText`).
+- `__AppendElement` and `__ReplaceElements` build and update the tree in memory.
+- Nothing reaches layout or painting until the tree is **flushed**: `onRenderPage` flushes **automatically** when it returns, whereas `onUpdateData`, `onReload`, and `onMessage` must call `flushElementTree(...)` explicitly.
 
 ```ts title="src/main-thread.ts"
 import type { Unsubscribe } from '@lynx-js/lynx-runtime';
@@ -92,13 +117,13 @@ export function setUpMainThread(): void {
     );
   }
 
+  // 1. First screen: build the initial tree (flushed implicitly on return).
   function mountPage(): void {
     if (button || counterText) {
       return;
     }
 
-    const initData = getInitData<InitData>();
-    const initialCount = initData.initialCount ?? 0;
+    const initialCount = getInitData<InitData>().initialCount ?? 0;
 
     const content = __CreateView(pageId);
     __SetClasses(content, 'content');
@@ -119,27 +144,29 @@ export function setUpMainThread(): void {
     __AppendElement(button, label);
     __AppendElement(content, button);
 
-    // Closure listener runs on MTS and forwards an intent message to BTS.
+    // Closure listener runs on MTS and notifies BTS via sendMessage.
     __AddEventListener(button, 'tap', onTap, {});
   }
 
   const stops: Unsubscribe[] = [
     onRenderPage(mountPage),
 
+    // 2. Host pushed incremental data: always forward `options` to flush.
     onUpdateData<InitData>((data, options) => {
       if (typeof data.initialCount === 'number') {
         setCounterLabel(data.initialCount);
       }
-      // Always forward host options, even if no attribute changed.
       flushElementTree(options);
     }),
 
+    // 3. Host reloaded the page in place: read the fresh initial baseline.
     onReload<InitData>((_data, options) => {
       const nextInit = getInitData<InitData>();
       setCounterLabel(nextInit.initialCount ?? 0);
       flushElementTree(options);
     }),
 
+    // 4. Background thread sent a UI patch: apply and flush with no args.
     onMessage<CounterPatch>(COUNTER_PATCH_EVENT, (patch) => {
       if (typeof patch?.count !== 'number') {
         return;
@@ -149,6 +176,7 @@ export function setUpMainThread(): void {
     }),
   ];
 
+  // 5. Page is closing: release listeners and element references.
   const stopDestroy = onDestroy(() => {
     for (const stop of stops) {
       stop();
@@ -164,9 +192,9 @@ export function setUpMainThread(): void {
 }
 ```
 
-### Step 3: Bind the page on the background thread {#step-3-background-thread}
+### Step 3: Bind the page and hold state on the background thread {#step-3-background-thread}
 
-Call `bindPage()` synchronously during background bootstrap and keep the returned `page` handle for all subscriptions, messages, and async callbacks.
+Call `bindPage()` synchronously during startup to get a page-scoped `page` handle, then use that handle for all subscriptions, messages, and teardown:
 
 ```ts title="src/background.ts"
 import { bindPage } from '@lynx-js/lynx-runtime/bts';
@@ -190,7 +218,7 @@ export function setUpBackgroundThread(): void {
   });
 
   const stopReload = page.onReload<InitData>(() => {
-    // getInitData() already reflects the reload round's clean baseline.
+    // getInitData() is already reset to the reload round's baseline.
     count = page.getInitData<InitData>().initialCount ?? 0;
   });
 
@@ -203,31 +231,9 @@ export function setUpBackgroundThread(): void {
 }
 ```
 
-### Step 4: Choose your event routing path {#step-4-event-routing}
+### Step 4: Add styles, build, and preview {#step-4-build-and-preview}
 
-The walkthrough above uses an **MTS closure listener** (`__AddEventListener`) paired with `sendMessage`. Lynx also supports a **direct string-handler route** to BTS when your framework dispatches component/page events in the background thread:
-
-```ts title="Alternative: route element events directly to BTS"
-// Main thread: bind a string handler name via __AddEvent (not __AddEventListener)
-__AddEvent(button, 'bindEvent', 'tap', 'counter:tap');
-
-// Background thread: register the single-owner event dispatcher
-const stopEvents = page.setEventHandler((handlerName, event, componentId) => {
-  if (componentId !== undefined) {
-    return components.get(componentId)?.dispatch(handlerName, event);
-  }
-  return pageHandlers.get(handlerName)?.(event);
-});
-```
-
-| Event route                            | MTS binding API                                         | Where callback runs                        | Typical use                                                       |
-| -------------------------------------- | ------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------- |
-| **MTS closure + `sendMessage`**        | `__AddEventListener(el, 'tap', fn, {})`                 | Main thread first, optional message to BTS | Instant main-thread feedback, custom batched protocols            |
-| **String handler + `setEventHandler`** | `__AddEvent(el, type, name, 'handler')` / `__SetEvents` | Background thread dispatcher               | Framework component event tables, synchronous event return values |
-
-### Step 5: Add styles, build, and preview {#step-5-build-and-preview}
-
-Add a minimal stylesheet imported from `src/main-thread.ts`:
+Add the stylesheet imported by `src/main-thread.ts`:
 
 ```css title="src/style.css"
 .page {
@@ -253,21 +259,43 @@ Add a minimal stylesheet imported from `src/main-thread.ts`:
 }
 ```
 
-Run `rsbuild dev` to serve the bundle or `rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`, then load the bundle in [Lynx Explorer](/guide/start/quick-start) or `<lynx-view>`. Remember to reload the host page manually after rebuilding, as direct entries do not include an HMR client.
+Run `rsbuild dev` for local development or `rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`, then open the bundle in [Lynx Explorer](/guide/start/quick-start) or `<lynx-view>`. Remember to reload the page manually after rebuilding, since direct entries do not include an HMR client.
 
 </Steps>
+
+## Alternative: route element events directly to the background thread {#alternative-event-routing}
+
+The counter above handles `tap` with a main-thread closure (`__AddEventListener`) and sends a custom message to the background thread. If your framework keeps a table of page and component event handlers on the background thread, you can bind string handler names directly instead:
+
+```ts title="Route element events straight to BTS"
+// Main thread: bind a string handler name via __AddEvent (not __AddEventListener)
+__AddEvent(button, 'bindEvent', 'tap', 'counter:tap');
+
+// Background thread: install a single-owner dispatcher
+const stopEvents = page.setEventHandler((handlerName, event, componentId) => {
+  if (componentId !== undefined) {
+    return components.get(componentId)?.dispatch(handlerName, event);
+  }
+  return pageHandlers.get(handlerName)?.(event);
+});
+```
+
+| Event route                         | Main-thread binding                                     | Where the handler runs                     | Good fit for                                                  |
+| ----------------------------------- | ------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------- |
+| **Closure + `sendMessage`**         | `__AddEventListener(el, 'tap', fn, {})`                 | Main thread first, optional message to BTS | Instant main-thread feedback or custom batched protocols      |
+| **String name + `setEventHandler`** | `__AddEvent(el, type, name, 'handler')` / `__SetEvents` | Background thread dispatcher               | Component event registries or synchronous event return values |
 
 ## Next steps {#next-steps}
 
 <NextSteps.Root>
   <NextSteps.Step
     href="/guide/framework-integration/runtime-contracts"
-    title="Runtime Contracts & Pitfalls"
-    description="Review the exact flush, event, reload, and host-API invariants before scaling up your framework."
+    title="Runtime Contracts and Pitfalls"
+    description="Learn the flush, page-isolation, reload, and host-API rules with Do/Don't examples."
   />
   <NextSteps.Step
     href="/guide/framework-integration/compatibility-and-testing"
-    title="Compatibility, Performance & Testing"
-    description="Check host SDK version boundaries and learn how to test your adapter headlessly."
+    title="Compatibility, Performance, and Testing"
+    description="Check host SDK versions and test your framework adapter without a device."
   />
 </NextSteps.Root>

@@ -6,104 +6,163 @@ import { NextSteps } from '@lynx';
 
 # Runtime Contracts and Pitfalls
 
-This page documents the behavioral invariants of `@lynx-js/lynx-runtime` that framework adapters must follow to avoid silent event drops, cross-page leaks in `LynxGroup`, stuck host update queues, or subtle reload bugs.
+Once your prototype works, scaling it into a production UI framework means upholding a few strict host contracts. Each section below explains **one rule, what breaks if you violate it, and the safe pattern**.
 
-## MTS activation and sole-bridge rule {#mts-activation}
+## 1. Keep `@lynx-js/lynx-runtime` as the sole host bridge {#mts-activation}
 
-Importing `@lynx-js/lynx-runtime/mts` has **no module-evaluation side effects**. Pure query and performance helpers (`isDestroyed`, `getSystemInfo`, `createPipeline`, `markTiming`) also do not attach host input bindings.
+Importing `@lynx-js/lynx-runtime/mts` has **no side effects**—even pure helpers like `isDestroyed()`, `getSystemInfo()`, `createPipeline()`, and `markTiming()` do not attach host listeners. Host bindings initialize once on the first call to any page capability (`onRenderPage`, `onUpdateData`, `onReload`, `onGlobalPropsChanged`, `getInitData`, `getGlobalProps`, `setDataProcessor`, `setPageDataGetter`, `flushElementTree`, `requestNextFlush`, `sendMessage`, `onMessage`, or `onDestroy`).
 
-The first call to any MTS page capability (`onRenderPage`, `onUpdateData`, `onReload`, `onGlobalPropsChanged`, `getInitData`, `getGlobalProps`, `setDataProcessor`, `setPageDataGetter`, `flushElementTree`, `requestNextFlush`, `sendMessage`, `onMessage`, `onDestroy`) activates MTS host bindings once for that context:
+- **Register during synchronous bootstrap**: Subscribe before the host delivers its first input; earlier inputs are not replayed.
+- **Do not mix raw host hooks with Runtime**: Avoid assigning `globalThis.renderPage` / `updatePage` / `updateGlobalProps` or calling raw `lynx.getEngine()` / page-level `__FlushElementTree()` on the same page.
+- **Keep one Runtime instance per thread**: Ensure your bundler does not duplicate `@lynx-js/lynx-runtime`, so subscriptions and single-owner hooks share one registry.
 
-- Initialize MTS capabilities **synchronously during bootstrap** before the host delivers its first input; inputs delivered before activation cannot be recovered.
-- Keep `@lynx-js/lynx-runtime` as the **sole host bridge** on that page. Do not mix raw `globalThis.renderPage`, `updatePage`, `updateGlobalProps`, `lynx.getEngine()`, or direct `__FlushElementTree()` calls for page-level updates alongside `@lynx-js/lynx-runtime/mts`.
-- Load only **one** `@lynx-js/lynx-runtime` module instance per thread context so subscriptions and single-owner slots share a single registry.
+## 2. Bind once on the background thread to isolate pages {#bts-page-ownership}
 
-## BTS page ownership and `LynxGroup` isolation {#bts-page-ownership}
+A native host app can run multiple Lynx pages inside one shared background JavaScript context (a **`LynxGroup`**). If an async callback looks up "the current page" globally later, it can accidentally target a newer page that loaded in the same group.
 
-Multiple Lynx pages in the same `LynxGroup` share a background JavaScript context. Global lookups inside asynchronous callbacks (timers, promises, native module callbacks) can resolve to a different page that loaded later.
+Call `bindPage()` **synchronously during bootstrap** and reuse the returned handle everywhere:
 
-- Call `bindPage()` **synchronously during page bootstrap** and capture the returned `BTSPageRuntime` handle.
-- Pass that `page` handle into every asynchronous callback, subscription, and service for that page. Repeated `bindPage()` calls for the same page return the same handle and share registrations.
-- Use `page.onGlobalEvent(name, listener)` instead of calling `GlobalEventEmitter` directly. It binds to the page's own emitter, shares a single host listener per event name (preventing one subscriber's unsubscribe from turning off shared host capabilities such as keyboard detection for other subscribers on the same page), and detaches all listeners automatically when page destruction begins.
+```ts title="Capture the page handle synchronously"
+// ✅ Good: bind synchronously at startup, reuse `page` in async work
+const page = bindPage();
+setTimeout(() => {
+  if (!page.isDestroyed()) {
+    page.sendMessage('tick');
+  }
+}, 1000);
 
-## Flush discipline (`flushElementTree` vs `requestNextFlush`) {#flush-discipline}
+// ❌ Avoid: calling bindPage() lazily inside an async callback
+setTimeout(() => {
+  bindPage().sendMessage('tick'); // may bind to a different page in LynxGroup
+}, 1000);
+```
 
-| Update source                                      | Required flush behavior                                                                                                                     |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onRenderPage`                                     | **Implicit**—the host flushes automatically when the callback returns.                                                                      |
-| `onUpdateData`, `onReload`, `onGlobalPropsChanged` | **Explicit with options**—call `flushElementTree(options)` forwarding the originating `options`, **even if no element attributes changed**. |
-| `onMessage` or framework-initiated updates         | **Explicit without options**—call `flushElementTree()` immediately, or `requestNextFlush()` to coalesce into the next frame.                |
-| List item / subtree local flush                    | Call `__FlushElementTree(listNode, listOptions)` directly in your List adapter—`flushElementTree` targets the page root only.               |
+- Repeated `bindPage()` calls for the same page return the same handle and share registrations.
+- Always subscribe to host global events (client `sendGlobalEvent`, exposure, keyboard) through **`page.onGlobalEvent(name, listener)`** instead of raw `GlobalEventEmitter`. It stays scoped to your page, shares one host listener per event name (so one subscriber's unsubscribe does not disable shared host features like keyboard detection for other subscribers), and cleans up automatically on destroy.
 
-Keep these flush invariants in mind:
+## 3. Know when—and how—to flush {#flush-discipline}
 
-- **Never drop host `options`**: Host updates carry ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). Skipping `flushElementTree(options)` on a no-op diff or dropping `options` can stall the host's update queue and pipeline metrics. If your framework defers updates, retain and forward the originating `options`.
-- **Returning does not mean painted**: `flushElementTree` returning only confirms that the flush request was submitted to the host, not that layout or painting has finished.
-- **Keep scroll, animation, and gesture callbacks non-reentrant**: Use `requestNextFlush()` (never synchronous `flushElementTree()`) to coalesce optionless visual updates triggered from synchronous scroll, animation, transition, or continuous gesture callbacks. Because `requestNextFlush()` defers only the `__FlushElementTree()` call—not your Element PAPI calls—never insert, remove, or replace elements synchronously inside those callbacks. Keep show/hide nodes mounted and toggle classes/`opacity`, or defer the entire structural mutation and flush into `requestAnimationFrame` with a stale-run guard and `onDestroy` cancellation.
-- **`requestNextFlush()` is independent of explicit `flushElementTree()`**: Calling `flushElementTree()` (for example with `{ triggerLayout: false }` or `{ emptyPatch: true }`) does not cancel or absorb a pending `requestNextFlush()`. Pending requests are invalidated automatically before `onReload` listeners run and on observed destruction.
+Element PAPI calls mutate an in-memory element tree. Nothing reaches layout or painting until the tree is **flushed** to the host:
 
-## Event routing and single-owner hooks {#event-routing}
+| Where the update came from                         | Required flush call                                                                                                          |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `onRenderPage`                                     | **None**—the host flushes automatically when your callback returns.                                                          |
+| `onUpdateData`, `onReload`, `onGlobalPropsChanged` | **`flushElementTree(options)`**—always forward `options`, **even if nothing changed**.                                       |
+| `onMessage` or framework-initiated updates         | **`flushElementTree()`** immediately, or **`requestNextFlush()`** to coalesce into the next frame.                           |
+| List item / subtree local update                   | Direct **`__FlushElementTree(listNode, listOptions)`** in your List adapter (`flushElementTree` targets the page root only). |
 
-- **String handler vs closure trap**: On MTS, `__AddEvent(el, type, name, 'handlerName')` and `__SetEvents` route events to BTS `page.setEventHandler`. In contrast, `__AddEventListener` accepts **MTS closures only**—passing a string handler name is silently ignored.
-- **Single-owner semantics**: `setDataProcessor`, `setPageDataGetter` (MTS), and `page.setEventHandler` (BTS) are single-owner synchronous hooks where the latest registration wins. Disposing the current owner restores the safe default (passthrough / `null` / returning `undefined`), **not** the previously registered handler.
-- **Synchronous host calls**: None of the single-owner hooks await returned Promises. In `page.setEventHandler`, `false` is treated as ordinary return data (not event cancellation), and thrown exceptions propagate directly to the host. Note that Native callbacks may inspect synchronous return values, whereas Web event dispatch is one-way.
-- **Page vs component events**: `page.setEventHandler((handlerName, data, componentId) => ...)` passes `undefined` for `componentId` on page events and preserves the host `componentId` string (including `""`) on component events.
+### Never skip `flushElementTree(options)` on host updates {#forward-host-options}
 
-## Data ownership, reload, and teardown {#data-and-lifecycle}
+Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). Skipping the flush on a no-op diff—or calling `flushElementTree()` without `options`—can stall the host's update queue and break timing metrics:
 
-### Three distinct data channels {#data-channels}
+```ts title="Always forward host options"
+// ✅ Good: forward options even when the diff is empty
+onUpdateData((data, options) => {
+  if (hasChanges(data)) {
+    applyPatch(data);
+  }
+  flushElementTree(options);
+});
 
-| Channel                                  | Ownership & mutation rules                                                                                                                                                      | Behavior across `onReload`                                                                                                                                                                                              |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getInitData()`                          | Returns a **detached copy** of plain records and arrays (safe for mutable framework state). Opaque objects (`Date`, typed arrays, class instances) keep their references.       | **Replaces** the previous round's dynamic keys rather than accumulating them. On BTS, the reload payload overlays the template's static initial data so static keys remain intact while stale dynamic keys are cleared. |
-| `getGlobalProps()`                       | **Zero-copy read-only borrow** (defaults to `{}`). Do not mutate it or nested objects in place; shallow-copy `{ ...getGlobalProps() }` if your framework writes to a root copy. | Reflects live host `GlobalProps` on MTS and the bound page's isolated snapshot on BTS (`props === page.getGlobalProps()` inside `onGlobalPropsChanged`).                                                                |
-| `setDataProcessor` / `setPageDataGetter` | Synchronous MTS hooks for host data transforms and host-initiated page-data queries.                                                                                            | Remain active across reloads until explicitly disposed or until page destruction.                                                                                                                                       |
+// ❌ Avoid: returning early without flushing host options
+onUpdateData((data, options) => {
+  if (!hasChanges(data)) return; // stalls host update queue
+  applyPatch(data);
+  flushElementTree(); // dropped options
+});
+```
+
+- If your framework batches or defers host updates, keep and forward the originating `options`.
+- `flushElementTree` returning only means the request was submitted to the host—not that layout or painting has finished.
+
+### Keep scroll, animation, and gesture callbacks non-reentrant {#scroll-and-animation-flushes}
+
+- Use `requestNextFlush()` (never synchronous `flushElementTree()`) to coalesce optionless visual updates triggered inside synchronous scroll, animation, transition, or continuous gesture callbacks.
+- Because `requestNextFlush()` defers only the `__FlushElementTree()` call—not your Element PAPI mutations—**never insert, remove, or replace elements synchronously** inside those callbacks. Keep show/hide nodes mounted and toggle classes/`opacity`, or defer both the structural mutation and flush into `requestAnimationFrame` (with a stale-run guard and `onDestroy` cancellation).
+- Explicit `flushElementTree(...)` calls do not cancel a pending `requestNextFlush()`. Pending requests are invalidated automatically before `onReload` runs and on page destruction.
+
+## 4. Don't mix up the two event-binding APIs {#event-routing}
+
+Main-thread elements have two different event-binding APIs, and mixing them up causes silent event drops:
+
+```ts title="String handler vs. closure listener"
+// ✅ Routes to BTS `page.setEventHandler(...)`
+__AddEvent(button, 'bindEvent', 'tap', 'onButtonTap');
+
+// ✅ Runs a local closure on MTS
+__AddEventListener(button, 'tap', () => sendMessage('tap'), {});
+
+// ❌ Silently ignored: __AddEventListener accepts functions only, not strings
+__AddEventListener(button, 'tap', 'onButtonTap' as any, {});
+```
+
+Keep these single-owner hook rules in mind (`setDataProcessor`, `setPageDataGetter` on MTS; `page.setEventHandler` on BTS):
+
+- **Latest wins; dispose resets to default**: Installing a new owner replaces the previous one. Calling its disposer restores the safe default (passthrough / `null` / `undefined`), **not** the previous owner.
+- **Strictly synchronous**: Returned Promises are never awaited. In `page.setEventHandler`, `false` is plain return data (not event cancellation), and thrown errors propagate to the host. Native callbacks may inspect synchronous return values; Web event dispatch is one-way.
+- **Page vs. component events**: `page.setEventHandler((handlerName, data, componentId) => ...)` passes `undefined` for page events and preserves the raw `componentId` string (including `""`) for component events.
+
+## 5. Separate initial data, `GlobalProps`, reload, and destroy {#data-and-lifecycle}
+
+### Data channels {#data-channels}
+
+| Channel                                  | Can you mutate it?                                                                                                                               | Behavior on `onReload`                                                                                                                                      |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getInitData()`                          | **Yes** (plain objects/arrays are detached copies; opaque values like `Date` or typed arrays keep their reference).                              | **Replaces** prior dynamic keys instead of merging them. On BTS, the reload payload overlays the template's static initial data so static keys stay intact. |
+| `getGlobalProps()`                       | **No** (zero-copy read-only borrow, defaulting to `{}`). Shallow-copy `{ ...getGlobalProps() }` if your framework writes to its own root object. | Tracks live host `GlobalProps` on MTS and the bound page's isolated snapshot on BTS (`props === page.getGlobalProps()` inside `onGlobalPropsChanged`).      |
+| `setDataProcessor` / `setPageDataGetter` | Synchronous MTS hooks for transforming incoming host data or answering host page-data queries.                                                   | Stay active across reloads until explicitly disposed or until page destruction.                                                                             |
 
 ### Reload is not destruction {#reload-vs-destroy}
 
-In-place reloads (`onReload`) do **not** trigger `onDestroy`. If your framework recreates its root instance, store, or manager on reload (or entry re-evaluation), it must call the `Unsubscribe` disposers returned by the previous instance's registrations to avoid duplicate listeners.
+An in-place reload (`onReload`) does **not** fire `onDestroy`. If your framework recreates its root instance or store on reload, invoke the `Unsubscribe` disposers from the previous instance so listeners do not pile up.
 
-### Destruction terminal state {#destruction-state}
+### Guard async work—not `onDestroy`—with `isDestroyed()` {#destruction-state}
 
-When host destruction starts:
+When host destruction begins, `isDestroyed()` flips to `true` **before** any `onDestroy` callback runs. After that point, new registrations, `sendMessage`, and `flushElementTree` throw, while existing disposers stay safe and idempotent and captured `getInitData()` / `getGlobalProps()` remain readable.
 
-1. `isDestroyed()` immediately flips to `true` **before** any `onDestroy` callback runs.
-2. New listener registrations, single-owner installs, `sendMessage`, and `flushElementTree` calls throw.
-3. Existing disposers remain safe and idempotent, and captured `getInitData()` / `getGlobalProps()` remain readable.
+```ts title="Correct use of isDestroyed()"
+// ✅ Always run cleanup unconditionally inside onDestroy
+page.onDestroy(() => {
+  clearTimeout(timer);
+  stopListeners();
+});
 
-:::tip Where to check `isDestroyed()`
-Do **not** gate cleanup inside `onDestroy` with `if (isDestroyed()) return;`—it is already `true` when `onDestroy` executes. Instead, run cleanup unconditionally inside `onDestroy`, and guard **asynchronous callbacks** (timers, network, native module callbacks) with `if (isDestroyed()) return;` before calling Runtime APIs.
-:::
+// ✅ Guard async callbacks before touching Runtime APIs
+const timer = setTimeout(() => {
+  if (page.isDestroyed()) return;
+  page.sendMessage('refresh');
+}, 500);
+```
 
-## Peer messaging semantics {#peer-messaging}
+## 6. Treat peer messages as fire-and-forget {#peer-messaging}
 
-`sendMessage(type, data?)` and `onMessage<T>(type, listener)` target the peer thread of the same page:
+`sendMessage(type, data?)` and `onMessage<T>(type, listener)` communicate with the peer thread of the same page:
 
-- **Zero-envelope delivery**: Listeners receive `data` verbatim (including `undefined` and `null`) with `this` set to `undefined`. The generic type `T` is a TypeScript contract only, not runtime validation.
-- **Fire-and-forget (`void`)**: `sendMessage` does not return a receipt, does not buffer messages sent before the peer installs `onMessage`, and does not guarantee ordering across different message `type` values.
-- **Install receivers first**: Register `onMessage` listeners on both threads during bootstrap before sending messages. If your framework requires acknowledgements, batching, or request/response RPC, implement that protocol in your framework layer.
+- **Direct payload, no wrapper**: Listeners receive `data` directly (including `undefined` and `null`), not `{ type, data }`. The type parameter `T` is compile-time only.
+- **No buffering or receipt**: `sendMessage` returns `void`, does not queue messages sent before the peer registers `onMessage`, and does not guarantee ordering across different message `type` values.
+- **Install listeners first**: Register `onMessage` on both threads during startup. Build batching, acknowledgements, or Promise RPC in your framework layer if needed.
 
-## Direct-reuse host globals and known caveats {#direct-host-globals}
+## 7. Watch out for three direct host API caveats {#direct-host-globals}
 
-`@lynx-js/lynx-runtime` intentionally does not wrap host primitives that already work cleanly across frameworks—call `NativeModules`, `SelectorQuery`, `IntersectionObserver`, standard timers (`setTimeout`, `requestAnimationFrame`), `lynx.reportError`, `lynx.getCustomSectionSync`, `lynx.performance.profile*`, `lynx.loadScript`, and `lynx.fetchBundle` directly.
+Call standard host globals directly when `@lynx-js/lynx-runtime` does not wrap them: `NativeModules`, `SelectorQuery`, `IntersectionObserver`, timers (`setTimeout`, `requestAnimationFrame`), `lynx.reportError`, `lynx.getCustomSectionSync`, `lynx.performance.profile*`, `lynx.loadScript`, and `lynx.fetchBundle`.
 
-Watch out for three known host caveats when calling them directly:
+Avoid these three known pitfalls:
 
-| Host API                              | Caveat                                                                                                                                    | Safe pattern                                                                                                                                    |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lynx.loadScript(key, options)` (BTS) | Does not provide a default second argument on all hosts.                                                                                  | Always pass an explicit options object: `lynx.loadScript(key, {})`.                                                                             |
-| `lynx.fetchBundle(...)`               | Returns a callback-only `ResponseHandler` (not a spec `Promise`; `then` returns `undefined` and `wait` blocks synchronously).             | Never `await lynx.fetchBundle(...)` or chain `.then().catch()`. Use its callback form, and ensure the target bundle enables dynamic components. |
-| `lynx.performance.createObserver`     | Available on **BTS only** (`undefined` on MTS); re-calling `observe()` after `disconnect()` on the same instance can leak host listeners. | Create a fresh observer instance instead of re-observing a disconnected one.                                                                    |
+| Host API                              | What goes wrong                                                                                                            | Safe pattern                                                                                                                      |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `lynx.loadScript(key, options)` (BTS) | Omitting the second argument fails on hosts without a default parameter.                                                   | Always pass `{}` when no options are needed: `lynx.loadScript(key, {})`.                                                          |
+| `lynx.fetchBundle(...)`               | Returns a callback-only `ResponseHandler`, not a real `Promise` (`then` returns `undefined`, `wait` blocks synchronously). | Never `await lynx.fetchBundle(...)` or chain `.then().catch()`. Use callbacks and enable dynamic components on the target bundle. |
+| `lynx.performance.createObserver`     | Exists on **BTS only** (`undefined` on MTS), and calling `observe()` again after `disconnect()` can leak host listeners.   | Create a new observer instance instead of reusing a disconnected one.                                                             |
 
-For screen and device metrics, prefer `getSystemInfo()` from `@lynx-js/lynx-runtime/mts` or `page.getSystemInfo()` on BTS so live screen metric updates (such as `pixelRatio`) stay synchronized across platforms.
+For screen and device info, prefer `getSystemInfo()` (`/mts`) or `page.getSystemInfo()` (`/bts`) so live metric changes (such as `pixelRatio`) stay synchronized across platforms.
 
 ## Next steps {#next-steps}
 
 <NextSteps.Root>
   <NextSteps.Step
     href="/guide/framework-integration/compatibility-and-testing"
-    title="Compatibility, Performance & Testing"
-    description="Verify SDK version support, add performance pipeline marks, and write deterministic unit tests."
+    title="Compatibility, Performance, and Testing"
+    description="Check minimum SDK versions, wire performance pipelines, and write headless unit tests."
   />
   <NextSteps.Step
     href="/api/engine/element-api"
