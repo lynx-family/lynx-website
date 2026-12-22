@@ -1,0 +1,145 @@
+---
+description: 'Main-thread interactions, SDK compatibility, performance pipelines, direct host APIs, and headless testing.'
+---
+
+import { NextSteps } from '@lynx';
+
+# Production Readiness
+
+Once your framework adapter runs end to end, use this guide to add main-thread interactions, verify SDK compatibility layers, wire performance pipelines, handle direct host APIs safely, and test without a device.
+
+## Main-thread interactions and high-frequency updates {#main-thread-interactions}
+
+### Choosing an event-routing strategy {#event-strategies}
+
+Frameworks on Lynx typically combine two event-binding mechanisms depending on where a handler should run:
+
+| Strategy                          | Main-thread binding                                            | Where handler runs         | Typical framework use                                                                  |
+| --------------------------------- | -------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------- |
+| **Background event registry**     | `__AddEvent(el, 'bindEvent', name, handlerId)` / `__SetEvents` | BTS `page.setEventHandler` | Standard component events (`onClick`, `@tap`), event tables, synchronous return values |
+| **Main-thread closure / worklet** | `__AddEventListener(el, name, fn, {})`                         | Main thread immediately    | Gesture/scroll handlers, instant animations, custom MTS-to-BTS messages                |
+
+:::warning Do not mix up `__AddEvent` and `__AddEventListener`
+
+```ts
+// ✅ String handlerId -> routes to BTS `page.setEventHandler`
+__AddEvent(el, 'bindEvent', 'tap', 'h_42');
+
+// ✅ Closure function -> executes on MTS (requires `enableEventHandleRefactor: true` via pluginLynxConfig)
+__AddEventListener(el, 'tap', (e) => handleGesture(e), {});
+
+// ❌ With default options, passing a string to `__AddEventListener` does NOT route to BTS
+__AddEventListener(el, 'tap', 'h_42', {});
+```
+
+To use `__AddEventListener` for page events, install `@lynx-js/config-rsbuild-plugin` and enable `pluginLynxConfig({ enableEventHandleRefactor: true })` (Native SDK 3.5+). For background events, the `event` payload carries `detail`, `target`, and `currentTarget`—because background events have already crossed threads, stop propagation at bind time via `'catchEvent'` instead of calling `event.stopPropagation()` on BTS. For exact `setEventHandler` return-value and ownership semantics, check `@lynx-js/lynx-runtime`'s `README.md`.
+:::
+
+### Coalescing main-thread updates with `requestNextFlush()` {#request-next-flush}
+
+If your framework runs main-thread scripts or worklets for scroll, animation, transition, or continuous gestures, use **`requestNextFlush()`** instead of synchronous `flushElementTree()`:
+
+- Repeated `requestNextFlush()` calls coalesce into one 0-arg `flushElementTree()` inside `requestAnimationFrame`.
+- Pending requests are invalidated automatically on reload or destruction.
+
+:::warning Keep scroll, animation, and gesture callbacks non-reentrant
+`requestNextFlush()` defers **only** the flush call—not your Element PAPI mutations. **Never insert, remove, or replace elements synchronously** inside scroll, animation, transition, or continuous gesture callbacks. Keep show/hide nodes mounted and toggle classes or `opacity`, or defer both the structural mutation and flush into `requestAnimationFrame` with a stale-run guard and `onDestroy` cancellation.
+:::
+
+## Host SDK, build, and PAPI compatibility {#host-compatibility}
+
+Upgrading `@lynx-js/lynx-runtime` on npm does not add missing host capabilities to older Native SDKs or Web hosts. Keep three separate version layers in mind:
+
+1. **Runtime baseline (`@lynx-js/lynx-runtime`)**: Lynx SDK **2.14+** baseline, **3.0+** for `requestNextFlush()`, and **3.4+ / `@lynx-js/web-core` 0.29.0+** for main-thread `onDestroy()`.
+2. **Default build output (`pluginLynx()`)**: Direct entries default to `engineVersion: '3.2'`, so your host Lynx Engine version must be `>=` the bundle's `engineVersion`.
+3. **Optional Element PAPI features**: `__AddEventListener` requires Native SDK **3.4+**, and its `enableEventHandleRefactor` page flag requires **3.5+** (only needed for main-thread event closures).
+
+| Capability                               | Native (Android / iOS / Harmony)                                                           | Web (`@lynx-js/web-core`)                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| **Runtime baseline**                     | Lynx SDK 2.14+ (Element PAPI bundles)                                                      | Supported                                             |
+| **BTS `page.onDestroy()`**               | Lynx SDK 2.14+                                                                             | Supported                                             |
+| **MTS `onDestroy()`**                    | Lynx SDK 3.4+ (2.14–3.3 safely degrade to a no-op disposer; `isDestroyed()` stays `false`) | `0.29.0+` (earlier hosts use the same no-op fallback) |
+| **MTS live `getGlobalProps()`**          | Lynx SDK 2.14+                                                                             | `0.29.0+` (earlier hosts default to `{}`)             |
+| **MTS `requestNextFlush()`**             | Lynx SDK 3.0+ (requires global `requestAnimationFrame`)                                    | Hosts with `requestAnimationFrame`                    |
+| **BTS `page.onUpdateData()`**            | Direct delivery on Element PAPI bundles (default for `pluginLynx()` and modern `.lynxml`)  | Direct BTS delivery                                   |
+| **BTS `setEventHandler()` return value** | Native callbacks can read synchronous return values                                        | One-way event dispatch                                |
+
+:::info Missing capabilities fail fast
+Active capabilities that cannot be emulated safely in JavaScript (such as missing peer context proxies for `sendMessage` / `onMessage`, or missing `requestAnimationFrame` for `requestNextFlush()`) throw explicitly rather than failing silently.
+:::
+
+## Performance instrumentation and system info {#performance-and-system-info}
+
+Lynx tracks each render or update as a **pipeline** identified by a pipeline ID and optional `timingFlag`, surfacing end-to-end timings in DevTool and performance observers. Use `createPipeline()` and `markTiming()` to unify performance marking across threads and SDK versions:
+
+```ts title="Instrument a framework update pipeline"
+import {
+  createPipeline,
+  flushElementTree,
+  markTiming,
+} from '@lynx-js/lynx-runtime/mts';
+
+function commitFrameworkUpdate(timingFlag?: string): void {
+  const pipeline = createPipeline({
+    pipelineOrigin: 'myFrameworkUpdate',
+    timingFlag,
+  });
+
+  markTiming(pipeline, 'diffStart');
+  applyElementPatches();
+  markTiming(pipeline, 'diffEnd');
+
+  flushElementTree({
+    pipelineOptions: pipeline,
+    timingFlag,
+  });
+}
+```
+
+- `createPipeline()` returns `undefined` if the page is destroying/destroyed or the host lacks pipeline support; `markTiming()` safely no-ops on `undefined`.
+- For screen and device metrics, prefer `getSystemInfo()` (`/mts`) or `page.getSystemInfo()` (`/bts`) so live updates (such as `pixelRatio` changes) stay synchronized across platforms.
+- For custom Trace flame-graph spans, call `lynx.performance.profileStart` / `profileEnd` / `profileMark` directly. See [Evaluating Performance](/guide/performance/monitor-performance) and [Trace](/guide/devtool/trace).
+
+## Direct host globals and 3 caveats {#direct-host-globals}
+
+Call standard host capabilities directly when `@lynx-js/lynx-runtime` does not wrap them:
+
+- **Native & DOM-equivalent platform APIs**: [`NativeModules`](/guide/use-native-modules) (JS-to-native bridge), [`SelectorQuery`](/api/lynx-api/selector-query) (async layout and node queries—Lynx's equivalent to `getBoundingClientRect` and DOM refs), and [`IntersectionObserver`](/api/lynx-api/intersection-observer) (visibility and exposure tracking).
+- **Timers, diagnostics & dynamic loading**: standard timers (`setTimeout`, `requestAnimationFrame`), `lynx.reportError`, `lynx.getCustomSectionSync`, `lynx.performance.profile*`, `lynx.loadScript`, and `lynx.fetchBundle`.
+
+Watch out for these three known caveats:
+
+| Host API                              | Pitfall                                                                                                                    | Safe pattern                                                                                                                             |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `lynx.loadScript(key, options)` (BTS) | Omitting the second argument fails on hosts without a default parameter.                                                   | Always pass `{}` explicitly: `lynx.loadScript(key, {})`.                                                                                 |
+| `lynx.fetchBundle(...)`               | Returns a callback-only `ResponseHandler`, not a spec `Promise` (`then` returns `undefined`; `wait` blocks synchronously). | Never `await lynx.fetchBundle(...)` or chain `.then().catch()`. Use its callback API and enable dynamic components on the target bundle. |
+| `lynx.performance.createObserver`     | Available on **BTS only** (`undefined` on MTS); re-calling `observe()` after `disconnect()` can leak host listeners.       | Create a fresh observer instance instead of reusing a disconnected one.                                                                  |
+
+## Unit testing without a device {#unit-testing}
+
+You can test your bundled ESM framework adapter headlessly in Node.js with Vitest or [`@lynx-js/testing-environment`](/api/packages/testing-environment):
+
+- **Use a fresh host mock per test**: Because page destruction is irreversible on a host instance, replace your `globalThis.lynx` mock (or isolate each test in its own context) between tests rather than only resetting module imports.
+- **High-value test assertions**:
+  1. `onUpdateData` with an empty diff still forwards `options` to `flushElementTree(options)` and handles `options.resetPageData: true` without leaving stale UI text.
+  2. `onReload` unmounts the previous root and clears stale MTS nodes without leaking subscriptions.
+  3. Async callbacks firing after `onDestroy` exit safely via `isDestroyed()`.
+
+> **Build-free `.lynxml` prototypes**: Most UI frameworks bundle `.lynx.bundle` via Rsbuild, so you will use the standard `/mts` and `/bts` ESM entry points. If you are experimenting with build-free single-file `.lynxml` documents, `@lynx-js/lynx-runtime` also ships prebuilt Immediately Invoked Function Expression (IIFE) scripts (`@lynx-js/lynx-runtime/iife/mts` and `/iife/bts`)—see the package's `README.md` for inlining and `node:vm` testing instructions.
+
+## Wrapping up: from startup to teardown {#summary}
+
+Across the full page lifecycle—**startup** (MTS first screen and synchronous BTS `bindPage()`), **steady-state updates** (serialized patches, event dispatch, host data updates, `GlobalProps`, and in-place reloads), and **teardown** (`onDestroy` and `isDestroyed()`)—`@lynx-js/lynx-runtime` and `pluginLynx()` handle dual-thread compilation, `LynxGroup` page isolation, cross-version capability fallback, and host option/pipeline plumbing by default so your adapter stays focused on your framework's own renderer and component model. When you need deeper customization, revisit [Single-source compilation and custom Rsbuild plugins](./renderer-and-build#step-4-framework-plugin) or [Element PAPI Reference](/api/engine/element-api).
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/ui-framework-integration/"
+    title="Back to Overview"
+    description="Review the Lynx framework adapter architecture and guide roadmap."
+  />
+  <NextSteps.Step
+    href="/api/engine/element-api"
+    title="Element PAPI Reference"
+    description="Explore the complete set of main-thread element creation, styling, and event primitives."
+  />
+</NextSteps.Root>

@@ -6,7 +6,7 @@ import { Mermaid, NextSteps } from '@lynx';
 
 # Integrate a UI Framework
 
-If you maintain a frontend UI framework (such as Vue, Solid, Svelte, or Preact) or a custom domain-specific language (DSL), this guide shows why Web frameworks cannot run on Lynx unchanged and how to build a **Lynx runtime and build adapter**.
+If you maintain a frontend UI framework (such as Vue, Solid, Svelte, or Preact) or a custom domain-specific language (DSL), this guide explains why Web frameworks cannot run on Lynx unchanged and how to build a **Lynx runtime and build adapter**.
 
 > Looking to scaffold a new mobile or desktop app with native navigation instead? See [Build with an App Framework](/guide/start/build-with-app-framework) (Sparkling / Lynxtron). For a minimal direct Element PAPI app without a framework, see [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla).
 
@@ -29,7 +29,7 @@ Because MTS is reserved for lightweight UI work and the two threads **do not sha
 
 ### Native views with explicit commits instead of a browser DOM {#native-views}
 
-On the Web, `document.createElement(tag)` works for every tag and the browser automatically repaints after DOM changes. Lynx renders native platform views through [Element PAPI](/api/engine/element-api), where built-in elements (`view`, `text`, `image`, `scroll-view`) use dedicated constructors and all mutations stay in memory until your adapter explicitly commits them (`flushElementTree`). Instead of loading HTML and dynamic `<script>` chunks, the Lynx Engine also loads a single pre-encoded `.lynx.bundle` containing separate MTS and BTS scripts plus parsed CSS.
+On the Web, `document.createElement(tag)` works for every tag and the browser automatically repaints after DOM changes. Lynx renders native platform views through [Element PAPI](/api/engine/element-api), where built-in elements (`view`, `text`, `image`, `scroll-view`) use dedicated constructors and all mutations stay in memory until your adapter explicitly commits them (`flushElementTree`). Instead of loading HTML and dynamic `<script>` chunks, the Lynx Engine loads a single pre-encoded `.lynx.bundle` containing separate MTS and BTS scripts plus parsed CSS.
 
 ### Embedded inside a native host, not an isolated browser tab {#host-driven}
 
@@ -41,24 +41,24 @@ On the Web, every tab gets its own isolated `window`, fetches its own data, and 
 
 ## The big picture: what you need to adapt {#what-to-adapt}
 
-`@lynx-js/lynx-runtime` standardizes the low-level host wiring (page lifecycle, data, events, messaging, flushing, and performance pipelines) so your framework adapter only focuses on bridging your framework core onto Lynx:
+`@lynx-js/lynx-runtime` standardizes the low-level host wiring (page lifecycle, data, events, messaging, flushing, and performance pipelines) so your framework adapter focuses on bridging your framework core onto Lynx:
 
 <Mermaid title="UI Framework Adapter Architecture on Lynx">
   {`
 flowchart TB
-  App["User Application Components"]
-  Core["Your Framework Core<br/>Reactivity, components, diffing / reconciler"]
-  subgraph Adapter["Your Lynx Framework Adapter (@my-framework/lynx)"]
-    BTS["BTS Adapter<br/>bindPage(), root mount, event dispatch, sendMessage"]
-    MTS["MTS Adapter<br/>onRenderPage, apply patches, flushElementTree"]
-    HostOps["Element Host Ops<br/>createElement, setAttr, appendChild, bindEvent"]
+  App["App Components"]
+  Core["Your Framework Core"]
+  subgraph Adapter["Your Lynx Adapter"]
+    BTS["BTS Adapter"]
+    MTS["MTS Adapter"]
+    HostOps["Element Host Ops"]
   end
-  Runtime["@lynx-js/lynx-runtime (/mts & /bts)"]
-  PAPI["Element PAPI (__CreatePage, __CreateView, ...)"]
-  Engine["Lynx Engine (Android, iOS, Harmony, Web, Desktop)"]
+  Runtime["@lynx-js/lynx-runtime"]
+  PAPI["Element PAPI"]
+  Engine["Lynx Engine"]
   App --> Core
   Core --> BTS
-  Core -.->|"first-screen render"| MTS
+  Core -.->|"first screen"| MTS
   BTS --> Runtime
   MTS --> Runtime
   MTS --> HostOps
@@ -70,10 +70,10 @@ flowchart TB
 
 In practice, adapting a framework comes down to **four areas**, covered across four guides:
 
-1. **[Element Host Ops and Dual-Thread Builds](./renderer-and-build)** — Translate your renderer's DOM operations into Element PAPI (similar to Vue's `createRenderer` or React's `HostConfig`), define how components and stylesheets map to Lynx, and split your build into separate MTS and BTS bundle entries with [`pluginLynx()`](/api/packages/rsbuild-plugin).
-2. **[Mounting, Patching, and Event Dispatch](./mounting-and-events)** — Connect the two threads: render the first screen on MTS, adopt the initial tree on BTS with a page-isolated handle (`bindPage()`), ship serialized UI patches (`sendMessage` / `onMessage` + `flushElementTree`), route element events (`setEventHandler` vs `__AddEventListener`), and run a working adapter harness.
-3. **[Host Data, Reload, and Component Lifecycle](./lifecycle-and-data)** — Wire host-driven updates (`onUpdateData` including `resetPageData`), read-only `GlobalProps`, in-place reloads (`onReload`), host global events (`onGlobalEvent`), and teardown (`onDestroy` / `isDestroyed()`) into your framework root.
-4. **[Production Readiness](./production-guide)** — Check SDK, build, and PAPI compatibility layers, hook your framework's diff/commit cycle into Lynx performance pipelines, write headless tests, handle direct host API caveats, and optionally add a custom Rsbuild plugin or build-free `.lynxml` support.
+1. **[Element Host Ops and Dual-Thread Builds](./renderer-and-build)** — Map renderer operations onto Element PAPI (similar to Vue's `createRenderer` or React's `HostConfig`), design your CSS and component-boundary model, and understand how Rsbuild (`pluginLynx()` and custom framework plugins) compiles one source into separate MTS and BTS bundles.
+2. **[Mounting, Patching, and Event Dispatch](./mounting-and-events)** — Connect the two threads: choose between BTS-driven initial render and MTS first screen + BTS adoption, ship serialized UI patches over `sendMessage` / `onMessage` + `flushElementTree`, isolate pages in `LynxGroup` with `bindPage()`, and run a working adapter harness.
+3. **[Host Data, Reload, and Component Lifecycle](./lifecycle-and-data)** — Wire host-driven updates (`onUpdateData` including `resetPageData`), read-only `GlobalProps`, in-place reloads (`onReload`), host global events (`onGlobalEvent`), and teardown (`onDestroy` / `isDestroyed()`) into complete MTS and BTS adapters.
+4. **[Production Readiness](./production-guide)** — Choose between background event registries and main-thread event listeners, coalesce high-frequency updates with `requestNextFlush()`, check SDK/build/PAPI compatibility layers, wire performance pipelines, and test headlessly.
 
 :::tip Using a coding agent to build your adapter
 `@lynx-js/lynx-runtime` ships a version-matched Agent Skill at `@lynx-js/lynx-runtime/skill` (`skills/lynx-runtime/SKILL.md`). Before starting the first guide, you can point your coding agent to that skill alongside the installed package's `dist/*.d.ts` to scaffold or migrate your framework adapter.
@@ -81,8 +81,8 @@ In practice, adapting a framework comes down to **four areas**, covered across f
 
 <NextSteps.Root>
   <NextSteps.Step
-    href="/guide/framework-integration/renderer-and-build"
+    href="/guide/ui-framework-integration/renderer-and-build"
     title="Element Host Ops and Dual-Thread Builds"
-    description="Map renderer host operations to Element PAPI and configure dual-thread bundling."
+    description="Map renderer host operations to Element PAPI, model CSS boundaries, and configure dual-thread builds."
   />
 </NextSteps.Root>

@@ -1,0 +1,257 @@
+---
+description: '将宿主更新、GlobalProps、原地重载、全局事件与销毁接入框架适配层。'
+---
+
+import { NextSteps } from '@lynx';
+
+# 宿主数据、重载与组件生命周期
+
+在浏览器单页应用（SPA）里，页面通常自己拉取数据，刷新页面就是直接销毁并重建整个 `window`。而 Lynx 页面嵌在**原生 App 或 Web 宿主**中运行，宿主会主动驱动页面——例如原生网络层预取完商品数据后通过 `updateData` 推送给页面、通过 `GlobalProps` 切换深色主题或安全区边距、广播全局事件，甚至在从商品 A 切到商品 B 时复用同一个 Lynx 视图容器，在**不销毁 JS 上下文的情况下原地重载页面**。
+
+本篇先梳理框架必须承接的五类宿主生命周期信号，再给出整合完所有生命周期与销毁清理的完整 `src/mts-adapter.ts` 与 `src/bts-adapter.ts` 实现。
+
+## 框架必须处理的五类宿主信号 {#host-signals}
+
+### 宿主数据更新（`onUpdateData`）{#host-updates}
+
+宿主向已打开页面推送新数据时，Lynx 会通过 `onUpdateData` 分别通知**两个**线程。`@lynx-js/lynx-runtime` **不会**替框架维护最新业务状态——务必同时把 `data` 和 `options` 传入框架，使框架能区分增量合并与全量重置（`options.resetPageData`）：
+
+| 宿主信号                                 | 框架状态处理                                  | 示例（原 `{ label: 'Tap to sync', badge: 'NEW' }` + 新 `{ label: 'Updated' }`） |
+| ---------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------- |
+| `onUpdateData`（`resetPageData` 为假值） | 将 `data` 合并入现有状态                      | `{ label: 'Updated', badge: 'NEW' }`                                            |
+| `onUpdateData`（`resetPageData: true`）  | 用 `data` 替换现有状态                        | `{ label: 'Updated' }`                                                          |
+| `onReload`                               | 卸载旧根实例，并用新 `getInitData()` 重新挂载 | 按重载载荷重建初始状态                                                          |
+
+:::warning 主线程绝不能丢弃宿主 `options`
+宿主更新携带内部序号与性能管线元数据（`nativeUpdateDataOrder`、`pipelineOptions`、`reloadTemplate`）。在主线程上，**即便 Diff 结果没有任何节点变更，也必须携带原始 `options` 调用 `flushElementTree(options)`**（若框架异步合批，须保留并在最终 Flush 时透传）。空 Diff 提前返回或漏传 `options` 会导致宿主更新队列卡滞、性能指标缺失。对接虚拟回收列表容器 [`<list>`](/api/elements/built-in/list) 时，列表子项或子树局部刷新请直接调用 `__FlushElementTree(listNode, listOptions)`（`flushElementTree` 仅提交页面根节点）。
+:::
+
+### 环境上下文（`GlobalProps`）{#global-props}
+
+宿主通过 `GlobalProps` 提供主题、安全区边距或语言等共享环境属性。框架状态层需明确区分它与 `getInitData()`：
+
+- **`getInitData()`** 返回隔离副本，可以安全交给可变框架状态；触发 `onReload` 时，上一轮动态键会被新一轮基准替换。
+- **`getGlobalProps()`** 是**只读借用**（默认 `{}`）。切勿原地修改——如果框架要改自己的根对象，请先浅拷贝 `{ ...getGlobalProps() }`。通过主线程 `onGlobalPropsChanged`（记得透传 `options` 给 `flushElementTree(options)`）与后台线程 `page.onGlobalPropsChanged` 订阅后续变更。
+
+### 原地重载（`onReload`）{#in-place-reload}
+
+宿主可以在不销毁 JS 上下文的前提下用新数据原地重载页面。双线程都会收到 `onReload`，且此时 `getInitData()` 已切换为新一轮的干净基准。
+
+:::warning 重载不会触发 `onDestroy`
+由于 `onReload` 复用同一个 JS 上下文，**不会**调用 `onDestroy`。重新挂载前必须在后台线程卸载旧根实例、在主线程清空旧元素树，防止定时器、副作用与监听器跨重载堆积。
+:::
+
+### 宿主全局事件（`page.onGlobalEvent`）{#global-events}
+
+如果框架对外提供全局事件订阅能力（如 `keyboardstatuschanged`、`exposure` / `disexposure` 或客户端 `sendGlobalEvent`），请封装 **`page.onGlobalEvent`** 而非裸调 `GlobalEventEmitter`：
+
+```ts title="基于 page.onGlobalEvent 封装框架全局事件订阅"
+import type { BTSPageRuntime } from '@lynx-js/lynx-runtime';
+
+export function subscribeGlobalEvent(
+  page: BTSPageRuntime,
+  name: string,
+  listener: (...args: unknown[]) => void,
+) {
+  // 返回幂等的 Unsubscribe 注销函数，供组件卸载时调用。
+  return page.onGlobalEvent(name, listener);
+}
+```
+
+`page.onGlobalEvent` 保证监听在 `LynxGroup` 中按页面隔离、同页组件共享单个宿主监听，并在页面销毁时自动全量解绑。
+
+### 页面销毁与清理（`onDestroy` 与 `isDestroyed`）{#teardown}
+
+宿主进入销毁时，**`isDestroyed()` 会先于任何 `onDestroy` 回调变为 `true`**。此后新增注册、`sendMessage` 与 `flushElementTree` 都会抛错，已有 `Unsubscribe` 注销函数保持幂等安全，已捕获的 `getInitData()` / `getGlobalProps()` 仍可读取。所有异步任务（微任务、定时器、网络回调）在调用 Runtime API 前务必用 `if (page.isDestroyed()) return;` 守卫。
+
+## 完整的双线程生命周期适配层 {#complete-adapters}
+
+以下是整合了宿主更新、`GlobalProps`、原地重载与完整销毁清理的 `src/mts-adapter.ts` 与 `src/bts-adapter.ts` 最终实现：
+
+```ts title="src/mts-adapter.ts"
+import type { MTSUpdateOptions } from '@lynx-js/lynx-runtime';
+import {
+  flushElementTree,
+  getInitData,
+  onDestroy,
+  onGlobalPropsChanged,
+  onMessage,
+  onReload,
+  onRenderPage,
+  onUpdateData,
+} from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import {
+  appendChild,
+  bindBackgroundEvent,
+  clearChildren,
+  createElement,
+  createPageRoot,
+  setClass,
+  setText,
+} from './host-ops.js';
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface MainThreadApp {
+  renderInitialOps(initData: Record<string, unknown>): PatchOp[];
+  /** 可选的主线程 Diff 钩子，供框架在主线程直接响应宿主更新时扩展。 */
+  diffHostUpdate?(
+    data: Readonly<Record<string, unknown>>,
+    options: Readonly<MTSUpdateOptions>,
+  ): PatchOp[];
+  diffGlobalProps?(globalProps: Readonly<Record<string, unknown>>): PatchOp[];
+}
+
+export function mountMainThreadAdapter(app: MainThreadApp): void {
+  const { root, pageId } = createPageRoot();
+  const nodes = new Map<number, ElementRef>([[0, root]]);
+
+  function applyOps(ops: PatchOp[]): void {
+    for (const item of ops) {
+      switch (item.op) {
+        case 'create':
+          nodes.set(item.id, createElement(item.tag, pageId));
+          break;
+        case 'setText': {
+          const el = nodes.get(item.id);
+          if (el) setText(el, item.value);
+          break;
+        }
+        case 'append': {
+          const parent = nodes.get(item.parentId);
+          const child = nodes.get(item.childId);
+          if (parent && child) appendChild(parent, child);
+          break;
+        }
+        case 'class': {
+          const el = nodes.get(item.id);
+          if (el) setClass(el, item.value);
+          break;
+        }
+        case 'event': {
+          const el = nodes.get(item.id);
+          if (el) bindBackgroundEvent(el, item.name, item.handlerId);
+          break;
+        }
+      }
+    }
+  }
+
+  const stops = [
+    onRenderPage(() => {
+      applyOps(app.renderInitialOps(getInitData()));
+    }),
+    onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
+      if (!Array.isArray(ops) || ops.length === 0) return;
+      applyOps(ops);
+      flushElementTree();
+    }),
+    onUpdateData((data, options) => {
+      const ops = app.diffHostUpdate?.(data, options);
+      if (ops?.length) applyOps(ops);
+      // 即便 ops 为空，也必须透传宿主 options。
+      flushElementTree(options);
+    }),
+    onGlobalPropsChanged((nextProps, options) => {
+      const ops = app.diffGlobalProps?.(nextProps);
+      if (ops?.length) applyOps(ops);
+      flushElementTree(options);
+    }),
+    onReload((_data, options) => {
+      clearChildren(root);
+      nodes.clear();
+      nodes.set(0, root);
+      applyOps(app.renderInitialOps(getInitData()));
+      flushElementTree(options);
+    }),
+  ];
+
+  const stopDestroy = onDestroy(() => {
+    for (const stop of stops) stop();
+    nodes.clear();
+    stopDestroy();
+  });
+}
+```
+
+```ts title="src/bts-adapter.ts"
+import type { BTSUpdateOptions } from '@lynx-js/lynx-runtime';
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface FrameworkRoot {
+  updateData(
+    data: Readonly<Record<string, unknown>>,
+    options: Readonly<BTSUpdateOptions>,
+  ): void;
+  updateGlobalProps(globalProps: Readonly<Record<string, unknown>>): void;
+  dispatchEvent(
+    handlerId: string,
+    event: unknown,
+    componentId?: string,
+  ): unknown;
+  unmount(): void;
+}
+
+export interface BackgroundApp {
+  mountRoot(options: {
+    initData: Record<string, unknown>;
+    globalProps: Readonly<Record<string, unknown>>;
+    onCommit: (ops: PatchOp[]) => void;
+  }): FrameworkRoot;
+}
+
+export function mountBackgroundAdapter(app: BackgroundApp): void {
+  const page = bindPage();
+
+  const mountRoot = () =>
+    app.mountRoot({
+      initData: page.getInitData(),
+      globalProps: page.getGlobalProps(),
+      onCommit: (ops) => {
+        if (page.isDestroyed()) return;
+        page.sendMessage<PatchOp[]>(PATCH_MESSAGE, ops);
+      },
+    });
+
+  let root = mountRoot();
+
+  const stops = [
+    page.setEventHandler((id, ev, compId) =>
+      root.dispatchEvent(id, ev, compId),
+    ),
+    page.onUpdateData((data, options) => root.updateData(data, options)),
+    page.onGlobalPropsChanged((props) => root.updateGlobalProps(props)),
+    page.onReload(() => {
+      // 重载不会触发 onDestroy，重新挂载前务必先卸载旧根实例。
+      root.unmount();
+      root = mountRoot();
+    }),
+  ];
+
+  const stopDestroy = page.onDestroy(() => {
+    // 无条件执行清理——进入 onDestroy 时 isDestroyed() 已经是 true。
+    root.unmount();
+    for (const stop of stops) stop();
+    stopDestroy();
+  });
+}
+```
+
+> **可选的主线程同步数据钩子**：如果框架需要在主线程同步预处理宿主传入数据或响应宿主反向查询，可查阅 `@lynx-js/lynx-runtime` 包内 `README.md` 与 `dist/mts.d.ts` 中的 `setDataProcessor` 与 `setPageDataGetter`。
+
+## 本篇小结 {#summary}
+
+至此，你的框架适配层已把 Lynx 页面的全部生命周期——首屏、补丁、组件事件、含 `resetPageData` 的宿主更新、`GlobalProps`、原地重载、全局事件与双线程销毁清理——完整桥接到框架根实例。最后在[生产上线准备](./production-guide)中核对主线程交互、SDK 兼容性、性能管线与无设备单测。
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/ui-framework-integration/production-guide"
+    title="生产上线准备"
+    description="配置主线程事件、核对 SDK 兼容性、接入性能管线并编写无设备单测。"
+  />
+</NextSteps.Root>

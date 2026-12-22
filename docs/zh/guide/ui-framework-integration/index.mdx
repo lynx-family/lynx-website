@@ -47,15 +47,15 @@ Web UI 框架默认依赖浏览器的三个前提，但 Lynx 打破了这三个�
   {`
 flowchart TB
   App["业务应用组件"]
-  Core["你的框架核心<br/>响应式、组件模型、Diff / Reconciler"]
-  subgraph Adapter["你的 Lynx 框架适配层（@my-framework/lynx）"]
-    BTS["BTS 适配层<br/>bindPage()、根实例挂载、事件分发、sendMessage"]
-    MTS["MTS 适配层<br/>onRenderPage、应用补丁、flushElementTree"]
-    HostOps["Element Host Ops<br/>createElement、setAttr、appendChild、bindEvent"]
+  Core["你的框架核心"]
+  subgraph Adapter["你的 Lynx 适配层"]
+    BTS["BTS 适配层"]
+    MTS["MTS 适配层"]
+    HostOps["Element Host Ops"]
   end
-  Runtime["@lynx-js/lynx-runtime（/mts 与 /bts）"]
-  PAPI["Element PAPI（__CreatePage、__CreateView 等）"]
-  Engine["Lynx 引擎（Android、iOS、Harmony、Web、桌面端）"]
+  Runtime["@lynx-js/lynx-runtime"]
+  PAPI["Element PAPI"]
+  Engine["Lynx 引擎"]
   App --> Core
   Core --> BTS
   Core -.->|"首屏渲染"| MTS
@@ -70,10 +70,10 @@ flowchart TB
 
 落到工程上，接入一个框架主要就是适配以下**四块内容**，分别对应后续四篇指南：
 
-1. **[映射渲染原语与双线程构建](./renderer-and-build)** — 把渲染器的 DOM 操作翻译为 Element PAPI（类似 Vue `createRenderer` 或 React `HostConfig`），明确组件边界与样式模型，并用 [`pluginLynx()`](/api/packages/rsbuild-plugin) 将代码分别编入 MTS 与 BTS 入口。
-2. **[双线程挂载、补丁与事件分发](./mounting-and-events)** — 打通两个线程：主线程画出首屏，后台线程同步 `bindPage()` 隔离页面并认领首屏元素树，通过 `sendMessage` / `onMessage` 与 `flushElementTree` 同步补丁，配置事件分发（`setEventHandler` vs `__AddEventListener`），并跑通一个最小驱动壳。
-3. **[宿主数据、重载与组件生命周期](./lifecycle-and-data)** — 把宿主推送更新（`onUpdateData` 含 `resetPageData`）、只读 `GlobalProps`、原地重载（`onReload`）、全局宿主事件（`onGlobalEvent`）与销毁清理（`onDestroy` / `isDestroyed()`）接入框架根实例。
-4. **[生产上线准备](./production-guide)** — 分层核对 SDK、构建与 PAPI 兼容性、为框架 Diff/Commit 接入性能管线、编写无设备单测、避开直调宿主原语陷阱，以及按需扩展自定义 Rsbuild 插件或零构建 `.lynxml`。
+1. **[映射渲染原语与双线程构建](./renderer-and-build)** — 把渲染器的 DOM 操作翻译为 Element PAPI（类似 Vue `createRenderer` 或 React `HostConfig`），设计 CSS 与组件边界模型，并理解 Rsbuild（`pluginLynx()` 与自定义框架插件）如何把单份源码编入 MTS 与 BTS 产物。
+2. **[双线程挂载、补丁与事件分发](./mounting-and-events)** — 打通两个线程：在 BTS 驱动首屏与 MTS 首屏 + BTS 接管之间选型，通过 `sendMessage` / `onMessage` 与 `flushElementTree` 同步补丁，用 `bindPage()` 在 `LynxGroup` 中隔离页面，并跑通最小驱动壳。
+3. **[宿主数据、重载与组件生命周期](./lifecycle-and-data)** — 将宿主更新（含 `resetPageData`）、只读 `GlobalProps`、原地重载（`onReload`）、宿主全局事件（`onGlobalEvent`）与销毁清理（`onDestroy` / `isDestroyed()`）完整接入 MTS 与 BTS 适配层。
+4. **[生产上线准备](./production-guide)** — 选择后台事件注册表或主线程事件监听、用 `requestNextFlush()` 合并高频更新、分层核对 SDK/构建/PAPI 兼容性、接入性能管线与编写无设备单测。
 
 :::tip 使用 Coding Agent 辅助接入
 `@lynx-js/lynx-runtime` 内置了版本匹配的 Agent Skill，路径为 `@lynx-js/lynx-runtime/skill`（`skills/lynx-runtime/SKILL.md`）。在动手开始前，你可以将其连同安装包内的 `dist/*.d.ts` 一并提供给 Coding Agent，辅助搭建或迁移框架适配层。
@@ -81,8 +81,8 @@ flowchart TB
 
 <NextSteps.Root>
   <NextSteps.Step
-    href="/guide/framework-integration/renderer-and-build"
+    href="/guide/ui-framework-integration/renderer-and-build"
     title="映射渲染原语与双线程构建"
-    description="将渲染器宿主操作映射到 Element PAPI 并配置双线程构建。"
+    description="将渲染器宿主操作映射到 Element PAPI、设计 CSS 边界并配置双线程构建。"
   />
 </NextSteps.Root>

@@ -6,7 +6,7 @@ overviewHeaders: [2]
 本节旨在介绍目前对前端框架暴露的 [Element PAPI](/guide/spec.html#elementscomponents-element-papi)。包括这些 API 的作用以及能力边界。方便框架开发者以此文档为基础进行开发。同时以此为基础，讨论 Element PAPI 如何进一步迭代。
 
 :::tip 正在接入前端框架？
-Element PAPI 提供主线程上的元素创建、更新和事件处理等底层能力。关于框架生命周期、双线程构建（`pluginLynx`）与跨线程通信（`@lynx-js/lynx-runtime`），请参阅 [前端框架接入指南](/guide/framework-integration/)。
+Element PAPI 提供主线程上的元素创建、更新和事件处理等底层能力。关于框架生命周期、双线程构建（`pluginLynx`）与跨线程通信（`@lynx-js/lynx-runtime`），请参阅 [前端框架接入指南](/guide/ui-framework-integration/)。
 :::
 
 ## 事件监听与分发
