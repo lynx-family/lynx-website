@@ -8,17 +8,23 @@ import { NextSteps } from '@lynx';
 
 In Chapter 2, updates were triggered by user events inside your framework. In production, the **native or web host** also drives your page lifecycle: pushing updated data, changing `GlobalProps`, reloading the page in place, emitting global events, and destroying the page.
 
-This chapter wires each host signal into `mts-adapter.ts` and `bts-adapter.ts`.
+This chapter adds each host signal to `mts-adapter.ts` and `bts-adapter.ts` (note where each snippet is added or replaces a Chapter 2 block).
 
 ## 1. Host data updates (`onUpdateData`) {#host-updates}
 
-When the host pushes new data to a live page, Lynx delivers `onUpdateData` directly to **both** threads.
+When the host pushes new data to a live page, Lynx notifies **both** threads via `onUpdateData`. `@lynx-js/lynx-runtime` does **not** maintain your framework's live application state—always forward both `data` and `options` into your framework so it can tell incremental updates apart from full data resets (`options.resetPageData`):
 
-On the background thread, feed the new data into your framework's root props/store. On the main thread, run your framework's MTS update path (if any) and **always call `flushElementTree(options)` with the originating `options`—even if your diff produces zero element changes**:
+| Host signal                            | State update in your framework                 | Example (`{ title: 'Hi', count: 3 }` + `{ count: 0 }`) |
+| -------------------------------------- | ---------------------------------------------- | ------------------------------------------------------ |
+| `onUpdateData` (`resetPageData` falsy) | Merge `data` into existing state               | `{ title: 'Hi', count: 0 }`                            |
+| `onUpdateData` (`resetPageData: true`) | Replace framework state with `data`            | `{ count: 0 }`                                         |
+| `onReload`                             | Unmount and remount from fresh `getInitData()` | Fresh initial state from reload payload                |
 
-```ts title="src/mts-adapter.ts (handle host updates)"
+Add `onUpdateData` inside `mountMainThreadAdapter` and `mountBackgroundAdapter`. On the main thread, **always call `flushElementTree(options)` with the originating `options`—even if your diff produces zero element changes**:
+
+```ts title="src/mts-adapter.ts (add inside mountMainThreadAdapter)"
 onUpdateData((data, options) => {
-  const ops = app.diffHostUpdate?.(data);
+  const ops = app.diffHostUpdate?.(data, options);
   if (ops?.length) {
     applyOps(ops);
   }
@@ -27,27 +33,20 @@ onUpdateData((data, options) => {
 });
 ```
 
-```ts title="src/bts-adapter.ts (handle host updates)"
-page.onUpdateData((data) => {
-  root.updateData(data);
+```ts title="src/bts-adapter.ts (add inside mountBackgroundAdapter)"
+page.onUpdateData((data, options) => {
+  root.updateData(data, options);
 });
 ```
 
 ### Why your adapter must never drop `options` {#forward-host-options}
 
-Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). Skipping `flushElementTree(options)` on a no-op diff—or calling `flushElementTree()` without `options`—can stall the host's update queue and break timing metrics:
+Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). Returning early on a no-op diff—or calling `flushElementTree()` without `options`—can stall the host's update queue and break timing metrics:
 
-```ts title="Do and Don't for host update flushing"
-// ✅ Good: always flush with the originating options
-onUpdateData((data, options) => {
-  const ops = app.diffHostUpdate?.(data);
-  if (ops?.length) applyOps(ops);
-  flushElementTree(options);
-});
-
+```ts title="Avoid dropping host options on MTS"
 // ❌ Avoid: early-returning on empty diff or dropping options
 onUpdateData((data, options) => {
-  const ops = app.diffHostUpdate?.(data);
+  const ops = app.diffHostUpdate?.(data, options);
   if (!ops?.length) return; // stalls host update queue
   applyOps(ops);
   flushElementTree(); // dropped options
@@ -59,18 +58,17 @@ onUpdateData((data, options) => {
 
 ## 2. Environment context (`GlobalProps`) {#global-props}
 
-Hosts supply shared environment state (such as theme, safe-area insets, or locale) via `GlobalProps`. Expose it through your framework's context or reactive global store on both threads:
+Hosts supply shared environment state (such as theme, safe-area insets, or locale) via `GlobalProps`. Read initial values during startup (as `bts-adapter.ts` already passes `page.getGlobalProps()` to `app.mountRoot`), and subscribe to live changes inside `mountMainThreadAdapter` and `mountBackgroundAdapter`:
 
-```ts title="Bridge GlobalProps into your framework"
-// Main thread (always forward `options` to flushElementTree)
-const initialGlobalProps = getGlobalProps();
+```ts title="Bridge GlobalProps updates into your framework"
+// Main thread (add inside mountMainThreadAdapter; always forward `options`)
 onGlobalPropsChanged((nextProps, options) => {
   const ops = app.diffGlobalProps?.(nextProps);
   if (ops?.length) applyOps(ops);
   flushElementTree(options);
 });
 
-// Background thread (isolated per page in LynxGroup)
+// Background thread (add inside mountBackgroundAdapter; isolated per page)
 page.onGlobalPropsChanged((nextProps) => {
   // Always holds: nextProps === page.getGlobalProps()
   root.updateGlobalProps(nextProps);
@@ -92,9 +90,9 @@ A host can reload a page in place with fresh data without destroying the JS cont
 Because `onReload` keeps the JS context alive, `onDestroy` does **not** run. If your framework recreates its root instance or re-registers Runtime listeners on reload, unmount the old root and invoke all `Unsubscribe` disposers from the previous mount so listeners do not accumulate.
 :::
 
-```ts title="src/bts-adapter.ts (unmount and remount root on reload)"
-let root = mountRoot();
+Replace the `let root = app.mountRoot(...)` initialization in `src/bts-adapter.ts` with a `mountRoot()` helper so `onReload` can unmount and remount cleanly:
 
+```ts title="src/bts-adapter.ts (replace root initialization)"
 function mountRoot() {
   return app.mountRoot({
     initData: page.getInitData(),
@@ -106,6 +104,8 @@ function mountRoot() {
   });
 }
 
+let root = mountRoot();
+
 page.onReload(() => {
   // Dispose previous component tree and effects before remounting.
   root.unmount();
@@ -113,9 +113,9 @@ page.onReload(() => {
 });
 ```
 
-On the main thread, clear or re-render your tree from the refreshed `getInitData()` and call `flushElementTree(options)`:
+Add `onReload` inside `mountMainThreadAdapter` to clear the old tree, re-render from the refreshed `getInitData()`, and flush with `options`:
 
-```ts title="src/mts-adapter.ts (reset tree on reload)"
+```ts title="src/mts-adapter.ts (add inside mountMainThreadAdapter)"
 onReload((_data, options) => {
   for (const child of __GetChildren(root)) {
     removeChild(root, child);
@@ -149,12 +149,13 @@ export function subscribeGlobalEvent(
 
 ## 5. Page teardown (`onDestroy` and `isDestroyed`) {#teardown}
 
-Consolidate Chapter 2's `setEventHandler` alongside Chapter 3's host subscriptions into a `stops` array, and release both your framework root and all disposers inside `onDestroy`:
+Replace the individual BTS registrations from Chapters 2 and 3 with this consolidated block in `src/bts-adapter.ts` so every `Unsubscribe` disposer—including `setEventHandler`, `onUpdateData`, `onGlobalPropsChanged`, and `onReload`—is released inside `onDestroy`:
 
-```ts title="src/bts-adapter.ts (clean teardown and async guard)"
+```ts title="src/bts-adapter.ts (replace previous BTS subscriptions)"
 const stops = [
   page.setEventHandler((id, ev, compId) => root.dispatchEvent(id, ev, compId)),
-  page.onUpdateData((data) => root.updateData(data)),
+  page.onUpdateData((data, options) => root.updateData(data, options)),
+  page.onGlobalPropsChanged((props) => root.updateGlobalProps(props)),
   page.onReload(() => {
     root.unmount();
     root = mountRoot();
@@ -179,7 +180,7 @@ queueMicrotask(() => {
 });
 ```
 
-On the main thread, similarly invoke saved `Unsubscribe` disposers and clear the `nodes` map inside `onDestroy` so element references can be collected.
+On the main thread, similarly collect every `on*` disposer in a `stops` array and clear `nodes` inside `onDestroy` so element references can be collected.
 
 ## 6. Optional: synchronous data hooks on MTS {#data-hooks}
 
@@ -192,7 +193,7 @@ Both hooks follow single-owner rules (latest wins; disposing restores passthroug
 
 ## What you have so far {#summary}
 
-Your framework adapter now bridges the entire Lynx page lifecycle—first screen, patches, component events, host updates, `GlobalProps`, reloads, global events, and teardown—into your framework's reactive root. Next, review compatibility, performance instrumentation, testing, and advanced delivery in Chapter 4.
+Your framework adapter now bridges the entire Lynx page lifecycle—first screen, patches, component events, host updates with `resetPageData`, `GlobalProps`, reloads, global events, and teardown—into your framework's reactive root. Next, review compatibility, performance instrumentation, testing, and advanced delivery in Chapter 4.
 
 <NextSteps.Root>
   <NextSteps.Step

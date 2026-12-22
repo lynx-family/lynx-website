@@ -6,7 +6,7 @@ import { Mermaid, NextSteps } from '@lynx';
 
 # 接入前端框架
 
-如果你在维护一个前端 UI 框架（如 Vue、Solid、Svelte、Preact）或自研 DSL，本教程带你搭建一套 **Lynx 运行时与构建适配层**（相当于 Web 侧 Vue 的 `createRenderer` 或 React 的 `HostConfig`），而非手写单个业务页面。
+如果你在维护一个前端 UI 框架（如 Vue、Solid、Svelte、Preact）或自研 DSL，本教程带你搭建一套 **Lynx 运行时与构建适配层**。在元素宿主操作层，它的角色类似 Web 侧的 Vue `createRenderer` 或 React `HostConfig`，同时还要协调 Lynx 的双线程执行与双线程打包编译。
 
 > 如果你是想用带原生路由的整包应用框架开发新 App，请参阅[使用应用框架构建](/guide/start/build-with-app-framework)（Sparkling / Lynxtron）。如果想看无框架的最小直调 Element PAPI 页面，可参考 [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla)。
 
@@ -16,12 +16,12 @@ import { Mermaid, NextSteps } from '@lynx';
 
 ## UI 框架适配层如何接入 Lynx {#architecture}
 
-在 Web 上，自定义渲染器只需要在单线程实现一组 DOM 宿主操作（`createElement`、`patchProp`、`insert`、`addEventListener`）。在 Lynx 中，JavaScript 运行在**两个线程**上（参见 [JavaScript 环境](/guide/scripting-runtime/)）：
+在 Web 上，自定义渲染器只需要在单线程实现 DOM 宿主操作（`createElement`、`patchProp`、`insert`、`addEventListener`）。在 Lynx 中，JavaScript 运行在**两个线程**上（参见 [JavaScript 环境](/guide/scripting-runtime/)）：
 
-- **主线程（MTS）**：通过 [Element PAPI](/api/engine/element-api) 持有原生元素树，负责首屏即时渲染与应用增量 UI 补丁。
-- **后台线程（BTS）**：托管用户组件实例、响应式状态、副作用、定时器与网络 I/O，避免业务代码阻塞渲染。
+- **主线程——主线程脚本（Main Thread Script，MTS）**：通过 [Element PAPI](/api/engine/element-api) 持有原生元素树，负责首屏即时渲染与应用增量 UI 补丁。
+- **后台线程——后台线程脚本（Background Thread Script，BTS）**：托管用户组件实例、响应式状态、副作用、定时器与网络 I/O，避免业务代码阻塞渲染。
 
-你的框架适配层位于框架核心与两类 Lynx 原语——**`@lynx-js/lynx-runtime`**（页面生命周期、数据、事件、双端通信与 Flush）和 **Element PAPI**（节点树操作）之间：
+你的框架适配层位于框架核心与两类 Lynx 原语——**`@lynx-js/lynx-runtime`**（页面生命周期、数据、事件、双端通信与 Flush）和 **Element PAPI**（元素树与事件原语）之间：
 
 <Mermaid title="Lynx 上的 UI 框架适配层架构">
   {`
@@ -55,16 +55,16 @@ PAPI --> Engine
 | **你的框架核心**                           | 组件模型、响应式系统、Diff / Reconciler、调度器与面向用户的框架 API                               |
 | **你的 Lynx 适配层**                       | Element Host Ops、MTS 补丁执行器、BTS 根实例生命周期与事件表、Rsbuild 编译插件                    |
 | **`@lynx-js/lynx-runtime`**                | 标准页面生命周期、`getInitData` / `GlobalProps`、原始与全局事件、双端通信、页面级 Flush、性能管线 |
-| **Element PAPI 与 Rsbuild `pluginLynx()`** | 底层元素树操作以及双线程 `.lynx.bundle` / `.web.bundle` 构建编码                                  |
+| **Element PAPI 与 Rsbuild `pluginLynx()`** | 底层元素树与事件原语，以及双线程 `.lynx.bundle` / `.web.bundle` 构建编码                          |
 
 ## 本教程涵盖的四章内容 {#tutorial-roadmap}
 
-按以下四章顺序，逐层搭建完整的双线程框架适配层：
+按以下四章顺序，逐层搭建并跑通双线程框架适配层：
 
-1. **[1. 映射渲染原语与双线程构建](./renderer-and-build)** — 将渲染器的宿主操作（`createElement`、`setAttr`、`appendChild`、`removeChild`、`bindEvent`）映射到 Element PAPI，使用 `pluginLynx()` 跑通双线程编译，并了解如何封装成框架专属 Rsbuild 插件。
-2. **[2. 双线程挂载、补丁与事件分发](./mounting-and-events)** — 实现主线程适配层（`onRenderPage`、补丁执行、`flushElementTree`、`requestNextFlush`）与后台线程适配层（`bindPage()`、组件根实例挂载、`sendMessage`），并对比后台事件表（`setEventHandler`）与主线程闭包监听（`__AddEventListener`）。
-3. **[3. 宿主数据、重载与组件生命周期](./lifecycle-and-data)** — 将宿主推送更新（`onUpdateData`）、只读 `GlobalProps`、原地重载（`onReload`）、全局宿主事件（`onGlobalEvent`）与销毁清理（`onDestroy` / `isDestroyed()`）接入框架的响应式与卸载流程。
-4. **[4. 生产上线准备](./production-guide)** — 核对 Native SDK 与 Web 兼容性、为框架 Diff/Commit 接入性能管线、编写无设备单测、避开直调宿主原语陷阱，以及支持零构建 `.lynxml`。
+1. **[映射渲染原语与双线程构建](./renderer-and-build)** — 将最小渲染器宿主操作映射到 Element PAPI，明确组件边界与样式模型，并用 `pluginLynx()` 配置双线程编译。
+2. **[双线程挂载、补丁与事件分发](./mounting-and-events)** — 实现 `mts-adapter.ts` 与 `bts-adapter.ts`，对齐首屏渲染与 BTS 水合，在 Lynx Explorer / Web 中跑通最小适配层驱动壳，并对比事件路由策略。
+3. **[宿主数据、重载与组件生命周期](./lifecycle-and-data)** — 将宿主更新（`onUpdateData` 含 `resetPageData`）、只读 `GlobalProps`、原地重载（`onReload`）、全局宿主事件（`onGlobalEvent`）与销毁清理（`onDestroy` / `isDestroyed()`）接入适配层。
+4. **[生产上线准备](./production-guide)** — 分层核对 SDK、构建与 PAPI 兼容性、为框架 Diff 接入性能管线、编写无设备单测、避开直调宿主原语陷阱，以及按需扩展自定义插件或零构建 `.lynxml`。
 
 <NextSteps.Root>
   <NextSteps.Step

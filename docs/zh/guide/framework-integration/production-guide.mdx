@@ -6,15 +6,21 @@ import { NextSteps } from '@lynx';
 
 # 4. 生产上线准备
 
-框架适配层跑通完整页面生命周期后，发布上线前可以按本章清单逐项核对：宿主 SDK 兼容边界、性能管线打点、无设备单元测试、直调宿主原语陷阱以及进阶打包与交付方式。
+本章分为两部分：**上线前必查项**（兼容性、性能管线打点、无设备单元测试）与**可选进阶专题**（直调宿主陷阱、自定义 Rsbuild 插件、零构建 `.lynxml` 及 AI 辅助接入）。
 
-## 1. 宿主 SDK 与 Web 兼容性 {#host-compatibility}
+## 上线前必查 {#before-you-ship}
 
-升级 npm 上的 `@lynx-js/lynx-runtime` 不会为旧版 Native SDK 或 Web 宿主补齐缺失的底层能力。**一句话结论**：基线支持 **Lynx SDK 2.14+**，`requestNextFlush()` 需要 **3.0+**，主线程 `onDestroy()` 需要 **3.4+ / `@lynx-js/web-core` 0.29.0+**。
+### 1. 宿主 SDK、构建与 PAPI 兼容性 {#host-compatibility}
+
+升级 npm 上的 `@lynx-js/lynx-runtime` 不会为旧版 Native SDK 或 Web 宿主补齐底层能力。核对兼容性时需区分三层版本边界：
+
+1. **Runtime 基线（`@lynx-js/lynx-runtime`）**：基础能力支持 Lynx SDK **2.14+**，`requestNextFlush()` 需要 **3.0+**，主线程 `onDestroy()` 需要 **3.4+ / `@lynx-js/web-core` 0.29.0+**。
+2. **默认构建产物（`pluginLynx()`）**：直接入口默认 `engineVersion: '3.2'`，宿主 Lynx 引擎版本必须不低于产物的 `engineVersion`。
+3. **可选 Element PAPI 能力**：`__AddEventListener` 要求 Native SDK **3.4+**，其配套的 `enableEventHandleRefactor` 配置要求 **3.5+**（仅在使用主线程事件闭包时需要）。
 
 | 能力                               | Native（Android / iOS / Harmony）                                                 | Web（`@lynx-js/web-core`）          |
 | ---------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------- |
-| **支持基线**                       | Lynx SDK 2.14+（Fiber / `react_nodiff` 产物）                                     | 支持                                |
+| **Runtime 支持基线**               | Lynx SDK 2.14+（Fiber / `react_nodiff` 产物）                                     | 支持                                |
 | **BTS `page.onDestroy()`**         | Lynx SDK 2.14+                                                                    | 支持                                |
 | **MTS `onDestroy()`**              | Lynx SDK 3.4+（2.14–3.3 安全降级为空操作 disposer，`isDestroyed()` 保持 `false`） | `0.29.0+`（更早版本采用相同降级）   |
 | **MTS 实时 `getGlobalProps()`**    | Lynx SDK 2.14+                                                                    | `0.29.0+`（更早版本默认返回 `{}`）  |
@@ -26,9 +32,9 @@ import { NextSteps } from '@lynx';
 无法在 JavaScript 中安全模拟的主动能力（如 `sendMessage` / `onMessage` 所需的对端上下文代理，或 `requestNextFlush()` 所需的 `requestAnimationFrame`）在宿主缺失时会直接抛错，不会静默失败。
 :::
 
-## 2. 性能管线打点与系统信息 {#performance-and-system-info}
+### 2. 性能管线打点与系统信息 {#performance-and-system-info}
 
-Lynx 将每次渲染或更新追踪为带有管线 ID 和可选 `timingFlag` 的 **Pipeline（管线）**，供 DevTool 与性能观测器统计端到端耗时。通过 `createPipeline()` 与 `markTiming()` 即可抹平 MTS、BTS 与不同 SDK 版本的接口分叉：
+Lynx 将每次渲染或更新追踪为带有管线 ID 和可选 `timingFlag` 的 **Pipeline（管线）**，供 DevTool 与性能观测器统计端到端耗时。通过 `createPipeline()` 与 `markTiming()` 可以统一不同线程和 SDK 版本的性能打点方式：
 
 ```ts title="为框架更新接入性能管线"
 import {
@@ -59,17 +65,19 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 - 读取屏幕与设备指标时，优先使用 `/mts` 的 `getSystemInfo()` 或 `/bts` 的 `page.getSystemInfo()`，以保证 `pixelRatio` 等动态变化跨端同步。
 - 若需记录自定义 Trace 火焰图区间，直接调用 `lynx.performance.profileStart` / `profileEnd` / `profileMark`。查看分析方式请参阅[评估性能](/guide/performance/monitor-performance)与 [Trace](/guide/devtool/trace)。
 
-## 3. 无设备单元测试 {#unit-testing}
+### 3. 无设备单元测试 {#unit-testing}
 
 可以结合 Vitest 或 [`@lynx-js/testing-environment`](/api/packages/testing-environment) 在 Node.js 中对打包型 ESM 框架适配层编写无头单测：
 
-- **用例间干净重置**：`@lynx-js/lynx-runtime/mts` 的销毁终态不可逆。切换用例时应派发真实宿主销毁信号（或调用 `vi.resetModules()`）再重新安装 mock，不要原地覆写全局函数。
+- **每个用例使用全新的宿主对象**：`@lynx-js/lynx-runtime/mts` 通过 `Symbol.for(...)` 将不可逆销毁状态挂在宿主对象上。如果复用同一个 `globalThis.lynx` 对象，仅调用 `vi.resetModules()` 仍会读到旧的销毁态——切换用例时务必替换为全新的 `globalThis.lynx` mock（或在独立 VM 上下文中运行）并重新安装订阅。
 - **优先验证的三类断言**：
-  1. `onUpdateData` 空 Diff 时仍把 `options` 透传给 `flushElementTree(options)`。
+  1. `onUpdateData` 空 Diff 时仍把 `options` 透传给 `flushElementTree(options)`，且正确响应 `options.resetPageData: true`。
   2. `onReload` 后，旧框架实例持有的订阅全部释放。
   3. `onDestroy` 之后触发的异步回调通过 `isDestroyed()` 安全退出而不抛错。
 
-## 4. 直调宿主原语与三处已知陷阱 {#direct-host-globals}
+## 可选与进阶专题 {#optional-advanced}
+
+### 直调宿主原语与三处已知陷阱 {#direct-host-globals}
 
 `@lynx-js/lynx-runtime` 未封装的通用宿主能力可直接调用：`NativeModules`、`SelectorQuery`、`IntersectionObserver`、标准定时器（`setTimeout`、`requestAnimationFrame`）、`lynx.reportError`、`lynx.getCustomSectionSync`、`lynx.performance.profile*`、`lynx.loadScript` 与 `lynx.fetchBundle`。
 
@@ -81,16 +89,14 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 | `lynx.fetchBundle(...)`                | 返回仅支持回调的 `ResponseHandler`，不是标准 `Promise`（`then` 返回 `undefined`，`wait` 同步阻塞）。 | 严禁 `await lynx.fetchBundle(...)` 或链式 `.then().catch()`；按回调风格调用，且目标产物需开启动态组件（`enableDynamicComponent`）。 |
 | `lynx.performance.createObserver`      | **仅 BTS 可用**（MTS 为 `undefined`）；同一实例 `disconnect()` 后再次 `observe()` 会泄漏宿主监听。   | 重新观察时新建 observer 实例，不要复用已断开的实例。                                                                                |
 
-## 5. 进阶打包与交付方式 {#advanced-bundling}
-
-### 直接入口约束与自定义 Rsbuild 插件 {#custom-plugin}
+### 进阶打包与自定义 Rsbuild 插件 {#advanced-bundling}
 
 使用第 1 章的 `pluginLynx()` 直接入口时，请留意这些打包约定：
 
 - **每线程单文件**：每个线程必须产出单一自包含 JS 文件（不允许共享 chunk、`dependOn` 或产生异步 chunk 的动态 `import()`；必要时设置 `performance.chunkSplit.strategy: 'all-in-one'`）。
 - **单实例 Runtime**：确保打包器未在同一线程内重复打包 `@lynx-js/lynx-runtime`，使所有订阅共享同一注册表。
-- **默认行为**：直接入口以 `react_nodiff` 模式编码（代表 Fiber / Element PAPI 路径，**不会**打包 React），默认 `engineVersion: '3.2'`（宿主引擎版本须不低于产物版本），默认不注入 Polyfill（如需较新内建对象，请安装 `core-js` 并配置 `output.polyfill`）。
-- **演进为专用框架插件**：当框架需要 SFC/JSX 编译转换、自动线程切分或自定义 HMR 时，可参考 [`pluginReactLynx`](/api/packages/react-rsbuild-plugin) 将 `pluginLynx()` 封装进自己的 Rsbuild 插件并分配专属 entry layers；直接入口与框架插件入口须放在不同的 Rsbuild environment 中。
+- **默认行为**：直接入口以 `react_nodiff` 模式编码（代表 Fiber / Element PAPI 路径，**不会**打包 React），默认 `engineVersion: '3.2'`、不含 HMR/热重载，默认不注入 Polyfill（如需较新内建对象，请安装 `core-js` 并配置 `output.polyfill`）。
+- **封装为专用框架插件**：当框架需要 SFC/JSX 编译转换、自动线程切分或自定义 HMR 时，可参考 [`pluginReactLynx`](/api/packages/react-rsbuild-plugin) 将 `pluginLynx()` 封装进自己的 Rsbuild 插件并认领专属 entry layers；直接入口与框架插件入口须放在不同的 Rsbuild environment 中。
 
 ### 零构建 `.lynxml` 文档（IIFE）{#build-free-lynxml}
 
@@ -126,25 +132,30 @@ MTS 激活时，`@lynx-js/lynx-runtime/mts` 会在 `globalThis` 上安装宿主�
 
 #### 在 `node:vm` 中测试 `.lynxml` 脚本 {#testing-lynxml}
 
-在 `node:vm` 中配合内联的 `/iife/mts` 与 `/iife/bts` 运行 `.lynxml` 测试时，在两个上下文分别提供最小宿主 mock：
+在 `node:vm` 中配合内联的 `/iife/mts` 与 `/iife/bts` 运行 `.lynxml` 测试时，每个用例创建独立 VM 上下文，并在主线程上下文中同时提供 `lynx` 代理与 `__FlushElementTree`：
 
 ```ts title="node:vm 测试最小宿主 mock 结构"
-// 主线程 VM 上下文全局对象
-const mtsLynx = {
-  getEngine: () => engineProxy, // 派发 __RenderPage / __UpdatePage / __UpdateGlobalProps
-  getJSContext: () => jsProxy, // 双端通信（MTS <-> BTS）
-  getNative: () => nativeProxy, // 销毁时派发 '__DestroyLifetime'
-};
+// 主线程 VM 上下文
+const mtsContext = vm.createContext({
+  lynx: {
+    getEngine: () => engineProxy, // 派发 __RenderPage / __UpdatePage / __UpdateGlobalProps
+    getJSContext: () => jsProxy, // 双端通信（MTS <-> BTS）
+    getNative: () => nativeProxy, // 销毁时派发 '__DestroyLifetime'
+  },
+  __FlushElementTree: flushSpy,
+});
 
-// 后台线程 VM 上下文全局对象
-const btsLynx = {
-  getApp: () => appMock, // 提供 callDestroyLifetimeFun()
-  getCoreContext: () => coreProxy, // 支持 addEventListener / removeEventListener
-  getJSModule: (name: string) => emitterMock, // 带 removeListener 的 GlobalEventEmitter
-};
+// 后台线程 VM 上下文
+const btsContext = vm.createContext({
+  lynx: {
+    getApp: () => appMock, // 提供 callDestroyLifetimeFun()
+    getCoreContext: () => coreProxy, // 支持 addEventListener / removeEventListener
+    getJSModule: (name: string) => emitterMock, // 带 removeListener 的 GlobalEventEmitter
+  },
+});
 ```
 
-- **在 VM 内部构造 `options`**：派发 `{ data: [payload, options] }` 时，在 VM 上下文内创建对象（例如 `vm.runInContext('({ data: [{}, { timingFlag: "t" }] })', ctx)`），使 `flushElementTree(options)` 的跨 Realm 纯对象校验通过。
+- **在 VM 内部构造 `options`**：派发 `{ data: [payload, options] }` 时，在 VM 上下文内创建对象（例如 `vm.runInContext('({ data: [{}, { timingFlag: "t" }] })', mtsContext)`），确保不同版本与跨 Realm 下的纯对象处理表现一致。
 - **为异步监听刷新微任务**：`onMessage` 与 `onGlobalEvent` 的包装器固定返回 `undefined`（不等待 Promise），断言异步副作用前请先执行 `await new Promise((r) => setImmediate(r))`。
 
 ### AI 辅助接入 {#ai-skill}

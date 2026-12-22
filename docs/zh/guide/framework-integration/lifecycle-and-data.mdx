@@ -8,17 +8,23 @@ import { NextSteps } from '@lynx';
 
 第 2 章处理的是框架内部交互触发的更新。在生产应用中，**Native 或 Web 宿主**也会主动驱动页面生命周期：推送新数据、更新 `GlobalProps`、原地重载页面、广播全局事件，以及最终销毁页面。
 
-本章把这些宿主信号逐一接入 `mts-adapter.ts` 与 `bts-adapter.ts`。
+本章把这些宿主信号逐一接入 `mts-adapter.ts` 与 `bts-adapter.ts`（每段代码均标明了是追加还是替换第 2 章中的对应位置）。
 
 ## 1. 宿主数据更新（`onUpdateData`）{#host-updates}
 
-宿主向已打开页面推送新数据时，Lynx 会把 `onUpdateData` 同时直达**两个**线程。
+宿主向已打开页面推送新数据时，Lynx 会通过 `onUpdateData` 分别通知**两个**线程。`@lynx-js/lynx-runtime` **不会**替框架维护最新业务状态——务必同时把 `data` 和 `options` 传入框架，使框架能区分增量合并与全量重置（`options.resetPageData`）：
 
-在后台线程中，把新数据喂给框架根实例的 Props/Store；在主线程中，执行框架的主线程更新路径（如有），并**始终携带原始 `options` 调用 `flushElementTree(options)`——即便 Diff 结果没有任何节点变更**：
+| 宿主信号                                 | 框架状态处理                                  | 示例（原 `{ title: 'Hi', count: 3 }` + 新 `{ count: 0 }`） |
+| ---------------------------------------- | --------------------------------------------- | ---------------------------------------------------------- |
+| `onUpdateData`（`resetPageData` 为假值） | 将 `data` 合并入现有状态                      | `{ title: 'Hi', count: 0 }`                                |
+| `onUpdateData`（`resetPageData: true`）  | 用 `data` 替换现有状态                        | `{ count: 0 }`                                             |
+| `onReload`                               | 卸载旧根实例，并用新 `getInitData()` 重新挂载 | 按重载载荷重建初始状态                                     |
 
-```ts title="src/mts-adapter.ts（承接宿主数据更新）"
+在 `mountMainThreadAdapter` 与 `mountBackgroundAdapter` 中添加 `onUpdateData`。在主线程上，**即便 Diff 结果没有任何节点变更，也必须携带原始 `options` 调用 `flushElementTree(options)`**：
+
+```ts title="src/mts-adapter.ts（追加在 mountMainThreadAdapter 内）"
 onUpdateData((data, options) => {
-  const ops = app.diffHostUpdate?.(data);
+  const ops = app.diffHostUpdate?.(data, options);
   if (ops?.length) {
     applyOps(ops);
   }
@@ -27,9 +33,9 @@ onUpdateData((data, options) => {
 });
 ```
 
-```ts title="src/bts-adapter.ts（承接宿主数据更新）"
-page.onUpdateData((data) => {
-  root.updateData(data);
+```ts title="src/bts-adapter.ts（追加在 mountBackgroundAdapter 内）"
+page.onUpdateData((data, options) => {
+  root.updateData(data, options);
 });
 ```
 
@@ -37,17 +43,10 @@ page.onUpdateData((data) => {
 
 宿主更新携带内部序号与性能管线元数据（`nativeUpdateDataOrder`、`pipelineOptions`、`reloadTemplate`）。空 Diff 时提前返回，或调用 `flushElementTree()` 漏传 `options`，会导致宿主更新队列卡滞、性能指标缺失：
 
-```ts title="宿主更新 Flush 的正确与错误写法"
-// ✅ 正确：始终携带原始 options Flush
-onUpdateData((data, options) => {
-  const ops = app.diffHostUpdate?.(data);
-  if (ops?.length) applyOps(ops);
-  flushElementTree(options);
-});
-
+```ts title="避免在主线程丢弃宿主 options"
 // ❌ 避免：空 Diff 提前返回，或丢失 options
 onUpdateData((data, options) => {
-  const ops = app.diffHostUpdate?.(data);
+  const ops = app.diffHostUpdate?.(data, options);
   if (!ops?.length) return; // 可能卡住宿主更新队列
   applyOps(ops);
   flushElementTree(); // 丢失了 options
@@ -59,18 +58,17 @@ onUpdateData((data, options) => {
 
 ## 2. 环境上下文（`GlobalProps`）{#global-props}
 
-宿主通过 `GlobalProps` 提供主题、安全区边距或语言等共享环境属性。可以将其桥接到框架的 Context 或只读全局响应式状态中：
+宿主通过 `GlobalProps` 提供主题、安全区边距或语言等共享环境属性。启动阶段读取初始值（第 2 章的 `bts-adapter.ts` 已把 `page.getGlobalProps()` 传入 `app.mountRoot`），并在 `mountMainThreadAdapter` 与 `mountBackgroundAdapter` 中订阅后续变更：
 
-```ts title="将 GlobalProps 桥接到框架"
-// 主线程（别忘了带 options 调用 flushElementTree）
-const initialGlobalProps = getGlobalProps();
+```ts title="将 GlobalProps 变更桥接到框架"
+// 主线程（追加在 mountMainThreadAdapter 内；务必透传 options）
 onGlobalPropsChanged((nextProps, options) => {
   const ops = app.diffGlobalProps?.(nextProps);
   if (ops?.length) applyOps(ops);
   flushElementTree(options);
 });
 
-// 后台线程（在 LynxGroup 中按页面隔离）
+// 后台线程（追加在 mountBackgroundAdapter 内；按页面隔离）
 page.onGlobalPropsChanged((nextProps) => {
   // 回调内恒有 nextProps === page.getGlobalProps()
   root.updateGlobalProps(nextProps);
@@ -92,9 +90,9 @@ page.onGlobalPropsChanged((nextProps) => {
 由于 `onReload` 复用同一个 JS 上下文，**不会**调用 `onDestroy`。如果框架在重载时重建根实例或重新注册 Runtime 监听，必须先卸载旧根实例并调用上一轮保存的 `Unsubscribe` 注销函数，防止监听器堆积。
 :::
 
-```ts title="src/bts-adapter.ts（重载时卸载并重新挂载根实例）"
-let root = mountRoot();
+将 `src/bts-adapter.ts` 中第 2 章的 `let root = app.mountRoot(...)` 替换为下面的 `mountRoot()` 辅助函数，使 `onReload` 能干净地卸载并重新挂载：
 
+```ts title="src/bts-adapter.ts（替换 root 初始化）"
 function mountRoot() {
   return app.mountRoot({
     initData: page.getInitData(),
@@ -106,6 +104,8 @@ function mountRoot() {
   });
 }
 
+let root = mountRoot();
+
 page.onReload(() => {
   // 重新挂载前先释放旧组件树与副作用。
   root.unmount();
@@ -113,9 +113,9 @@ page.onReload(() => {
 });
 ```
 
-主线程侧清空或重置元素树、按新的 `getInitData()` 重新生成初始节点并调用 `flushElementTree(options)`：
+在 `mountMainThreadAdapter` 中追加 `onReload`，清空旧节点、按刷新后的 `getInitData()` 重新生成初始树并带 `options` Flush：
 
-```ts title="src/mts-adapter.ts（重载时重置元素树）"
+```ts title="src/mts-adapter.ts（追加在 mountMainThreadAdapter 内）"
 onReload((_data, options) => {
   for (const child of __GetChildren(root)) {
     removeChild(root, child);
@@ -149,12 +149,13 @@ export function subscribeGlobalEvent(
 
 ## 5. 页面销毁与清理（`onDestroy` 与 `isDestroyed`）{#teardown}
 
-把第 2 章的 `setEventHandler` 与第 3 章的宿主订阅统一收进 `stops` 数组，在 `onDestroy` 中释放框架根实例并执行所有注销函数：
+用下面的汇总代码替换 `src/bts-adapter.ts` 中第 2、3 章分散的订阅，把 `setEventHandler`、`onUpdateData`、`onGlobalPropsChanged` 与 `onReload` 的注销函数统一收进 `stops`，并在 `onDestroy` 中释放：
 
-```ts title="src/bts-adapter.ts（销毁清理与异步守卫）"
+```ts title="src/bts-adapter.ts（替换前文分散的 BTS 订阅）"
 const stops = [
   page.setEventHandler((id, ev, compId) => root.dispatchEvent(id, ev, compId)),
-  page.onUpdateData((data) => root.updateData(data)),
+  page.onUpdateData((data, options) => root.updateData(data, options)),
+  page.onGlobalPropsChanged((props) => root.updateGlobalProps(props)),
   page.onReload(() => {
     root.unmount();
     root = mountRoot();
@@ -179,7 +180,7 @@ queueMicrotask(() => {
 });
 ```
 
-主线程侧同理，在 `onDestroy` 中执行已保存的 `Unsubscribe` 注销函数并清空 `nodes` 映射表，确保元素引用及时释放。
+主线程侧同理，将所有 `on*` 注销函数收进 `stops` 数组，并在 `onDestroy` 中执行注销与清空 `nodes` 映射表，确保元素引用及时释放。
 
 ## 6. 可选：主线程同步数据钩子 {#data-hooks}
 
@@ -192,7 +193,7 @@ queueMicrotask(() => {
 
 ## 本章小结 {#summary}
 
-至此，你的框架适配层已把 Lynx 页面的全部生命周期——首屏、补丁、组件事件、宿主更新、`GlobalProps`、原地重载、全局事件与销毁清理——完整桥接到框架根实例。最后一章核对上线前的兼容性、性能管线、单测与进阶打包细节。
+至此，你的框架适配层已把 Lynx 页面的全部生命周期——首屏、补丁、组件事件、含 `resetPageData` 的宿主更新、`GlobalProps`、原地重载、全局事件与销毁清理——完整桥接到框架根实例。最后一章核对上线前的兼容性、性能管线、单测与进阶打包细节。
 
 <NextSteps.Root>
   <NextSteps.Step
