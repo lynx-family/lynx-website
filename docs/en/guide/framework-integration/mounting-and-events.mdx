@@ -5,11 +5,11 @@ description: 'Implement dual-thread mounting, patch flushing, event dispatch, an
 import { Mermaid, NextSteps } from '@lynx';
 import { Steps } from '@theme';
 
-# 2. Mounting, Patching, and Event Dispatch
+# Mounting, Patching, and Event Dispatch
 
 On the Web, a component holds direct references to its DOM nodes, mutates them in place, and relies on the browser to repaint on the next frame. On Lynx, component state and async work live on the **background thread (BTS)** while Element PAPI lives on the **main thread (MTS)**—and the two threads cannot share JavaScript objects or closures.
 
-That is why a Lynx framework adapter introduces three things Web frameworks do not need: a **serialized patch protocol** to send diffs from BTS to MTS, an **explicit `flushElementTree()` commit** to hand mutations to layout and paint, and a **synchronous `bindPage()` handle** to isolate your page inside a shared `LynxGroup`. This chapter implements both thread adapters and runs them end to end.
+That is why a Lynx framework adapter introduces three things Web frameworks do not need: a **serialized patch protocol** to send diffs from BTS to MTS, an **explicit `flushElementTree()` commit** to hand mutations to layout and paint, and a **synchronous `bindPage()` handle** to isolate your page inside a shared `LynxGroup`. This guide implements both thread adapters and runs them end to end.
 
 ## How a framework update cycle flows {#update-cycle}
 
@@ -31,7 +31,7 @@ sequenceDiagram
 
 <Steps>
 
-### Step 1: Define your framework's patch protocol {#step-1-patch-protocol}
+### Define your framework's patch protocol {#step-1-patch-protocol}
 
 `@lynx-js/lynx-runtime` provides a raw message channel (`sendMessage` / `onMessage`) and leaves the patch format to your framework. Most dual-thread adapters serialize tree diffs into a compact array of operations referencing numeric node IDs (where `0` is the page root):
 
@@ -48,7 +48,7 @@ export type PatchOp =
   | { op: 'event'; id: number; name: string; handlerId: string | null };
 ```
 
-### Step 2: Implement the main-thread adapter {#step-2-mts-adapter}
+### Implement the main-thread adapter {#step-2-mts-adapter}
 
 On the main thread, your adapter owns the `nodeId -> ElementRef` map, mounts the first screen inside `onRenderPage`, and applies patches from `onMessage`:
 
@@ -78,7 +78,7 @@ import { PATCH_MESSAGE } from './protocol.js';
 export interface MainThreadApp {
   /** Produces initial PatchOps from host initData for first-screen rendering. */
   renderInitialOps(initData: Record<string, unknown>): PatchOp[];
-  /** Optional MTS diff hooks wired in Chapter 3 for host data and GlobalProps updates. */
+  /** Optional MTS diff hooks wired in the next guide for host data and GlobalProps updates. */
   diffHostUpdate?(
     data: Record<string, unknown>,
     options: Readonly<MTSUpdateOptions>,
@@ -164,7 +164,7 @@ Before writing the background adapter, choose how your framework aligns the init
 
 Although BTS adoption resembles Web SSR hydration in skipping initial element creation, the execution model differs: MTS builds the live native element tree directly on the device (and already attaches event `handlerId`s during `onRenderPage`), while BTS initializes its logical component tree on a separate isolated thread without touching native elements directly—communicating all subsequent updates through serialized patches.
 
-In the **MTS first screen + BTS handover** model implemented in Step 5 below, the exact operation sequence looks like this:
+In the **MTS first screen + BTS handover** model implemented in the minimal harness below, the exact operation sequence looks like this:
 
 ```text
 MTS onRenderPage (first screen)
@@ -183,7 +183,7 @@ After user taps node 2 (subsequent incremental updates)
 
 > Two details matter in production: (1) on BTS, `page.getInitData()` overlays dynamic host data onto static template `initData`, so keep first-screen inputs deterministic across threads; (2) pick one thread to generate UI patches on host updates (for example BTS `onCommit`, or MTS `diffHostUpdate`—avoid conflicting patches from both).
 
-### Step 3: Implement the background-thread adapter {#step-3-bts-adapter}
+### Implement the background-thread adapter {#step-3-bts-adapter}
 
 On the background thread, call `bindPage()` **synchronously** during bootstrap, adopt the initial screen state into your framework's root instance, forward committed patches to MTS, and wire your framework's event registry into `page.setEventHandler(...)`:
 
@@ -236,7 +236,7 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
 }
 ```
 
-### Step 4: Keep BTS page handles isolated in `LynxGroup` {#step-4-lynxgroup}
+### Keep BTS page handles isolated in `LynxGroup` {#step-4-lynxgroup}
 
 A host app can open multiple Lynx pages inside one shared background JS context (a **`LynxGroup`**). Always call `bindPage()` synchronously at startup and pass that `page` handle into your framework's schedulers, effects, and async callbacks:
 
@@ -255,7 +255,7 @@ scheduleEffect(() => {
 });
 ```
 
-### Step 5: Wire a minimal adapter harness and run it {#step-5-run-adapter}
+### Wire a minimal adapter harness and run it {#step-5-run-adapter}
 
 To verify your adapter end to end before connecting a full reconciler, create minimal `src/style.css`, `src/app.mts.ts`, and `src/app.bts.ts` modules that implement `MainThreadApp` and `BackgroundApp`:
 
@@ -395,12 +395,12 @@ If your framework supports main-thread script or worklet callbacks for scroll, a
 
 ## What you have so far {#summary}
 
-Your framework adapter now mounts and hands over the first screen across both threads, applies serialized patches via `hostOps`, flushes updates, and dispatches component events—and you can run and verify it locally. In Chapter 3, we connect host-driven data updates, `GlobalProps`, in-place reloads, global events, and teardown into your adapter.
+Your framework adapter now mounts and hands over the first screen across both threads, applies serialized patches via `hostOps`, flushes updates, and dispatches component events—and you can run and verify it locally. Next, we connect host-driven data updates, `GlobalProps`, in-place reloads, global events, and teardown into your adapter.
 
 <NextSteps.Root>
   <NextSteps.Step
     href="/guide/framework-integration/lifecycle-and-data"
-    title="Chapter 3: Host Data, Reload, and Component Lifecycle"
+    title="Host Data, Reload, and Component Lifecycle"
     description="Connect host updates, resetPageData, GlobalProps, reloads, global events, and teardown."
   />
 </NextSteps.Root>

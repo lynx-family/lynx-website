@@ -5,15 +5,15 @@ description: 'Map renderer host operations to Element PAPI and configure dual-th
 import { NextSteps } from '@lynx';
 import { PackageManagerTabs, Steps } from '@theme';
 
-# 1. Element Host Ops and Dual-Thread Builds
+# Element Host Ops and Dual-Thread Builds
 
 On the Web, a framework calls browser DOM methods (`document.createElement`) and lets the browser load HTML, `<script>`, and `<link>` tags at runtime. On Lynx, there is no browser DOM or HTML loader: native views are created through main-thread [Element PAPI](/api/engine/element-api) globals, and the engine loads a single pre-encoded bundle containing separate main-thread and background-thread scripts plus parsed CSS.
 
-In this chapter, you will adapt both foundations: implementing a minimal **Element Host Ops** layer over Element PAPI and configuring dual-thread compilation with [`@lynx-js/rsbuild-plugin`](/api/packages/rsbuild-plugin).
+In this guide, you will adapt both foundations: implementing a minimal **Element Host Ops** layer over Element PAPI and configuring dual-thread compilation with [`@lynx-js/rsbuild-plugin`](/api/packages/rsbuild-plugin).
 
 <Steps>
 
-### Step 1: Install the runtime and build dependencies {#step-1-install}
+### Install the runtime and build dependencies {#step-1-install}
 
 Add `@lynx-js/lynx-runtime` as a runtime dependency of your adapter package, and install Rsbuild, `@lynx-js/rsbuild-plugin`, and `@lynx-js/type-element-api` for building and typing:
 
@@ -21,7 +21,7 @@ Add `@lynx-js/lynx-runtime` as a runtime dependency of your adapter package, and
 
 <PackageManagerTabs command="add -D @rsbuild/core @lynx-js/rsbuild-plugin @lynx-js/type-element-api" />
 
-### Step 2: Map minimal host operations to Element PAPI {#step-2-host-ops}
+### Map minimal host operations to Element PAPI {#step-2-host-ops}
 
 On the Web, a custom renderer wraps `document.createElement`, `setAttribute`, `appendChild`, and `removeChild`. On Lynx, Element PAPI exposes equivalent primitives as main-thread globals.
 
@@ -88,7 +88,7 @@ export function bindBackgroundEvent(
 }
 ```
 
-> Element PAPI calls run on the **main thread only** and mutate an in-memory tree. Chapter 2 shows how your adapter commits those mutations with `flushElementTree()`.
+> Element PAPI calls run on the **main thread only** and mutate an in-memory tree. [Mounting, Patching, and Event Dispatch](./mounting-and-events) shows how your adapter commits those mutations with `flushElementTree()`.
 
 #### Component boundaries and styling {#component-boundaries}
 
@@ -102,7 +102,7 @@ Framework authors coming from the Web often ask whether every framework componen
 | **Styling**                                   | Page stylesheet imported in the MTS entry (`import './style.css'`) + `setClass`                                                                     |
 | **Native component boundaries & CSS scoping** | Optional—when needed, adopt [`__CreateComponent`](/api/engine/element-api/__CreateComponent) and [`__SetCSSId`](/api/engine/element-api/__SetCSSId) |
 
-### Step 3: Configure dual-thread entry compilation {#step-3-dual-thread-build}
+### Configure dual-thread entry compilation {#step-3-dual-thread-build}
 
 A Lynx bundle contains two compiled JavaScript entries—one for the main thread and one for the background thread—plus parsed CSS and metadata (see [From Source to Bundle](/guide/build/)).
 
@@ -150,7 +150,7 @@ if (__MAIN_THREAD__) {
 
 Rsbuild compiles `src/entry.ts` **twice**—once with `__MAIN_THREAD__ = true` and once with `__BACKGROUND__ = true`—and eliminates the inactive branch. Keeping `app.mts.ts` and `app.bts.ts` in separate modules ensures the bundler can drop the unused thread's entire module graph (including CSS imported only by MTS and heavy framework runtime code imported only by BTS).
 
-> The `MainThreadApp`, `BackgroundApp`, and `FrameworkRoot` interfaces used in Chapter 2 represent the boundary between your framework core and your Lynx adapter. In a full framework toolchain, your compiler generates separate MTS and BTS outputs from a single user component file; in Chapter 2, we wire minimal `app.mts.ts` and `app.bts.ts` modules so you can build and run the adapter end to end. Direct `pluginLynx()` entries do not install a Hot Module Replacement (HMR) client—reload the host page after rebuilding.
+> The `MainThreadApp`, `BackgroundApp`, and `FrameworkRoot` interfaces used in [Mounting, Patching, and Event Dispatch](./mounting-and-events) represent the boundary between your framework core and your Lynx adapter. In a full framework toolchain, your compiler generates separate MTS and BTS outputs from a single user component file; in the next guide, we wire minimal `app.mts.ts` and `app.bts.ts` modules so you can build and run the adapter end to end. Direct `pluginLynx()` entries do not install a Hot Module Replacement (HMR) client—reload the host page after rebuilding.
 
 :::tip Keeping cross-thread code out of the wrong bundle
 
@@ -161,7 +161,7 @@ Rsbuild compiles `src/entry.ts` **twice**—once with `__MAIN_THREAD__ = true` a
 
 :::
 
-### Step 4: Scaling to a dedicated Rsbuild framework plugin {#step-4-framework-plugin}
+### Scaling to a dedicated Rsbuild framework plugin {#step-4-framework-plugin}
 
 Starting directly with `pluginLynx()` is the fastest way to build and test your runtime adapter. When you are ready to ship a full framework toolchain (JSX or Single-File Component (SFC) transforms, automatic thread splitting, or custom HMR), wrap `pluginLynx()` inside your own Rsbuild plugin—the same pattern used by [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin). See [Advanced bundling](./production-guide#advanced-bundling) for entry-layer isolation and single-file output requirements.
 
@@ -174,7 +174,7 @@ You now have the two foundations every Lynx framework needs: a minimal `host-ops
 <NextSteps.Root>
   <NextSteps.Step
     href="/guide/framework-integration/mounting-and-events"
-    title="Chapter 2: Mounting, Patching, and Event Dispatch"
+    title="Mounting, Patching, and Event Dispatch"
     description="Implement MTS and BTS adapters, align first-screen handover, and run your first dual-thread bundle."
   />
 </NextSteps.Root>

@@ -4,13 +4,13 @@ description: 'SDK compatibility, performance pipelines, unit testing, host cavea
 
 import { NextSteps } from '@lynx';
 
-# 4. Production Readiness
+# Production Readiness
 
-This chapter is split into two parts: **essentials before shipping** (compatibility, performance instrumentation, headless unit tests) and **optional advanced topics** (direct host API caveats, custom Rsbuild plugins, and build-free `.lynxml` delivery).
+This guide is split into two parts: **essentials before shipping** (compatibility, performance instrumentation, headless unit tests) and **optional advanced topics** (direct host API caveats, custom Rsbuild plugins, and build-free `.lynxml` delivery).
 
 ## Before you ship {#before-you-ship}
 
-### 1. Host SDK, build, and PAPI compatibility {#host-compatibility}
+### Host SDK, build, and PAPI compatibility {#host-compatibility}
 
 Upgrading `@lynx-js/lynx-runtime` on npm does not add missing host capabilities to older Native SDKs or Web hosts. Keep three separate version layers in mind:
 
@@ -32,7 +32,7 @@ Upgrading `@lynx-js/lynx-runtime` on npm does not add missing host capabilities 
 Active capabilities that cannot be emulated safely in JavaScript (such as missing peer context proxies for `sendMessage` / `onMessage`, or missing `requestAnimationFrame` for `requestNextFlush()`) throw explicitly rather than failing silently.
 :::
 
-### 2. Performance instrumentation and system info {#performance-and-system-info}
+### Performance instrumentation and system info {#performance-and-system-info}
 
 Lynx tracks each render or update as a **pipeline** identified by a pipeline ID and optional `timingFlag`, surfacing end-to-end timings in DevTool and performance observers. Use `createPipeline()` and `markTiming()` to unify performance marking across MTS, BTS, and SDK versions:
 
@@ -65,7 +65,7 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 - For screen and device metrics, prefer `getSystemInfo()` (`/mts`) or `page.getSystemInfo()` (`/bts`) so live updates (such as `pixelRatio` changes) stay synchronized across platforms.
 - For custom Trace flame-graph spans, call `lynx.performance.profileStart` / `profileEnd` / `profileMark` directly. See [Evaluating Performance](/guide/performance/monitor-performance) and [Trace](/guide/devtool/trace).
 
-### 3. Unit testing without a device {#unit-testing}
+### Unit testing without a device {#unit-testing}
 
 You can test your bundled ESM framework adapter headlessly in Node.js with Vitest or [`@lynx-js/testing-environment`](/api/packages/testing-environment):
 
@@ -91,7 +91,7 @@ Watch out for these three known caveats:
 
 ### Advanced bundling and custom Rsbuild plugins {#advanced-bundling}
 
-When compiling direct entries with `pluginLynx()` (as in Chapter 1), keep these bundler constraints in mind:
+When compiling direct entries with `pluginLynx()` (as in [Element Host Ops and Dual-Thread Builds](./renderer-and-build)), keep these bundler constraints in mind:
 
 - **One file per thread**: Each thread must emit one self-contained JS file (no shared chunks, `dependOn`, or async dynamic `import()`; set `performance.chunkSplit.strategy: 'all-in-one'` if needed).
 - **Single Runtime instance**: Ensure your bundler does not duplicate `@lynx-js/lynx-runtime` within a thread so all subscriptions share one registry.

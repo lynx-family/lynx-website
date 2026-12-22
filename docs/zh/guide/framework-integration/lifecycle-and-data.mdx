@@ -4,13 +4,13 @@ description: '将宿主更新、GlobalProps、原地重载、全局事件与销�
 
 import { NextSteps } from '@lynx';
 
-# 3. 宿主数据、重载与组件生命周期
+# 宿主数据、重载与组件生命周期
 
 在浏览器单页应用（SPA）里，页面通常自己拉取数据，刷新页面就是直接销毁并重建整个 `window`。而 Lynx 页面嵌在**原生 App 或 Web 宿主**中运行，宿主会主动驱动页面——下发业务数据更新或全量重置、变更主题/安全区等共享环境属性（`GlobalProps`）、广播全局事件，甚至为了快速切页在**不销毁 JS 上下文的情况下原地重载页面**。
 
-本章把这些宿主信号逐一接入 `mts-adapter.ts` 与 `bts-adapter.ts`（每段代码均标明了是追加还是替换第 2 章中的对应位置）。
+本篇把这些宿主信号逐一接入[双线程挂载、补丁与事件分发](./mounting-and-events)中的 `mts-adapter.ts` 与 `bts-adapter.ts`（每段代码均标明了是追加还是替换前文对应位置）。
 
-## 1. 宿主数据更新（`onUpdateData`）{#host-updates}
+## 宿主数据更新（`onUpdateData`）{#host-updates}
 
 宿主向已打开页面推送新数据时，Lynx 会通过 `onUpdateData` 分别通知**两个**线程。`@lynx-js/lynx-runtime` **不会**替框架维护最新业务状态——务必同时把 `data` 和 `options` 传入框架，使框架能区分增量合并与全量重置（`options.resetPageData`）：
 
@@ -56,9 +56,9 @@ onUpdateData((data, options) => {
 - **延迟/批量调度器**：若框架在主线程异步合批更新，务必保留并在最终 Flush 时转发原始 `options`。
 - **List 适配层**：List 子项或子树局部刷新请直接调用 `__FlushElementTree(listNode, listOptions)`——`flushElementTree` 仅提交页面根节点。
 
-## 2. 环境上下文（`GlobalProps`）{#global-props}
+## 环境上下文（`GlobalProps`）{#global-props}
 
-宿主通过 `GlobalProps` 提供主题、安全区边距或语言等共享环境属性。启动阶段读取初始值（第 2 章的 `bts-adapter.ts` 已把 `page.getGlobalProps()` 传入 `app.mountRoot`），并在 `mountMainThreadAdapter` 与 `mountBackgroundAdapter` 中订阅后续变更：
+宿主通过 `GlobalProps` 提供主题、安全区边距或语言等共享环境属性。启动阶段读取初始值（`bts-adapter.ts` 已把 `page.getGlobalProps()` 传入 `app.mountRoot`），并在 `mountMainThreadAdapter` 与 `mountBackgroundAdapter` 中订阅后续变更：
 
 ```ts title="将 GlobalProps 变更桥接到框架"
 // 主线程（追加在 mountMainThreadAdapter 内；务必透传 options）
@@ -82,7 +82,7 @@ page.onGlobalPropsChanged((nextProps) => {
 | `getInitData()`    | **可以**——纯对象与数组返回隔离副本（`Date`、TypedArray 等非纯对象保持引用）。                       | **替换**上一轮动态键而非累积合并（BTS 侧保留模板静态键、清除过期动态键）。 |
 | `getGlobalProps()` | **不能**——零拷贝只读借用（默认 `{}`）。若框架要改根对象副本，请先浅拷贝 `{ ...getGlobalProps() }`。 | MTS 指向宿主实时 `GlobalProps`，BTS 指向当前页面隔离快照。                 |
 
-## 3. 原地重载（`onReload`）{#in-place-reload}
+## 原地重载（`onReload`）{#in-place-reload}
 
 宿主可以在不销毁 JS 上下文的前提下用新数据原地重载页面。双线程都会收到 `onReload`，且此时 `getInitData()` 已切换为新一轮的干净基准。
 
@@ -90,7 +90,7 @@ page.onGlobalPropsChanged((nextProps) => {
 由于 `onReload` 复用同一个 JS 上下文，**不会**调用 `onDestroy`。如果框架在重载时重建根实例或重新注册 Runtime 监听，必须先卸载旧根实例并调用上一轮保存的 `Unsubscribe` 注销函数，防止监听器堆积。
 :::
 
-将 `src/bts-adapter.ts` 中第 2 章的 `let root = app.mountRoot(...)` 替换为下面的 `mountRoot()` 辅助函数，使 `onReload` 能干净地卸载并重新挂载：
+将 `src/bts-adapter.ts` 中原先的 `let root = app.mountRoot(...)` 替换为下面的 `mountRoot()` 辅助函数，使 `onReload` 能干净地卸载并重新挂载：
 
 ```ts title="src/bts-adapter.ts（替换 root 初始化）"
 function mountRoot() {
@@ -128,7 +128,7 @@ onReload((_data, options) => {
 });
 ```
 
-## 4. 宿主全局事件（`page.onGlobalEvent`）{#global-events}
+## 宿主全局事件（`page.onGlobalEvent`）{#global-events}
 
 如果框架对外提供全局事件 Hook 或订阅能力（如 `keyboardstatuschanged`、`exposure` / `disexposure` 或客户端 `sendGlobalEvent`），请封装 **`page.onGlobalEvent`** 而非裸调 `GlobalEventEmitter`：
 
@@ -147,9 +147,9 @@ export function subscribeGlobalEvent(
 
 `page.onGlobalEvent` 保证监听在 `LynxGroup` 中按页面隔离、同一事件名共享单个宿主监听（避免某个组件卸载时把同页其他组件的键盘检测关停），并在页面销毁时自动全量解绑。
 
-## 5. 页面销毁与清理（`onDestroy` 与 `isDestroyed`）{#teardown}
+## 页面销毁与清理（`onDestroy` 与 `isDestroyed`）{#teardown}
 
-用下面的汇总代码替换 `src/bts-adapter.ts` 中第 2、3 章分散的订阅，把 `setEventHandler`、`onUpdateData`、`onGlobalPropsChanged` 与 `onReload` 的注销函数统一收进 `stops`，并在 `onDestroy` 中释放：
+用下面的汇总代码替换 `src/bts-adapter.ts` 中前文分散的订阅，把 `setEventHandler`、`onUpdateData`、`onGlobalPropsChanged` 与 `onReload` 的注销函数统一收进 `stops`，并在 `onDestroy` 中释放：
 
 ```ts title="src/bts-adapter.ts（替换前文分散的 BTS 订阅）"
 const stops = [
@@ -182,7 +182,7 @@ queueMicrotask(() => {
 
 主线程侧同理，将所有 `on*` 注销函数收进 `stops` 数组，并在 `onDestroy` 中执行注销与清空 `nodes` 映射表，确保元素引用及时释放。
 
-## 6. 可选：主线程同步数据钩子 {#data-hooks}
+## 可选：主线程同步数据钩子 {#data-hooks}
 
 如果框架需要暴露原生数据预处理能力，或支持宿主反向查询页面数据，可在主线程启动期注册单所有者同步钩子：
 
@@ -193,12 +193,12 @@ queueMicrotask(() => {
 
 ## 本章小结 {#summary}
 
-至此，你的框架适配层已把 Lynx 页面的全部生命周期——首屏、补丁、组件事件、含 `resetPageData` 的宿主更新、`GlobalProps`、原地重载、全局事件与销毁清理——完整桥接到框架根实例。最后一章核对上线前的兼容性、性能管线、单测与进阶打包细节。
+至此，你的框架适配层已把 Lynx 页面的全部生命周期——首屏、补丁、组件事件、含 `resetPageData` 的宿主更新、`GlobalProps`、原地重载、全局事件与销毁清理——完整桥接到框架根实例。最后在[生产上线准备](./production-guide)中核对兼容性、性能管线、单测与进阶打包细节。
 
 <NextSteps.Root>
   <NextSteps.Step
     href="/guide/framework-integration/production-guide"
-    title="第 4 章：生产上线准备"
+    title="生产上线准备"
     description="核对 SDK 兼容性、为框架 Diff 接入性能管线、编写无设备单测与进阶打包方案。"
   />
 </NextSteps.Root>

@@ -4,13 +4,13 @@ description: 'SDK 兼容性、性能管线、单元测试、宿主陷阱与进�
 
 import { NextSteps } from '@lynx';
 
-# 4. 生产上线准备
+# 生产上线准备
 
-本章分为两部分：**上线前必查项**（兼容性、性能管线打点、无设备单元测试）与**可选进阶专题**（直调宿主陷阱、自定义 Rsbuild 插件与零构建 `.lynxml`）。
+本篇分为两部分：**上线前必查项**（兼容性、性能管线打点、无设备单元测试）与**可选进阶专题**（直调宿主陷阱、自定义 Rsbuild 插件与零构建 `.lynxml`）。
 
 ## 上线前必查 {#before-you-ship}
 
-### 1. 宿主 SDK、构建与 PAPI 兼容性 {#host-compatibility}
+### 宿主 SDK、构建与 PAPI 兼容性 {#host-compatibility}
 
 升级 npm 上的 `@lynx-js/lynx-runtime` 不会为旧版原生 SDK 或 Web 宿主补齐底层能力。核对兼容性时需区分三层版本边界：
 
@@ -32,7 +32,7 @@ import { NextSteps } from '@lynx';
 无法在 JavaScript 中安全模拟的主动能力（如 `sendMessage` / `onMessage` 所需的对端上下文代理，或 `requestNextFlush()` 所需的 `requestAnimationFrame`）在宿主缺失时会直接抛错，不会静默失败。
 :::
 
-### 2. 性能管线打点与系统信息 {#performance-and-system-info}
+### 性能管线打点与系统信息 {#performance-and-system-info}
 
 Lynx 将每次渲染或更新追踪为带有管线 ID 和可选 `timingFlag` 的 **Pipeline（管线）**，供 DevTool 与性能观测器统计端到端耗时。通过 `createPipeline()` 与 `markTiming()` 可以统一不同线程和 SDK 版本的性能打点方式：
 
@@ -65,7 +65,7 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 - 读取屏幕与设备指标时，优先使用 `/mts` 的 `getSystemInfo()` 或 `/bts` 的 `page.getSystemInfo()`，以保证 `pixelRatio` 等动态变化跨平台同步。
 - 若需记录自定义 Trace 火焰图区间，直接调用 `lynx.performance.profileStart` / `profileEnd` / `profileMark`。查看分析方式请参阅[评估性能](/guide/performance/monitor-performance)与 [Trace](/guide/devtool/trace)。
 
-### 3. 无设备单元测试 {#unit-testing}
+### 无设备单元测试 {#unit-testing}
 
 可以结合 Vitest 或 [`@lynx-js/testing-environment`](/api/packages/testing-environment) 在 Node.js 中对打包型 ESM 框架适配层编写无头单测：
 
@@ -91,7 +91,7 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 
 ### 进阶打包与自定义 Rsbuild 插件 {#advanced-bundling}
 
-使用第 1 章的 `pluginLynx()` 直接入口时，请留意这些打包约定：
+使用[映射渲染原语与双线程构建](./renderer-and-build)中的 `pluginLynx()` 直接入口时，请留意这些打包约定：
 
 - **每线程单文件**：每个线程必须产出单一自包含 JS 文件（不允许共享 chunk、`dependOn` 或产生异步 chunk 的动态 `import()`；必要时设置 `performance.chunkSplit.strategy: 'all-in-one'`）。
 - **单实例 Runtime**：确保打包器未在同一线程内重复打包 `@lynx-js/lynx-runtime`，使所有订阅共享同一注册表。

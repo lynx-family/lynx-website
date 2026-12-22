@@ -18,7 +18,7 @@ If you maintain a frontend UI framework (such as Vue, Solid, Svelte, or Preact) 
 
 Web UI frameworks rely on three browser assumptions that do not hold on Lynx. Understanding these three differences explains every piece you will build in this guide:
 
-### 1. Two isolated threads instead of one shared thread {#two-threads}
+### Two isolated threads instead of one shared thread {#two-threads}
 
 On the Web, component state, event listeners, and DOM nodes live on the same JavaScript thread—a button click handler can directly mutate an `HTMLElement`. To keep heavy application logic from dropping frames, Lynx splits JavaScript across **two isolated threads** (see [JavaScript Runtime](/guide/scripting-runtime/)):
 
@@ -27,11 +27,11 @@ On the Web, component state, event listeners, and DOM nodes live on the same Jav
 
 Because the two threads **do not share JS objects or closures**, components on BTS cannot hold element references directly. Your adapter needs a way to send UI patches to MTS and route user events back to BTS.
 
-### 2. Native views with explicit commits instead of a browser DOM {#native-views}
+### Native views with explicit commits instead of a browser DOM {#native-views}
 
 On the Web, `document.createElement(tag)` works for every tag and the browser automatically repaints after DOM changes. Lynx renders native platform views through [Element PAPI](/api/engine/element-api), where built-in elements (`view`, `text`, `image`, `scroll-view`) use dedicated constructors and all mutations stay in memory until your adapter explicitly commits them (`flushElementTree`). Instead of loading HTML and dynamic `<script>` chunks, the Lynx Engine also loads a single pre-encoded `.lynx.bundle` containing separate MTS and BTS scripts plus parsed CSS.
 
-### 3. Embedded inside a native host, not an isolated browser tab {#host-driven}
+### Embedded inside a native host, not an isolated browser tab {#host-driven}
 
 On the Web, every tab gets its own isolated `window`, fetches its own data, and destroys everything on reload. A Lynx page runs embedded inside a native app (or `<lynx-view>`):
 
@@ -68,7 +68,7 @@ flowchart TB
 `}
 </Mermaid>
 
-In practice, adapting a framework comes down to **four areas**, covered one chapter at a time:
+In practice, adapting a framework comes down to **four areas**, covered across four guides:
 
 1. **[Element Host Ops and Dual-Thread Builds](./renderer-and-build)** — Translate your renderer's DOM operations into Element PAPI (similar to Vue's `createRenderer` or React's `HostConfig`), define how components and stylesheets map to Lynx, and split your build into separate MTS and BTS bundle entries with [`pluginLynx()`](/api/packages/rsbuild-plugin).
 2. **[Mounting, Patching, and Event Dispatch](./mounting-and-events)** — Connect the two threads: render the first screen on MTS, adopt the initial tree on BTS with a page-isolated handle (`bindPage()`), ship serialized UI patches (`sendMessage` / `onMessage` + `flushElementTree`), route element events (`setEventHandler` vs `__AddEventListener`), and run a working adapter harness.
@@ -76,13 +76,13 @@ In practice, adapting a framework comes down to **four areas**, covered one chap
 4. **[Production Readiness](./production-guide)** — Check SDK, build, and PAPI compatibility layers, hook your framework's diff/commit cycle into Lynx performance pipelines, write headless tests, handle direct host API caveats, and optionally add a custom Rsbuild plugin or build-free `.lynxml` support.
 
 :::tip Using a coding agent to build your adapter
-`@lynx-js/lynx-runtime` ships a version-matched Agent Skill at `@lynx-js/lynx-runtime/skill` (`skills/lynx-runtime/SKILL.md`). Before starting Chapter 1, you can point your coding agent to that skill alongside the installed package's `dist/*.d.ts` to scaffold or migrate your framework adapter.
+`@lynx-js/lynx-runtime` ships a version-matched Agent Skill at `@lynx-js/lynx-runtime/skill` (`skills/lynx-runtime/SKILL.md`). Before starting the first guide, you can point your coding agent to that skill alongside the installed package's `dist/*.d.ts` to scaffold or migrate your framework adapter.
 :::
 
 <NextSteps.Root>
   <NextSteps.Step
     href="/guide/framework-integration/renderer-and-build"
-    title="Chapter 1: Element Host Ops and Dual-Thread Builds"
+    title="Element Host Ops and Dual-Thread Builds"
     description="Map renderer host operations to Element PAPI and configure dual-thread bundling."
   />
 </NextSteps.Root>

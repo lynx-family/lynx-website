@@ -4,13 +4,13 @@ description: 'Connect host data updates, GlobalProps, reloads, global events, an
 
 import { NextSteps } from '@lynx';
 
-# 3. Host Data, Reload, and Component Lifecycle
+# Host Data, Reload, and Component Lifecycle
 
 In a browser single-page app (SPA), the page usually owns its own data fetching and reloading simply destroys and recreates `window`. A Lynx page runs embedded inside a **native app or Web host** that actively drives the page—pushing business data updates or full resets, updating shared environment settings (`GlobalProps` such as theme or safe area), broadcasting global events, and even **reloading the page in place** without tearing down the JS context for faster navigation.
 
-This chapter wires each of those host signals into `mts-adapter.ts` and `bts-adapter.ts` (each snippet notes whether to add it or replace a Chapter 2 block).
+This guide wires each of those host signals into `mts-adapter.ts` and `bts-adapter.ts` from [Mounting, Patching, and Event Dispatch](./mounting-and-events) (each snippet notes whether to add it or replace an earlier block).
 
-## 1. Host data updates (`onUpdateData`) {#host-updates}
+## Host data updates (`onUpdateData`) {#host-updates}
 
 When the host pushes new data to a live page, Lynx notifies **both** threads via `onUpdateData`. `@lynx-js/lynx-runtime` does **not** maintain your framework's live application state—always forward both `data` and `options` into your framework so it can tell incremental updates apart from full data resets (`options.resetPageData`):
 
@@ -56,7 +56,7 @@ onUpdateData((data, options) => {
 - **Deferred/batched schedulers**: If your framework queues MTS updates asynchronously, retain and forward the originating `options` when flushing.
 - **List adapters**: For List item / subtree local flushes, call `__FlushElementTree(listNode, listOptions)` directly—`flushElementTree` targets the page root only.
 
-## 2. Environment context (`GlobalProps`) {#global-props}
+## Environment context (`GlobalProps`) {#global-props}
 
 Hosts supply shared environment state (such as theme, safe-area insets, or locale) via `GlobalProps`. Read initial values during startup (as `bts-adapter.ts` already passes `page.getGlobalProps()` to `app.mountRoot`), and subscribe to live changes inside `mountMainThreadAdapter` and `mountBackgroundAdapter`:
 
@@ -82,7 +82,7 @@ Distinguish `getInitData()` from `getGlobalProps()` in your framework's state la
 | `getInitData()`    | **Yes** — plain records and arrays are detached copies (opaque values like `Date` or typed arrays keep their reference).                        | **Replaces** prior dynamic keys instead of merging them (on BTS, static template keys remain intact while stale dynamic keys are cleared). |
 | `getGlobalProps()` | **No** — zero-copy read-only borrow (defaults to `{}`). Shallow-copy `{ ...getGlobalProps() }` if your framework writes to its own root object. | Tracks live host `GlobalProps` on MTS and the bound page's isolated snapshot on BTS.                                                       |
 
-## 3. In-place reloads (`onReload`) {#in-place-reload}
+## In-place reloads (`onReload`) {#in-place-reload}
 
 A host can reload a page in place with fresh data without destroying the JS context. Both threads receive `onReload`, and `getInitData()` already reflects the new round's clean baseline.
 
@@ -128,7 +128,7 @@ onReload((_data, options) => {
 });
 ```
 
-## 4. Host global events (`page.onGlobalEvent`) {#global-events}
+## Host global events (`page.onGlobalEvent`) {#global-events}
 
 If your framework exposes hooks or subscriptions for host global events (such as `keyboardstatuschanged`, `exposure` / `disexposure`, or custom client `sendGlobalEvent`), wrap **`page.onGlobalEvent`** instead of `GlobalEventEmitter`:
 
@@ -147,9 +147,9 @@ export function subscribeGlobalEvent(
 
 `page.onGlobalEvent` keeps listeners isolated per page in `LynxGroup`, shares one host listener per event name (so one component unmounting never disables keyboard detection for other components on the same page), and detaches all listeners automatically on destroy.
 
-## 5. Page teardown (`onDestroy` and `isDestroyed`) {#teardown}
+## Page teardown (`onDestroy` and `isDestroyed`) {#teardown}
 
-Replace the individual BTS registrations from Chapters 2 and 3 with this consolidated block in `src/bts-adapter.ts` so every `Unsubscribe` disposer—including `setEventHandler`, `onUpdateData`, `onGlobalPropsChanged`, and `onReload`—is released inside `onDestroy`:
+Replace the individual BTS registrations from the previous sections with this consolidated block in `src/bts-adapter.ts` so every `Unsubscribe` disposer—including `setEventHandler`, `onUpdateData`, `onGlobalPropsChanged`, and `onReload`—is released inside `onDestroy`:
 
 ```ts title="src/bts-adapter.ts (replace previous BTS subscriptions)"
 const stops = [
@@ -182,7 +182,7 @@ queueMicrotask(() => {
 
 On the main thread, similarly collect every `on*` disposer in a `stops` array and clear `nodes` inside `onDestroy` so element references can be collected.
 
-## 6. Optional: synchronous data hooks on MTS {#data-hooks}
+## Optional: synchronous data hooks on MTS {#data-hooks}
 
 If your framework exposes native data-processor APIs or supports host-initiated page-data queries, install single-owner synchronous hooks on the main thread during startup:
 
@@ -193,12 +193,12 @@ Both hooks follow single-owner rules (latest wins; disposing restores passthroug
 
 ## What you have so far {#summary}
 
-Your framework adapter now bridges the entire Lynx page lifecycle—first screen, patches, component events, host updates with `resetPageData`, `GlobalProps`, reloads, global events, and teardown—into your framework's reactive root. Next, review compatibility, performance instrumentation, testing, and advanced delivery in Chapter 4.
+Your framework adapter now bridges the entire Lynx page lifecycle—first screen, patches, component events, host updates with `resetPageData`, `GlobalProps`, reloads, global events, and teardown—into your framework's reactive root. Next, review compatibility, performance instrumentation, testing, and advanced delivery in [Production Readiness](./production-guide).
 
 <NextSteps.Root>
   <NextSteps.Step
     href="/guide/framework-integration/production-guide"
-    title="Chapter 4: Production Readiness"
+    title="Production Readiness"
     description="Check SDK compatibility, instrument framework diffs, write headless tests, and explore .lynxml."
   />
 </NextSteps.Root>
