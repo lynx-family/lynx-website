@@ -6,7 +6,7 @@ import { NextSteps } from '@lynx';
 
 # 宿主数据、重载与组件生命周期
 
-在浏览器单页应用（SPA）里，页面通常自己拉取数据，刷新页面就是直接销毁并重建整个 `window`。而 Lynx 页面嵌在**原生 App 或 Web 宿主**中运行，宿主会主动驱动页面——下发业务数据更新或全量重置、变更主题/安全区等共享环境属性（`GlobalProps`）、广播全局事件，甚至为了快速切页在**不销毁 JS 上下文的情况下原地重载页面**。
+在浏览器单页应用（SPA）里，页面通常自己拉取数据，刷新页面就是直接销毁并重建整个 `window`。而 Lynx 页面嵌在**原生 App 或 Web 宿主**中运行，宿主会主动驱动页面——例如原生网络层预取完商品数据后通过 `updateData` 推送给页面、通过 `GlobalProps` 切换深色主题或安全区边距、广播全局事件，甚至在从商品 A 切到商品 B 时复用同一个 Lynx 视图容器，在**不销毁 JS 上下文的情况下原地重载页面**。
 
 本篇把这些宿主信号逐一接入[双线程挂载、补丁与事件分发](./mounting-and-events)中的 `mts-adapter.ts` 与 `bts-adapter.ts`（每段代码均标明了是追加还是替换前文对应位置）。
 
@@ -54,7 +54,7 @@ onUpdateData((data, options) => {
 ```
 
 - **延迟/批量调度器**：若框架在主线程异步合批更新，务必保留并在最终 Flush 时转发原始 `options`。
-- **List 适配层**：List 子项或子树局部刷新请直接调用 `__FlushElementTree(listNode, listOptions)`——`flushElementTree` 仅提交页面根节点。
+- **List 适配层**：对接虚拟回收列表容器 [`<list>`](/api/elements/built-in/list) 时，列表子项或子树局部刷新请直接调用 `__FlushElementTree(listNode, listOptions)`——`flushElementTree` 仅提交页面根节点。
 
 ## 环境上下文（`GlobalProps`）{#global-props}
 
@@ -115,11 +115,9 @@ page.onReload(() => {
 
 在 `mountMainThreadAdapter` 中追加 `onReload`，清空旧节点、按刷新后的 `getInitData()` 重新生成初始树并带 `options` Flush：
 
-```ts title="src/mts-adapter.ts（追加在 mountMainThreadAdapter 内）"
+```ts title="src/mts-adapter.ts（追加在 mountMainThreadAdapter 内，并从 ./host-ops.js 导入 clearChildren）"
 onReload((_data, options) => {
-  for (const child of __GetChildren(root)) {
-    removeChild(root, child);
-  }
+  clearChildren(root);
   nodes.clear();
   nodes.set(0, root);
 

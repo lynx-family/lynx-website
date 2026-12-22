@@ -22,10 +22,10 @@ Web UI frameworks rely on three browser assumptions that do not hold on Lynx. Un
 
 On the Web, component state, event listeners, and DOM nodes live on the same JavaScript thread—a button click handler can directly mutate an `HTMLElement`. To keep heavy application logic from dropping frames, Lynx splits JavaScript across **two isolated threads** (see [JavaScript Runtime](/guide/scripting-runtime/)):
 
-- **Main Thread Script (MTS)** owns the native UI tree, paints the first screen, and handles latency-sensitive interactions.
-- **Background Thread Script (BTS)** runs component instances, reactive state, effects, timers, and network I/O.
+- **Main Thread Script (MTS)** runs on a lightweight JS engine (PrimJS) on the UI/layout thread. It owns the native element tree, paints the first screen, and handles latency-sensitive interactions—so heavy JS work or blocking logic here drops frames.
+- **Background Thread Script (BTS)** runs off the main thread for component instances, reactive state, effects, timers, network I/O, and native module calls without blocking UI rendering.
 
-Because the two threads **do not share JS objects or closures**, components on BTS cannot hold element references directly. Your adapter needs a way to send UI patches to MTS and route user events back to BTS.
+Because MTS is reserved for lightweight UI work and the two threads **do not share JS objects or closures**, most frameworks keep component state and async logic on BTS while their adapter sends UI patches to MTS and routes user events back to BTS.
 
 ### Native views with explicit commits instead of a browser DOM {#native-views}
 

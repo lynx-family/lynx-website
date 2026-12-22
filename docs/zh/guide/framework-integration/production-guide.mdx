@@ -79,7 +79,10 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 
 ### 直调宿主原语与三处已知陷阱 {#direct-host-globals}
 
-`@lynx-js/lynx-runtime` 未封装的通用宿主能力可直接调用：`NativeModules`、`SelectorQuery`、`IntersectionObserver`、标准定时器（`setTimeout`、`requestAnimationFrame`）、`lynx.reportError`、`lynx.getCustomSectionSync`、`lynx.performance.profile*`、`lynx.loadScript` 与 `lynx.fetchBundle`。
+`@lynx-js/lynx-runtime` 未封装的通用宿主能力可直接调用：
+
+- **原生能力与 DOM 替代 API**：[`NativeModules`](/guide/use-native-modules)（JS 调用原生模块的桥）、[`SelectorQuery`](/api/lynx-api/selector-query)（异步布局与节点查询，对应 Web 上的 `getBoundingClientRect` 与 DOM ref）以及 [`IntersectionObserver`](/api/lynx-api/intersection-observer)（元素曝光与可见性监听）。
+- **定时器、观测与动态加载**：标准定时器（`setTimeout`、`requestAnimationFrame`）、`lynx.reportError`、`lynx.getCustomSectionSync`、`lynx.performance.profile*`、`lynx.loadScript` 与 `lynx.fetchBundle`。
 
 直调时务必避开以下三处陷阱：
 
@@ -100,7 +103,7 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 
 ### 零构建 `.lynxml` 文档（IIFE）{#build-free-lynxml}
 
-零构建 `.lynxml` 文档没有打包器与 ESM `import`。将预构建的 ES2017 立即调用函数表达式（IIFE）脚本 `@lynx-js/lynx-runtime/iife/mts`（`dist/iife/mts.js`）与 `@lynx-js/lynx-runtime/iife/bts`（`dist/iife/bts.js`）原样内联到 `<script thread="main">` 与 `<script thread="background">` 顶部——切勿用阻塞式的 `lynx.fetchBundle(...).wait(...)` 加载。每份脚本都会声明脚本作用域的 `var LynxRuntime`：
+常规框架应用会通过 Rsbuild 产出 `.lynx.bundle`，但 Lynx 也支持 `.lynxml`——一种类似 HTML 的单文件格式，无需打包器即可直接加载（适合轻量原型或零构建 DSL 实验）。由于 `.lynxml` 文档没有打包器与 ESM `import`，需将预构建的 ES2017 立即调用函数表达式（IIFE）脚本 `@lynx-js/lynx-runtime/iife/mts`（`dist/iife/mts.js`）与 `@lynx-js/lynx-runtime/iife/bts`（`dist/iife/bts.js`）原样内联到 `<script thread="main">` 与 `<script thread="background">` 顶部——切勿用阻塞式的 `lynx.fetchBundle(...).wait(...)` 加载。每份脚本都会声明脚本作用域的 `var LynxRuntime`：
 
 ```xml
 <!doctype lynx>
@@ -166,7 +169,7 @@ const btsContext = vm.createContext({
   <NextSteps.Step
     href="/guide/framework-integration/"
     title="返回概述"
-    description="回顾 Lynx 框架适配层架构与章节路线。"
+    description="回顾 Lynx 框架适配层架构与完整路线。"
   />
   <NextSteps.Step
     href="/api/engine/element-api"

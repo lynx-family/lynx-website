@@ -44,6 +44,7 @@ export type PatchOp =
   | { op: 'append'; parentId: number; childId: number }
   | { op: 'remove'; parentId: number; childId: number }
   | { op: 'class'; id: number; value: string }
+  | { op: 'style'; id: number; value: string | Record<string, string | number> }
   | { op: 'attr'; id: number; key: string; value: unknown }
   | { op: 'event'; id: number; name: string; handlerId: string | null };
 ```
@@ -70,6 +71,7 @@ import {
   removeChild,
   setAttr,
   setClass,
+  setStyle,
   setText,
 } from './host-ops.js';
 import type { PatchOp } from './protocol.js';
@@ -119,6 +121,11 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
           if (el) setClass(el, item.value);
           break;
         }
+        case 'style': {
+          const el = nodes.get(item.id);
+          if (el) setStyle(el, item.value);
+          break;
+        }
         case 'attr': {
           const el = nodes.get(item.id);
           if (el) setAttr(el, item.key, item.value);
@@ -155,14 +162,14 @@ Keep these main-thread and protocol rules in mind:
 
 #### Aligning first-screen rendering with BTS handover {#first-screen-alignment}
 
-Before writing the background adapter, choose how your framework aligns the initial tree across both threads so BTS does not duplicate elements already created on MTS:
+Before writing the background adapter, decide which of two rollout stages fits your framework today—you do **not** need a custom compiler on day one:
 
-| Approach                                       | How initial render works                                                                                                                                                                                                             | Trade-off                                                                                                                                    |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **BTS-driven initial render**                  | Leave `onRenderPage` empty; BTS allocates all node IDs on mount and sends the first `PatchOp[]` via `PATCH_MESSAGE`.                                                                                                                 | Simplest to implement (no handover alignment); first screen waits for BTS bootstrap.                                                         |
-| **MTS first screen + BTS handover (adoption)** | MTS paints the first screen in `onRenderPage` with deterministic IDs (or compiled templates); BTS adopts those logical node IDs and builds its event table **without** re-emitting `create` / `append`, then sends only later diffs. | Renders the first screen without waiting for BTS (used by ReactLynx and Vue Lynx); requires deterministic ID assignment or compiler support. |
+| Stage / Approach                             | How initial render works                                                                                                                                                                                                               | Trade-off                                                                                                                                    |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Stage 1: BTS-driven initial render**       | Leave `onRenderPage` empty; wrap your existing custom renderer (`createRenderer` / `HostConfig`) on BTS to emit `PatchOp[]` via `PATCH_MESSAGE` on first mount.                                                                        | Zero compiler work and no handover alignment—fastest way to get an existing framework running; first screen waits for BTS bootstrap.         |
+| **Stage 2: MTS first screen + BTS handover** | MTS paints the first screen in `onRenderPage` with deterministic IDs (from compiled templates); BTS adopts those logical node IDs and builds its event table **without** re-emitting `create` / `append`, then sends only later diffs. | Renders the first screen without waiting for BTS (used by ReactLynx and Vue Lynx); requires deterministic ID assignment or compiler support. |
 
-Although BTS adoption resembles Web SSR hydration in skipping initial element creation, the execution model differs: MTS builds the live native element tree directly on the device (and already attaches event `handlerId`s during `onRenderPage`), while BTS initializes its logical component tree on a separate isolated thread without touching native elements directly—communicating all subsequent updates through serialized patches.
+Although Stage 2's BTS adoption resembles Web SSR hydration in skipping initial element creation, the execution model differs: MTS builds the live native element tree directly on the device (and already attaches event `handlerId`s during `onRenderPage`), while BTS initializes its logical component tree on a separate isolated thread without touching native elements directly—communicating all subsequent updates through serialized patches.
 
 In the **MTS first screen + BTS handover** model implemented in the minimal harness below, the exact operation sequence looks like this:
 
@@ -181,7 +188,7 @@ After user taps node 2 (subsequent incremental updates)
   BTS emits after async: [ { op: 'setText', id: 2, value: 'Synced (1)' } ]
 ```
 
-> Two details matter in production: (1) on BTS, `page.getInitData()` overlays dynamic host data onto static template `initData`, so keep first-screen inputs deterministic across threads; (2) pick one thread to generate UI patches on host updates (for example BTS `onCommit`, or MTS `diffHostUpdate`—avoid conflicting patches from both).
+> Two details matter in production: (1) on BTS, `page.getInitData()` merges host-passed `initData` over any static default `initData` embedded in the bundle, so keep first-screen inputs deterministic across threads; (2) pick one thread to generate UI patches on host updates (for example BTS `onCommit`, or MTS `diffHostUpdate`—avoid conflicting patches from both).
 
 ### Implement the background-thread adapter {#step-3-bts-adapter}
 
@@ -236,6 +243,30 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
 }
 ```
 
+When connecting a real custom renderer (such as Vue's `createRenderer` or React's `HostConfig`) on BTS, each renderer host callback simply records a `PatchOp` into a batch and flushes the batch through `onCommit` at the end of a commit tick:
+
+```ts title="Sketch: bridging an existing framework custom renderer to PatchOp[]"
+let nextId = 1;
+const pending: PatchOp[] = [];
+const flushCommit = () => {
+  if (pending.length) onCommit(pending.splice(0));
+};
+
+const renderer = createCustomRenderer({
+  createElement(tag) {
+    const id = nextId++;
+    pending.push({ op: 'create', id, tag });
+    return { id };
+  },
+  setElementText(node, value) {
+    pending.push({ op: 'setText', id: node.id, value });
+  },
+  appendChild(parent, child) {
+    pending.push({ op: 'append', parentId: parent.id, childId: child.id });
+  },
+});
+```
+
 ### Keep BTS page handles isolated in `LynxGroup` {#step-4-lynxgroup}
 
 A host app can open multiple Lynx pages inside one shared background JS context (a **`LynxGroup`**). Always call `bindPage()` synchronously at startup and pass that `page` handle into your framework's schedulers, effects, and async callbacks:
@@ -261,6 +292,7 @@ To verify your adapter end to end before connecting a full reconciler, create mi
 
 ```css title="src/style.css"
 .card {
+  display: flex;
   width: 100%;
   height: 100%;
   justify-content: center;
@@ -343,7 +375,7 @@ export const backgroundApp: BackgroundApp = {
 };
 ```
 
-Run `npx rsbuild dev` to start the dev server (or `npx rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`), then open the bundle in [Lynx Explorer](/guide/start/quick-start) or `<lynx-view>`. Tapping the button shows `Syncing...` and then `Synced (1)` once the background callback commits its patch. Remember to reload the host page manually after editing code.
+With TypeScript ESM module resolution (`"type": "module"` in `package.json`, or `moduleResolution: "bundler"` in `tsconfig.json`), run `npx rsbuild dev` to start the dev server (add [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) to print a scannable QR code for Lynx Explorer) or `npx rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`. Open `http://<your-ip>:3000/main.lynx.bundle` in [Lynx Explorer](/guide/start/quick-start) or load `main.web.bundle` in `<lynx-view>` on Web. Tapping the button shows `Syncing...` and then `Synced (1)` once the background callback commits its patch. Remember to reload the host page manually after editing code.
 
 </Steps>
 
@@ -371,7 +403,7 @@ __AddEventListener(el, 'tap', 'h_42', {});
 
 To use `__AddEventListener` for page events, install `@lynx-js/config-rsbuild-plugin` and enable `pluginLynxConfig({ enableEventHandleRefactor: true })` (Lynx SDK 3.5+ on Native).
 
-`page.setEventHandler` is a **single-owner synchronous hook**: the latest registration wins; after disposal, the handler returns `undefined` rather than restoring the previous owner. Returned Promises are not awaited, and `false` is treated as ordinary return data (Native callbacks may inspect return values; Web dispatch is one-way). For page events `componentId` is `undefined`; for component events it preserves the raw string (including `""`).
+`page.setEventHandler` is a **single-owner synchronous hook**: the latest registration wins; after disposal, the handler returns `undefined` rather than restoring the previous owner. The `event` payload carries fields such as `detail`, `target`, and `currentTarget`—because background events have already crossed threads, stop propagation at bind time via `'catchEvent'` rather than calling `event.stopPropagation()` on BTS. Returned Promises are not awaited, and `false` is treated as ordinary return data (Native callbacks may inspect return values; Web dispatch is one-way). For page events `componentId` is `undefined`; for component events it preserves the raw string (including `""`).
 :::
 
 ## Cross-thread messaging and high-frequency flushes {#messaging-and-flushing}

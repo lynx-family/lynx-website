@@ -65,6 +65,13 @@ export function setClass(el: ElementRef, className: string): void {
   __SetClasses(el, className);
 }
 
+export function setStyle(
+  el: ElementRef,
+  style: string | Record<string, string | number>,
+): void {
+  __SetInlineStyles(el, style);
+}
+
 export function setAttr(el: ElementRef, key: string, value: unknown): void {
   __SetAttribute(el, key, value);
 }
@@ -77,7 +84,14 @@ export function removeChild(parent: ElementRef, child: ElementRef): void {
   __RemoveElement(parent, child);
 }
 
+export function clearChildren(parent: ElementRef): void {
+  for (const child of __GetChildren(parent)) {
+    __RemoveElement(parent, child);
+  }
+}
+
 // Route an element event to the background thread's `page.setEventHandler(...)`.
+// Use `'bindEvent'` for bubbling events, or `'catchEvent'` to stop propagation.
 export function bindBackgroundEvent(
   el: ElementRef,
   eventName: string,
@@ -87,6 +101,12 @@ export function bindBackgroundEvent(
   __AddEvent(el, 'bindEvent', eventName, handlerId ?? undefined);
 }
 ```
+
+If you are coming from browser DOM APIs, three Lynx element rules matter right away:
+
+- **Tags and text nodes**: Lynx uses native tags (`<view>`, `<text>`, `<image>`, `<scroll-view>`) rather than `<div>` or `<span>`, and visible text must live inside a `<text>` element via `__CreateRawText` rather than directly under `<view>` (see [Composing Elements](/guide/ui/elements-components)).
+- **Styles and layout**: Map dynamic `style` props to [`__SetInlineStyles`](/api/engine/element-api/__SetInlineStyles), and declare `display: flex` explicitly on containers that use Flexbox properties (see [Layout](/guide/ui/layout/)).
+- **Events**: Tap/click events are named `'tap'` (not `'click'`); pass `'bindEvent'` to bubble or `'catchEvent'` to stop propagation (see [Event Handling](/guide/interaction/event-handling)).
 
 > Element PAPI calls run on the **main thread only** and mutate an in-memory tree. [Mounting, Patching, and Event Dispatch](./mounting-and-events) shows how your adapter commits those mutations with `flushElementTree()`.
 

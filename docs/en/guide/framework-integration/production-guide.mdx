@@ -79,7 +79,10 @@ You can test your bundled ESM framework adapter headlessly in Node.js with Vites
 
 ### Direct host globals and 3 caveats {#direct-host-globals}
 
-Call standard host capabilities directly when `@lynx-js/lynx-runtime` does not wrap them: `NativeModules`, `SelectorQuery`, `IntersectionObserver`, standard timers (`setTimeout`, `requestAnimationFrame`), `lynx.reportError`, `lynx.getCustomSectionSync`, `lynx.performance.profile*`, `lynx.loadScript`, and `lynx.fetchBundle`.
+Call standard host capabilities directly when `@lynx-js/lynx-runtime` does not wrap them:
+
+- **Native & DOM-equivalent platform APIs**: [`NativeModules`](/guide/use-native-modules) (JS-to-native bridge), [`SelectorQuery`](/api/lynx-api/selector-query) (async layout and node queries—Lynx's equivalent to `getBoundingClientRect` and DOM refs), and [`IntersectionObserver`](/api/lynx-api/intersection-observer) (visibility and exposure tracking).
+- **Timers, diagnostics & dynamic loading**: standard timers (`setTimeout`, `requestAnimationFrame`), `lynx.reportError`, `lynx.getCustomSectionSync`, `lynx.performance.profile*`, `lynx.loadScript`, and `lynx.fetchBundle`.
 
 Watch out for these three known caveats:
 
@@ -100,7 +103,7 @@ When compiling direct entries with `pluginLynx()` (as in [Element Host Ops and D
 
 ### Build-free `.lynxml` documents (IIFE) {#build-free-lynxml}
 
-Build-free `.lynxml` documents have no bundler or ESM `import`. Inline the prebuilt Immediately Invoked Function Expression (IIFE) ES2017 scripts `@lynx-js/lynx-runtime/iife/mts` (`dist/iife/mts.js`) and `@lynx-js/lynx-runtime/iife/bts` (`dist/iife/bts.js`) verbatim at the top of `<script thread="main">` and `<script thread="background">`—never load the runtime via blocking `lynx.fetchBundle(...).wait(...)`. Each script exposes a script-scoped `var LynxRuntime`:
+While full framework apps normally ship `.lynx.bundle` via Rsbuild, Lynx also supports `.lynxml`—an HTML-like single-file format loaded without a bundler (useful for lightweight prototypes or build-free DSL experiments). Because `.lynxml` documents have no bundler or ESM `import`, inline the prebuilt Immediately Invoked Function Expression (IIFE) ES2017 scripts `@lynx-js/lynx-runtime/iife/mts` (`dist/iife/mts.js`) and `@lynx-js/lynx-runtime/iife/bts` (`dist/iife/bts.js`) verbatim at the top of `<script thread="main">` and `<script thread="background">`—never load the runtime via blocking `lynx.fetchBundle(...).wait(...)`. Each script exposes a script-scoped `var LynxRuntime`:
 
 ```xml
 <!doctype lynx>
@@ -166,7 +169,7 @@ Across the full page lifecycle—**startup** (MTS first screen and synchronous B
   <NextSteps.Step
     href="/guide/framework-integration/"
     title="Back to Overview"
-    description="Review the Lynx framework adapter architecture and chapter roadmap."
+    description="Review the Lynx framework adapter architecture and guide roadmap."
   />
   <NextSteps.Step
     href="/api/engine/element-api"

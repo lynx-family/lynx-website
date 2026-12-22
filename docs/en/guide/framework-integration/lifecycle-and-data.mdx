@@ -6,7 +6,7 @@ import { NextSteps } from '@lynx';
 
 # Host Data, Reload, and Component Lifecycle
 
-In a browser single-page app (SPA), the page usually owns its own data fetching and reloading simply destroys and recreates `window`. A Lynx page runs embedded inside a **native app or Web host** that actively drives the page—pushing business data updates or full resets, updating shared environment settings (`GlobalProps` such as theme or safe area), broadcasting global events, and even **reloading the page in place** without tearing down the JS context for faster navigation.
+In a browser single-page app (SPA), the page usually owns its own data fetching and reloading simply destroys and recreates `window`. A Lynx page runs embedded inside a **native app or Web host** that actively drives the page—for example, a native networking layer may prefetch product JSON and push it via `updateData`, switch dark mode or safe-area insets via `GlobalProps`, broadcast global events, or even reuse the same Lynx view container when navigating from Product A to Product B by **reloading the page in place** without tearing down the JS context.
 
 This guide wires each of those host signals into `mts-adapter.ts` and `bts-adapter.ts` from [Mounting, Patching, and Event Dispatch](./mounting-and-events) (each snippet notes whether to add it or replace an earlier block).
 
@@ -54,7 +54,7 @@ onUpdateData((data, options) => {
 ```
 
 - **Deferred/batched schedulers**: If your framework queues MTS updates asynchronously, retain and forward the originating `options` when flushing.
-- **List adapters**: For List item / subtree local flushes, call `__FlushElementTree(listNode, listOptions)` directly—`flushElementTree` targets the page root only.
+- **List adapters**: For virtualized [`<list>`](/api/elements/built-in/list) recycling containers, call `__FlushElementTree(listNode, listOptions)` directly for item/subtree local flushes—`flushElementTree` targets the page root only.
 
 ## Environment context (`GlobalProps`) {#global-props}
 
@@ -115,11 +115,9 @@ page.onReload(() => {
 
 Add `onReload` inside `mountMainThreadAdapter` to clear the old tree, re-render from the refreshed `getInitData()`, and flush with `options`:
 
-```ts title="src/mts-adapter.ts (add inside mountMainThreadAdapter)"
+```ts title="src/mts-adapter.ts (add inside mountMainThreadAdapter; import clearChildren from ./host-ops.js)"
 onReload((_data, options) => {
-  for (const child of __GetChildren(root)) {
-    removeChild(root, child);
-  }
+  clearChildren(root);
   nodes.clear();
   nodes.set(0, root);
 
