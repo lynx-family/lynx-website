@@ -1,0 +1,216 @@
+---
+description: 'Paint the first screen on MTS without waiting for BTS, adopt the initial tree from BTS, and automate dual-thread builds with a custom Rsbuild plugin.'
+---
+
+import { NextSteps } from '@lynx';
+
+# Render the First Screen on the Main Thread
+
+In [Run Your Framework on Lynx](./run-your-framework), your framework already renders and responds to interactions with zero compiler work. The remaining bottleneck is startup latency: nothing appears on screen until the background thread boots, initializes your framework, and sends the first `PatchOp[]` batch to MTS.
+
+Lynx's dual-thread architecture solves this with **Stage 2 (MTS first screen + BTS adoption)**: MTS paints the initial element tree directly inside `onRenderPage`, and BTS adopts that tree once it finishes booting.
+
+| Stage                                        | How initial render works                                                                                                                     | Trade-off                                                                                                         |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Stage 1: BTS-driven initial render**       | `onRenderPage` stays empty; BTS runs your existing custom renderer and emits the initial `PatchOp[]`.                                        | Zero compiler work and no cross-thread tree alignment; first screen waits for BTS bootstrap.                      |
+| **Stage 2: MTS first screen + BTS adoption** | MTS paints the first screen inside `onRenderPage` using deterministic IDs; BTS adopts those IDs and binds event handlers without rebuilding. | Paints the first screen immediately without waiting for BTS (used by ReactLynx and Vue Lynx); requires alignment. |
+
+## 1. Paint the initial tree on MTS (`onRenderPage`) {#mts-first-screen}
+
+Instead of leaving `onRenderPage` empty, pass a `MainThreadApp` into `mountMainThreadAdapter` so MTS builds the initial element tree directly from `getInitData()`. When `onRenderPage` returns, the Lynx host flushes the initial tree automatically—you do not call `flushElementTree()` there:
+
+```ts title="src/app.mts.ts"
+import type { MainThreadApp } from './mts-adapter.js';
+import './style.css';
+
+export const mainThreadApp: MainThreadApp = {
+  renderInitialOps(initData) {
+    const label = String(initData.label ?? 'Tap to sync');
+    return [
+      { op: 'create', id: 1, tag: 'view' },
+      { op: 'class', id: 1, value: 'card' },
+      { op: 'append', parentId: 0, childId: 1 },
+      { op: 'create', id: 2, tag: 'text' },
+      { op: 'class', id: 2, value: 'action' },
+      { op: 'setText', id: 2, value: label },
+      { op: 'event', id: 2, name: 'tap', handlerId: 'h_sync' },
+      { op: 'append', parentId: 1, childId: 2 },
+    ];
+  },
+};
+```
+
+Update `src/mts-adapter.ts` to accept `MainThreadApp` and call `renderInitialOps(getInitData())` inside `onRenderPage`, and pass `mainThreadApp` from `src/entry.ts`:
+
+```ts title="src/mts-adapter.ts"
+import {
+  flushElementTree,
+  getInitData,
+  onMessage,
+  onRenderPage,
+} from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import {
+  appendChild,
+  bindBackgroundEvent,
+  createElement,
+  createPageRoot,
+  setClass,
+  setText,
+} from './host-ops.js';
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface MainThreadApp {
+  /** Produces initial PatchOps from host initData for MTS first-screen rendering. */
+  renderInitialOps(initData: Record<string, unknown>): PatchOp[];
+}
+
+export function mountMainThreadAdapter(app: MainThreadApp): void {
+  const { root, pageId } = createPageRoot();
+  const nodes = new Map<number, ElementRef>([[0, root]]);
+
+  function applyOps(ops: PatchOp[]): void {
+    for (const item of ops) {
+      switch (item.op) {
+        case 'create':
+          nodes.set(item.id, createElement(item.tag, pageId));
+          break;
+        case 'setText': {
+          const el = nodes.get(item.id);
+          if (el) setText(el, item.value);
+          break;
+        }
+        case 'append': {
+          const parent = nodes.get(item.parentId);
+          const child = nodes.get(item.childId);
+          if (parent && child) appendChild(parent, child);
+          break;
+        }
+        case 'class': {
+          const el = nodes.get(item.id);
+          if (el) setClass(el, item.value);
+          break;
+        }
+        case 'event': {
+          const el = nodes.get(item.id);
+          if (el) bindBackgroundEvent(el, item.name, item.handlerId);
+          break;
+        }
+      }
+    }
+  }
+
+  // First screen: the host flushes automatically when onRenderPage returns.
+  onRenderPage(() => {
+    applyOps(app.renderInitialOps(getInitData()));
+  });
+
+  // Subsequent BTS commits: apply ops and flush explicitly.
+  onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
+    if (!Array.isArray(ops) || ops.length === 0) return;
+    applyOps(ops);
+    flushElementTree();
+  });
+}
+```
+
+```ts title="src/entry.ts"
+import { backgroundApp } from './app.bts.js';
+import { mainThreadApp } from './app.mts.js';
+import { mountBackgroundAdapter } from './bts-adapter.js';
+import { mountMainThreadAdapter } from './mts-adapter.js';
+
+if (__MAIN_THREAD__) {
+  mountMainThreadAdapter(mainThreadApp);
+} else if (__BACKGROUND__) {
+  mountBackgroundAdapter(backgroundApp);
+}
+```
+
+## 2. Adopt the initial tree on BTS without duplicate nodes {#bts-adoption}
+
+If both MTS and BTS run an initial render that emits `create` and `append`, you will end up with two copies of the page. In Stage 2, BTS **adopts** the node IDs and event bindings that MTS already created—registering its component state and event handlers without re-emitting the initial `create` / `append` batch:
+
+```ts title="src/app.bts.ts"
+import type { BackgroundApp } from './bts-adapter.js';
+
+export const backgroundApp: BackgroundApp = {
+  mountRoot({ initData, onCommit }) {
+    // Adopt the tree painted on MTS (node 2 + handler 'h_sync')—no initial create/append.
+    let state: Record<string, unknown> = { ...initData };
+    let syncCount = 0;
+    let active = true;
+
+    const handlers = new Map<string, () => void>([
+      [
+        'h_sync',
+        () => {
+          onCommit([{ op: 'setText', id: 2, value: 'Syncing...' }]);
+          setTimeout(() => {
+            if (!active) return;
+            syncCount += 1;
+            onCommit([
+              { op: 'setText', id: 2, value: `Synced (${syncCount})` },
+            ]);
+          }, 200);
+        },
+      ],
+    ]);
+
+    return {
+      updateData(data, options) {
+        state = options.resetPageData ? { ...data } : { ...state, ...data };
+        const label = String(state.label ?? 'Tap to sync');
+        onCommit([{ op: 'setText', id: 2, value: label }]);
+      },
+      updateGlobalProps() {},
+      dispatchEvent(handlerId) {
+        return handlers.get(handlerId)?.();
+      },
+      unmount() {
+        active = false;
+        handlers.clear();
+      },
+    };
+  },
+};
+```
+
+> **How BTS adoption differs from Web SSR hydration**: Both skip creating initial nodes, but the execution model is different. On Lynx, MTS builds live native elements directly on-device (with event `handlerId`s already bound in `onRenderPage`). BTS runs on a separate isolated thread, never touches or walks native elements, and sends every subsequent change back to MTS as serialized patches.
+
+## 3. Keeping dynamic trees and initial data aligned {#tree-alignment}
+
+Hardcoding IDs `1` and `2` works for a two-node smoke test, but real apps contain conditionals, loops, and nested components. Moving a real framework to Stage 2 requires two guarantees:
+
+1. **Deterministic IDs across both threads**: MTS and BTS must assign identical IDs (and `handlerId` conventions) to the same logical nodes during the first render so BTS diffs target the exact elements MTS already mounted.
+2. **Consistent initial data normalization**: On MTS, `getInitData()` holds the host-delivered payload; on BTS, `page.getInitData()` overlays host `initData` onto any static bundle defaults. If your framework uses static bundle defaults, apply the same normalization on both threads before evaluating conditionals or lists.
+
+## 4. From hand-split files to single-source dual-layer compilation {#dual-layer-compilation}
+
+Notice the trade-off you just experienced: maintaining `app.mts.ts` and `app.bts.ts` by hand works for prototyping, but app authors expect to write **one component file** (SFC, JSX, or DSL) and let your framework's compiler generate both threads automatically so IDs and structure stay aligned by construction.
+
+Both `pluginLynx()` (for direct entries) and [`pluginReactLynx()`](/api/packages/react-rsbuild-plugin) (for ReactLynx) rely on the same Rspack dual-layer pipeline under the hood:
+
+1. **Duplicate each page entry into two Rspack layers (`entry.layer`)**: The same user entry is registered twice—once under a main-thread layer and once under a background-thread layer—producing two isolated module graphs (`main-thread.js` and `background.js`).
+2. **Dispatch thread-specific transforms via `issuerLayer`**: Loader rules match `issuerLayer(MAIN_THREAD)` vs. `issuerLayer(BACKGROUND)`. Your framework compiler transforms the same component file into a lightweight first-screen template on the MTS layer and a reactive component module on the BTS layer (or injects `__MAIN_THREAD__` / `__BACKGROUND__` macros with dead-code elimination).
+3. **Extract CSS in one compilation layer**: Only one layer extracts static CSS into the bundle while the other layer drops or ignores CSS imports. `pluginLynx()` direct entries collect CSS from the MTS layer and mark BTS CSS side-effect-free; custom framework plugins may choose whichever single layer fits their pipeline—for example, `pluginReactLynx` extracts CSS on the background layer and ignores CSS on the main-thread layer.
+4. **Assemble, encode, and inspect**: Both thread scripts and parsed CSS feed into the template encoder to emit `dist/[name].lynx.bundle` (and `dist/[name].web.bundle` for `web`). Run production builds with `DEBUG=lynx` to retain intermediate files (`main-thread.js`, `background.js`, and `tasm.json`) under `dist/.lynx/[name]/` and inspect exactly what landed in each thread.
+
+### Public build contract vs. custom framework plugins {#bundler-boundaries}
+
+- **Public stable configuration (`pluginLynx()`)**: Configure Rsbuild `environments`, `output.filename.bundle`, and `performance.chunkSplit.strategy: 'all-in-one'`. Each thread must emit **one self-contained JS file** (no shared chunks, `dependOn`, or async chunks from dynamic `import()`) and bundle a single copy of `@lynx-js/lynx-runtime` per thread. Direct `pluginLynx()` entries default to `engineVersion: '3.2'`, omit Hot Module Replacement (HMR), and leave polyfills off unless you install `core-js` and configure `output.polyfill`.
+- **Custom framework Rsbuild plugin**: When shipping a dedicated framework plugin (modeled on [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin)), register `pluginLynx()` as the underlying build engine, claim your own `entry.layer` pair before `pluginLynx()`'s `post`-order direct fallback runs, attach your compiler loader via `issuerLayer`, and wire `LynxTemplatePlugin` for your framework chunks. Keep direct entries and custom framework-plugin entries in separate Rsbuild environments.
+
+## What's next: surviving real native hosts {#next-problem}
+
+Whether you stay on Stage 1 or adopt Stage 2, your adapter now renders and handles user interactions—including the 200 ms async `setTimeout` inside `app.bts.ts`. Next, we see what happens when a real native host updates data, switches `GlobalProps`, reloads the page in place mid-request, or destroys the page.
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/ui-framework-integration/lifecycle-and-data"
+    title="Integrate Host Lifecycle and Data"
+    description="Handle in-place reloads, stale in-flight patches, host updates, GlobalProps, and teardown."
+  />
+</NextSteps.Root>

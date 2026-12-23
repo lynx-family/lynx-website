@@ -1,14 +1,40 @@
 ---
-description: 'Main-thread interactions, SDK compatibility, performance pipelines, direct host APIs, and headless testing.'
+description: 'Delivery checklist for correctness, multi-page isolation, main-thread interactions, performance pipelines, SDK 3.2+ compatibility, and direct host APIs.'
 ---
 
 import { NextSteps } from '@lynx';
 
-# Production Readiness
+# From Prototype to Production
 
-Once your framework adapter runs end to end, use this guide to add main-thread interactions, verify SDK compatibility layers, wire performance pipelines, handle direct host APIs safely, and test without a device.
+Your adapter now renders, updates, reloads, and tears down cleanly. Before shipping it to real apps, verify your implementation against four production dimensions: **correctness & isolation**, **performance & main-thread interactions**, **host SDK compatibility**, and **direct host API safety**.
 
-## Main-thread interactions and high-frequency updates {#main-thread-interactions}
+## 1. Correctness and isolation checklist {#verification-checklist}
+
+Treat the matrix below as your minimum acceptance gate before declaring a framework adapter ready for apps:
+
+| Dimension                  | What to verify                                                                                                             | Passing signal                                                                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Keyed list state**       | Reorder, insert, and filter a keyed list where each item holds local component state (such as a per-item counter).         | Moving items preserves each item's local state and updates the rendered order without leaking detached nodes in the MTS `nodes` map.    |
+| **Dynamic event swapping** | Replace an element's event handler closure dynamically, then clear it to `null`.                                           | Subsequent taps invoke only the new handler; clearing stops delivery without leaving stale callbacks in `handlers`.                     |
+| **Subtree removal**        | Unmount a nested subtree containing stateful components and event handlers.                                                | Detached descendants are removed in post-order so neither MTS `nodes` nor BTS `handlers` retains references to unmounted subtrees.      |
+| **Host `onUpdateData`**    | Trigger both a no-op update (empty diff) and an update with `options.resetPageData: true` omitting previous keys.          | Even an empty diff forwards original host `options` to `flushElementTree(options)`, and `resetPageData` clears omitted fields in UI.    |
+| **In-place `onReload`**    | Start an async task (e.g. `setTimeout`), trigger an in-place reload before it resolves, and let the old task emit a patch. | The old root unmounts, MTS drops the stale `generation` batch, and no duplicate event handlers or subscriptions remain on the new root. |
+| **Multi-page isolation**   | Mount two or more pages simultaneously inside a shared BTS worker (`LynxGroup` / `lynx-group-id`).                         | Node IDs, event registries, reactive stores, and patch messages stay strictly scoped per `page` instance—no cross-page updates leak.    |
+| **Teardown safety**        | Resolve pending timers, Promises, or observers after `onDestroy` fires.                                                    | Callbacks guard on `isDestroyed()` and exit cleanly without throwing or mutating torn-down host references.                             |
+
+### Headless unit testing without a device {#unit-testing}
+
+You can verify most of the checklist above headlessly in Node.js with Vitest or [`@lynx-js/testing-environment`](/api/packages/testing-environment) before running on Web or Native devices:
+
+- **Use a fresh host mock per test**: Because page destruction is irreversible on a host instance, replace your `globalThis.lynx` mock (or isolate each test in its own context) between tests rather than only resetting module imports.
+- **Test both threads together**: Wire an in-memory bridge between your MTS and BTS adapters to assert empty-diff `flushElementTree(options)` forwarding, `resetPageData: true`, stale `generation` rejection after `onReload`, multi-page isolation across two `bindPage()` instances, and post-`onDestroy` async safety.
+
+## 2. Performance and main-thread interactions {#performance-and-interactions}
+
+Before shipping, check two performance questions:
+
+1. **Does first screen wait for BTS boot?** For latency-sensitive pages, enable [Stage 2 MTS first-screen rendering](./main-thread-first-screen) so users see the initial tree immediately while BTS initializes in parallel.
+2. **Do high-frequency interactions cross threads?** Standard clicks and form updates belong on BTS, while scroll, drag, gesture, and animation loops should stay on MTS so they do not wait on cross-thread serialization.
 
 ### Choosing an event-routing strategy {#event-strategies}
 
@@ -46,29 +72,7 @@ If your framework runs main-thread scripts or worklets for scroll, animation, tr
 `requestNextFlush()` defers **only** the flush call—not your Element PAPI mutations. **Never insert, remove, or replace elements synchronously** inside scroll, animation, transition, or continuous gesture callbacks. Keep show/hide nodes mounted and toggle classes or `opacity`, or defer both the structural mutation and flush into `requestAnimationFrame` with a stale-run guard and `onDestroy` cancellation.
 :::
 
-## Host SDK, build, and PAPI compatibility {#host-compatibility}
-
-Upgrading `@lynx-js/lynx-runtime` on npm does not add missing host capabilities to older Native SDKs or Web hosts. Keep three separate version layers in mind:
-
-1. **Runtime baseline (`@lynx-js/lynx-runtime`)**: Lynx SDK **3.2+** baseline (including `requestNextFlush()` and BTS `page.onDestroy()`), and **3.4+ / `@lynx-js/web-core` 0.29.0+** for main-thread `onDestroy()`.
-2. **Default build output (`pluginLynx()`)**: Direct entries default to `engineVersion: '3.2'`, so your host Lynx Engine version must be `>=` the bundle's `engineVersion`.
-3. **Optional Element PAPI features**: `__AddEventListener` requires Native SDK **3.4+**, and its `enableEventHandleRefactor` page flag requires **3.5+** (only needed for main-thread event closures).
-
-| Capability                               | Native (Android / iOS / Harmony)                                                          | Web (`@lynx-js/web-core`)                                                                              |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| **Runtime baseline**                     | Lynx SDK 3.2+ (Element PAPI bundles)                                                      | Supported                                                                                              |
-| **BTS `page.onDestroy()`**               | Lynx SDK 3.2+                                                                             | Supported                                                                                              |
-| **MTS `onDestroy()`**                    | Lynx SDK 3.4+ (3.2–3.3 safely degrade to a no-op disposer; `isDestroyed()` stays `false`) | `0.29.0+` (earlier hosts use the same no-op fallback)                                                  |
-| **MTS `GlobalProps`**                    | Lynx SDK 3.2+ (live `getGlobalProps()` and `onGlobalPropsChanged`)                        | `onGlobalPropsChanged` delivers updates (consume `nextProps`; `getGlobalProps()` reads initial values) |
-| **MTS `requestNextFlush()`**             | Lynx SDK 3.2+ (requires global `requestAnimationFrame`)                                   | Hosts with `requestAnimationFrame`                                                                     |
-| **BTS `page.onUpdateData()`**            | Direct delivery on Element PAPI bundles (default for `pluginLynx()` and modern `.lynxml`) | Direct BTS delivery                                                                                    |
-| **BTS `setEventHandler()` return value** | Native callbacks can read synchronous return values                                       | One-way event dispatch                                                                                 |
-
-:::info Missing capabilities fail fast
-Active capabilities that cannot be emulated safely in JavaScript (such as missing peer context proxies for `sendMessage` / `onMessage`, or missing `requestAnimationFrame` for `requestNextFlush()`) throw explicitly rather than failing silently.
-:::
-
-## Performance instrumentation and system info {#performance-and-system-info}
+### Performance instrumentation and system info {#performance-and-system-info}
 
 Lynx tracks each render or update as a **pipeline** identified by a pipeline ID and optional `timingFlag`, surfacing end-to-end timings in DevTool and performance observers. Use `createPipeline()` and `markTiming()` to unify performance marking across threads and SDK versions:
 
@@ -100,7 +104,29 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 - For screen and device metrics, prefer `getSystemInfo()` (`/mts`) or `page.getSystemInfo()` (`/bts`) so live updates (such as `pixelRatio` changes) stay synchronized across platforms.
 - For custom Trace flame-graph spans, call `lynx.performance.profileStart` / `profileEnd` / `profileMark` directly. See [Evaluating Performance](/guide/performance/monitor-performance) and [Trace](/guide/devtool/trace).
 
-## Direct host globals and 3 caveats {#direct-host-globals}
+## 3. Host SDK, build, and PAPI compatibility {#host-compatibility}
+
+Upgrading `@lynx-js/lynx-runtime` on npm does not add missing host capabilities to older Native SDKs or Web hosts. Before shipping, verify your target hosts against three separate version layers:
+
+1. **Runtime baseline (`@lynx-js/lynx-runtime`)**: Lynx SDK **3.2+** baseline (including `requestNextFlush()` and BTS `page.onDestroy()`), and **3.4+ / `@lynx-js/web-core` 0.29.0+** for main-thread `onDestroy()`.
+2. **Default build output (`pluginLynx()`)**: Direct entries default to `engineVersion: '3.2'`, so your host Lynx Engine version must be `>=` the bundle's `engineVersion`.
+3. **Optional Element PAPI features**: `__AddEventListener` requires Native SDK **3.4+**, and its `enableEventHandleRefactor` page flag requires **3.5+** (only needed for main-thread event closures).
+
+| Capability                               | Native (Android / iOS / Harmony)                                                          | Web (`@lynx-js/web-core`)                                                                              |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Runtime baseline**                     | Lynx SDK 3.2+ (Element PAPI bundles)                                                      | Supported                                                                                              |
+| **BTS `page.onDestroy()`**               | Lynx SDK 3.2+                                                                             | Supported                                                                                              |
+| **MTS `onDestroy()`**                    | Lynx SDK 3.4+ (3.2–3.3 safely degrade to a no-op disposer; `isDestroyed()` stays `false`) | `0.29.0+` (earlier hosts use the same no-op fallback)                                                  |
+| **MTS `GlobalProps`**                    | Lynx SDK 3.2+ (live `getGlobalProps()` and `onGlobalPropsChanged`)                        | `onGlobalPropsChanged` delivers updates (consume `nextProps`; `getGlobalProps()` reads initial values) |
+| **MTS `requestNextFlush()`**             | Lynx SDK 3.2+ (requires global `requestAnimationFrame`)                                   | Hosts with `requestAnimationFrame`                                                                     |
+| **BTS `page.onUpdateData()`**            | Direct delivery on Element PAPI bundles (default for `pluginLynx()` and modern `.lynxml`) | Direct BTS delivery                                                                                    |
+| **BTS `setEventHandler()` return value** | Native callbacks can read synchronous return values                                       | One-way event dispatch                                                                                 |
+
+:::info Missing capabilities fail fast
+Active capabilities that cannot be emulated safely in JavaScript (such as missing peer context proxies for `sendMessage` / `onMessage`, or missing `requestAnimationFrame` for `requestNextFlush()`) throw explicitly rather than failing silently.
+:::
+
+## 4. Direct host globals and 3 caveats {#direct-host-globals}
 
 Call standard host capabilities directly when `@lynx-js/lynx-runtime` does not wrap them:
 
@@ -115,27 +141,24 @@ Watch out for these three known caveats:
 | `lynx.fetchBundle(...)`               | On **Native**, returns a callback-only `ResponseHandler` (`then` returns `undefined`; `wait` blocks synchronously); on **Web**, returns a standard `Promise` and does not support `.wait()`. | Never `await lynx.fetchBundle(...)` or chain `.then().catch()` on Native, and do not rely on `.wait()` on Web; wrap platform differences in your loader and enable dynamic components on the target bundle. |
 | `lynx.performance.createObserver`     | Available on **BTS only** (`undefined` on MTS); re-calling `observe()` after `disconnect()` can leak host listeners.                                                                         | Create a fresh observer instance instead of reusing a disconnected one.                                                                                                                                     |
 
-## Unit testing without a device {#unit-testing}
-
-You can test your bundled ESM framework adapter headlessly in Node.js with Vitest or [`@lynx-js/testing-environment`](/api/packages/testing-environment):
-
-- **Use a fresh host mock per test**: Because page destruction is irreversible on a host instance, replace your `globalThis.lynx` mock (or isolate each test in its own context) between tests rather than only resetting module imports.
-- **High-value test assertions**:
-  1. `onUpdateData` with an empty diff still forwards `options` to `flushElementTree(options)` and handles `options.resetPageData: true` without leaving stale UI text.
-  2. `onReload` unmounts the previous root, clears stale MTS nodes without leaking subscriptions, and ignores any in-flight patches sent from the previous reload generation.
-  3. Async callbacks firing after `onDestroy` exit safely via `isDestroyed()`.
-
 > **Build-free `.lynxml` prototypes**: Most UI frameworks bundle `.lynx.bundle` via Rsbuild, so you will use the standard `/mts` and `/bts` ESM entry points. If you are experimenting with build-free single-file `.lynxml` documents, `@lynx-js/lynx-runtime` also ships prebuilt Immediately Invoked Function Expression (IIFE) scripts (`@lynx-js/lynx-runtime/iife/mts` and `/iife/bts`)—see the package's `README.md` for inlining and `node:vm` testing instructions.
 
-## Wrapping up: from startup to teardown {#summary}
+## Wrapping up: division of responsibilities {#summary}
 
-Across the full page lifecycle—**startup** (MTS first screen and synchronous BTS `bindPage()`), **steady-state updates** (serialized patches, event dispatch, host data updates, `GlobalProps`, and in-place reloads), and **teardown** (`onDestroy` and `isDestroyed()`)—`@lynx-js/lynx-runtime` and `pluginLynx()` handle dual-thread compilation, `LynxGroup` page isolation, cross-version capability fallback, and host option forwarding / pipeline helpers by default so your adapter stays focused on your framework's own renderer and component model. When you need deeper customization, revisit [Optional: single-source compilation and custom Rsbuild plugins](./renderer-and-build#step-4-framework-plugin) or [Element PAPI Reference](/api/engine/element-api).
+Across the full page lifecycle—from startup and steady-state updates to reload and teardown—keeping a crisp boundary between the Lynx runtime layer and your framework adapter keeps maintenance predictable:
+
+| Layer                                        | Responsibilities                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`@lynx-js/lynx-runtime` + `pluginLynx()`** | Dual-thread bundle splitting, `LynxGroup` per-page `bindPage()` isolation, normalized lifecycle/data/event/messaging hooks, cross-version capability fallback (such as MTS `onDestroy` on 3.2–3.3), and pipeline/flush helpers.                                                                                                           |
+| **Your framework adapter**                   | Component model and patch protocol, node ID allocation and MTS `nodes` registry, Stage 2 first-screen alignment and optional compiler/plugin integration, **retaining and forwarding original host `options` to `flushElementTree(options)`**, reload `generation` guards, and cleaning up framework timers/subscriptions on `onDestroy`. |
+
+When you are ready to go deeper, revisit [single-source dual-layer compilation](./main-thread-first-screen#dual-layer-compilation) or the [Element PAPI Reference](/api/engine/element-api).
 
 <NextSteps.Root>
   <NextSteps.Step
     href="/guide/ui-framework-integration/"
     title="Back to Overview"
-    description="Review the Lynx framework adapter architecture and guide roadmap."
+    description="Review the dual-thread rendering model and guide progression."
   />
   <NextSteps.Step
     href="/api/engine/element-api"

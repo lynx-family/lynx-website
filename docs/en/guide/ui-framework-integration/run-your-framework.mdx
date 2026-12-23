@@ -1,0 +1,393 @@
+---
+description: 'Reuse your existing framework renderer on BTS, apply Element PAPI patches on MTS, and run your first dual-thread bundle.'
+---
+
+import { NextSteps } from '@lynx';
+import { PackageManagerTabs, Steps } from '@theme';
+
+# Run Your Framework on Lynx
+
+On day one, your goal is to prove that **your existing UI framework can render and respond to user interactions on Lynx**—without building a custom compiler first.
+
+The fastest path is **Stage 1 (BTS-driven rendering)**: keep your framework's reactivity, component instances, and custom renderer (such as Vue's `createRenderer` or React's `HostConfig`) on BTS, record host mutations as serialized patches, apply them with [Element PAPI](/api/engine/element-api) on MTS, and route element events back to BTS.
+
+<Steps>
+
+### Install runtime and build dependencies {#step-1-install}
+
+Add `@lynx-js/lynx-runtime` as a runtime dependency of your adapter package, and install Rsbuild, `@lynx-js/rsbuild-plugin`, `@lynx-js/type-element-api`, and `typescript` for building and typing:
+
+<PackageManagerTabs command="add @lynx-js/lynx-runtime" />
+
+<PackageManagerTabs command="add -D @rsbuild/core @lynx-js/rsbuild-plugin @lynx-js/type-element-api typescript" />
+
+### Define a minimal patch protocol {#step-2-patch-protocol}
+
+`@lynx-js/lynx-runtime` provides a raw message channel (`sendMessage` / `onMessage`) and leaves the patch format to your framework. Start with the five operations needed to build a view tree, set text and classes, and bind events (`0` is the page root):
+
+```ts title="src/protocol.ts"
+export const PATCH_MESSAGE = 'framework:patch';
+
+export type PatchOp =
+  | { op: 'create'; id: number; tag: string }
+  | { op: 'setText'; id: number; value: string }
+  | { op: 'append'; parentId: number; childId: number }
+  | { op: 'class'; id: number; value: string }
+  | { op: 'event'; id: number; name: string; handlerId: string | null };
+```
+
+> Full reconcilers extend `PatchOp` with `style` ([`__SetInlineStyles`](/api/engine/element-api/__SetInlineStyles)), `attr` (`__SetAttribute`), anchored inserts (`__InsertElementBefore`), and post-order subtree `remove` (removing children before their parent so detached descendants do not leak in `nodes`).
+
+### Map minimal host operations to Element PAPI {#step-3-host-ops}
+
+On MTS, Element PAPI creates and mutates native views. Unlike `document.createElement(tag)` on the Web, **built-in Lynx elements (`view`, `text`, `image`, `scroll-view`) use dedicated constructors**, while other tags use `__CreateElement(tag, pageId)`. Every child element also receives the unique ID of its owning component (the root page's `pageId` in this starter model):
+
+```ts title="src/host-ops.ts"
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+export interface HostPage {
+  root: ElementRef;
+  pageId: number;
+}
+
+export function createPageRoot(): HostPage {
+  const root = __CreatePage('0', 0);
+  return { root, pageId: __GetElementUniqueID(root) };
+}
+
+export function createElement(tag: string, pageId: number): ElementRef {
+  switch (tag) {
+    case 'view':
+      return __CreateView(pageId);
+    case 'text':
+      return __CreateText(pageId);
+    case 'image':
+      return __CreateImage(pageId);
+    case 'scroll-view':
+      return __CreateScrollView(pageId);
+    default:
+      return __CreateElement(tag, pageId);
+  }
+}
+
+export function setText(textEl: ElementRef, value: string): void {
+  __ReplaceElements(textEl, [__CreateRawText(value)], __GetChildren(textEl));
+}
+
+export function setClass(el: ElementRef, className: string): void {
+  __SetClasses(el, className);
+}
+
+export function appendChild(parent: ElementRef, child: ElementRef): void {
+  __AppendElement(parent, child);
+}
+
+export function clearChildren(parent: ElementRef): void {
+  for (const child of __GetChildren(parent)) {
+    __RemoveElement(parent, child);
+  }
+}
+
+// Route an element event to BTS `page.setEventHandler(...)`.
+// Use `'bindEvent'` to bubble, or `'catchEvent'` to stop propagation.
+export function bindBackgroundEvent(
+  el: ElementRef,
+  eventName: string,
+  handlerId: string | null,
+): void {
+  // Element PAPI types accept `undefined` (not `null`) to unbind an event.
+  __AddEvent(el, 'bindEvent', eventName, handlerId ?? undefined);
+}
+```
+
+Keep three Lynx element basics in mind when translating Web renderer calls:
+
+- **Tags and text**: Use `<view>`, `<text>`, `<image>`, and `<scroll-view>` (not `<div>` / `<span>`), and place visible text inside `<text>` via `__CreateRawText` (see [Composing Elements](/guide/ui/elements-components)).
+- **Styles and layout**: Lynx pre-parses static CSS at build time into `.lynx.bundle`. With `pluginLynx()` direct entries, import your stylesheet from the MTS entry and style nodes with `setClass` or `__SetInlineStyles`; declare `display: flex` explicitly for Flexbox containers (see [Layout](/guide/ui/layout/)). Keeping component instances on BTS and attaching all elements to the root `pageId` avoids native component boilerplate—only adopt [`__CreateComponent`](/api/engine/element-api/__CreateComponent) and [`__SetCSSId`](/api/engine/element-api/__SetCSSId) when you need engine-enforced native CSS scoping.
+- **Events**: Tap/click events are named `'tap'` (not `'click'`); `'bindEvent'` bubbles while `'catchEvent'` stops propagation (see [Event Handling](/guide/interaction/event-handling)).
+
+### Implement the MTS patch applier {#step-4-mts-adapter}
+
+In Stage 1, MTS only owns the `nodeId -> ElementRef` table, applies patches sent from BTS, and calls `flushElementTree()` after each batch. `onRenderPage` stays empty because BTS drives the initial render:
+
+```ts title="src/mts-adapter.ts"
+import {
+  flushElementTree,
+  onMessage,
+  onRenderPage,
+} from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import {
+  appendChild,
+  bindBackgroundEvent,
+  createElement,
+  createPageRoot,
+  setClass,
+  setText,
+} from './host-ops.js';
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+import './style.css';
+
+export function mountMainThreadAdapter(): void {
+  const { root, pageId } = createPageRoot();
+  const nodes = new Map<number, ElementRef>([[0, root]]);
+
+  function applyOps(ops: PatchOp[]): void {
+    for (const item of ops) {
+      switch (item.op) {
+        case 'create':
+          nodes.set(item.id, createElement(item.tag, pageId));
+          break;
+        case 'setText': {
+          const el = nodes.get(item.id);
+          if (el) setText(el, item.value);
+          break;
+        }
+        case 'append': {
+          const parent = nodes.get(item.parentId);
+          const child = nodes.get(item.childId);
+          if (parent && child) appendChild(parent, child);
+          break;
+        }
+        case 'class': {
+          const el = nodes.get(item.id);
+          if (el) setClass(el, item.value);
+          break;
+        }
+        case 'event': {
+          const el = nodes.get(item.id);
+          if (el) bindBackgroundEvent(el, item.name, item.handlerId);
+          break;
+        }
+      }
+    }
+  }
+
+  // Stage 1: BTS sends the initial tree after bootstrap.
+  onRenderPage(() => {});
+
+  onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
+    if (!Array.isArray(ops) || ops.length === 0) return;
+    applyOps(ops);
+    flushElementTree();
+  });
+}
+```
+
+> Register `onRenderPage` and `onMessage` synchronously during startup without assigning `globalThis.renderPage` or calling raw `__FlushElementTree()` for page commits. Use `setText` only on leaf `<text>` elements.
+
+### Implement the BTS adapter and wire your renderer {#step-5-bts-adapter}
+
+On BTS, call `bindPage()` **synchronously** during startup so your adapter stays bound to the current page even when multiple pages share one background JS context (`LynxGroup`), forward committed patches to MTS, and route element events into your framework's event registry:
+
+```ts title="src/bts-adapter.ts"
+import type { BTSUpdateOptions } from '@lynx-js/lynx-runtime';
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface FrameworkRoot {
+  updateData(
+    data: Readonly<Record<string, unknown>>,
+    options: Readonly<BTSUpdateOptions>,
+  ): void;
+  updateGlobalProps(globalProps: Readonly<Record<string, unknown>>): void;
+  dispatchEvent(
+    handlerId: string,
+    event: unknown,
+    componentId?: string,
+  ): unknown;
+  unmount(): void;
+}
+
+export interface BackgroundApp {
+  mountRoot(options: {
+    initData: Record<string, unknown>;
+    globalProps: Readonly<Record<string, unknown>>;
+    onCommit: (ops: PatchOp[]) => void;
+  }): FrameworkRoot;
+}
+
+export function mountBackgroundAdapter(app: BackgroundApp): void {
+  // Capture the page handle synchronously during bootstrap for LynxGroup isolation.
+  const page = bindPage();
+
+  const root = app.mountRoot({
+    initData: page.getInitData(),
+    globalProps: page.getGlobalProps(),
+    onCommit: (ops) => {
+      if (page.isDestroyed()) return;
+      page.sendMessage<PatchOp[]>(PATCH_MESSAGE, ops);
+    },
+  });
+
+  // Route element events bound via __AddEvent into your framework's event registry.
+  page.setEventHandler((handlerId, event, componentId) => {
+    return root.dispatchEvent(handlerId, event, componentId);
+  });
+}
+```
+
+When connecting a real framework renderer (such as Vue's `createRenderer` or React's `HostConfig`) inside `mountRoot`, each renderer host callback appends a `PatchOp` into a local queue and flushes the batch through `onCommit(ops)` at the end of a render tick (for example via a microtask).
+
+### Configure dual-thread build and run the Stage 1 harness {#step-6-build-and-run}
+
+Configure `pluginLynx()` in `rsbuild.config.ts`, add a minimal `tsconfig.json` (which enables Rsbuild's TypeScript `.js` → `.ts` extension resolution), and declare the thread constants plus Rsbuild/Element PAPI types in `src/env.d.ts`:
+
+```ts title="rsbuild.config.ts"
+import { pluginLynx } from '@lynx-js/rsbuild-plugin';
+import { defineConfig } from '@rsbuild/core';
+
+export default defineConfig({
+  source: {
+    entry: {
+      main: './src/entry.ts',
+    },
+    // Downlevel ES2020+ syntax from node_modules for PrimJS on the main thread.
+    include: [/[\\/]node_modules[\\/]@lynx-js[\\/]lynx-runtime[\\/]/],
+  },
+  plugins: [pluginLynx()],
+  environments: {
+    lynx: {},
+    web: {},
+  },
+});
+```
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "rsbuild.config.ts"]
+}
+```
+
+```ts title="src/env.d.ts"
+/// <reference types="@rsbuild/core/types" />
+/// <reference types="@lynx-js/type-element-api" />
+
+declare const __MAIN_THREAD__: boolean;
+declare const __BACKGROUND__: boolean;
+```
+
+```ts title="src/entry.ts"
+import { backgroundApp } from './app.bts.js';
+import { mountBackgroundAdapter } from './bts-adapter.js';
+import { mountMainThreadAdapter } from './mts-adapter.js';
+
+if (__MAIN_THREAD__) {
+  mountMainThreadAdapter();
+} else if (__BACKGROUND__) {
+  mountBackgroundAdapter(backgroundApp);
+}
+```
+
+Rsbuild compiles `src/entry.ts` **twice**—once with `__MAIN_THREAD__ = true` and once with `__BACKGROUND__ = true`—pruning the inactive branch before resolving its imports. Import shared TypeScript types from `@lynx-js/lynx-runtime` (`"sideEffects": false`), runtime functions strictly from `/mts` or `/bts`, and stylesheets from MTS modules in `pluginLynx()` direct entries.
+
+Now add `src/style.css` and a minimal BTS-driven `src/app.bts.ts` that emits the initial view tree on mount and updates text asynchronously when tapped:
+
+```css title="src/style.css"
+.card {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+  align-items: center;
+}
+
+.action {
+  padding: 12px 24px;
+  border-radius: 8px;
+  background-color: #1677ff;
+  color: #ffffff;
+}
+```
+
+```ts title="src/app.bts.ts"
+import type { BackgroundApp } from './bts-adapter.js';
+
+export const backgroundApp: BackgroundApp = {
+  mountRoot({ initData, onCommit }) {
+    let state: Record<string, unknown> = { ...initData };
+    let syncCount = 0;
+    let active = true;
+
+    const initialLabel = String(state.label ?? 'Tap to sync');
+
+    // Stage 1 (BTS-driven): emit the initial tree directly from BTS.
+    onCommit([
+      { op: 'create', id: 1, tag: 'view' },
+      { op: 'class', id: 1, value: 'card' },
+      { op: 'append', parentId: 0, childId: 1 },
+      { op: 'create', id: 2, tag: 'text' },
+      { op: 'class', id: 2, value: 'action' },
+      { op: 'setText', id: 2, value: initialLabel },
+      { op: 'event', id: 2, name: 'tap', handlerId: 'h_sync' },
+      { op: 'append', parentId: 1, childId: 2 },
+    ]);
+
+    const handlers = new Map<string, () => void>([
+      [
+        'h_sync',
+        () => {
+          onCommit([{ op: 'setText', id: 2, value: 'Syncing...' }]);
+          // Simulate off-main-thread async work (e.g. fetch or NativeModule call).
+          setTimeout(() => {
+            if (!active) return;
+            syncCount += 1;
+            onCommit([
+              { op: 'setText', id: 2, value: `Synced (${syncCount})` },
+            ]);
+          }, 200);
+        },
+      ],
+    ]);
+
+    return {
+      updateData(data, options) {
+        state = options.resetPageData ? { ...data } : { ...state, ...data };
+        const label = String(state.label ?? 'Tap to sync');
+        onCommit([{ op: 'setText', id: 2, value: label }]);
+      },
+      updateGlobalProps() {},
+      dispatchEvent(handlerId) {
+        return handlers.get(handlerId)?.();
+      },
+      unmount() {
+        active = false;
+        handlers.clear();
+      },
+    };
+  },
+};
+```
+
+Run `npx tsc --noEmit` to type-check, then `npx rsbuild dev` (add [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) for a scannable QR code) or `npx rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`. Open the bundle in [Lynx Explorer](/guide/start/quick-start) or `<lynx-view>` on Web, then tap the button: it displays `Syncing...` and updates to `Synced (1)` once the background timer finishes. Reload the host page manually after editing code.
+
+</Steps>
+
+## Cross-thread messaging rules {#messaging-rules}
+
+- **Direct payload**: `onMessage(type, (data) => ...)` receives `data` directly (not `{ type, data }`).
+- **Fire-and-forget**: `sendMessage` returns `void`, does not buffer messages sent before the peer calls `onMessage`, and does not guarantee ordering across different `type` names. Register `onMessage` synchronously at startup; if your Stage 1 framework runs on hosts where BTS might emit before MTS finishes bootstrapping, add an explicit ready handshake in your protocol—or advance to Stage 2 so MTS paints the first screen directly.
+
+## What's next: eliminating the first-screen wait {#next-problem}
+
+Your framework now renders and handles interactions on Lynx without a custom compiler. However, the page still waits for the background thread to boot, initialize your framework, and send the first patch batch before anything appears on screen. Next, we move first-screen rendering onto the main thread and explore how BTS adopts that tree.
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/ui-framework-integration/main-thread-first-screen"
+    title="Render the First Screen on the Main Thread"
+    description="Paint the first screen on MTS, adopt it from BTS, and learn how dual-layer compilation automates both threads."
+  />
+</NextSteps.Root>
