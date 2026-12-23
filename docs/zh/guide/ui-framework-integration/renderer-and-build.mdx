@@ -19,7 +19,7 @@ import { PackageManagerTabs, Steps } from '@theme';
 
 <PackageManagerTabs command="add @lynx-js/lynx-runtime" />
 
-<PackageManagerTabs command="add -D @rsbuild/core @lynx-js/rsbuild-plugin @lynx-js/type-element-api" />
+<PackageManagerTabs command="add -D @rsbuild/core @lynx-js/rsbuild-plugin @lynx-js/type-element-api typescript" />
 
 ### 将最小宿主操作映射到 Element PAPI {#step-2-host-ops}
 
@@ -99,7 +99,7 @@ export function bindBackgroundEvent(
 
 来自 Web 生态的框架作者在 Lynx 上最先会遇到两个架构问题：**CSS 应该放在哪一侧？**以及**每个框架组件是否都必须映射为原生 Lynx Component？**
 
-- **为什么样式表必须在主线程侧引入**：Lynx 不会在后台线程运行时动态插入 `<style>` 标签，而是由打包器预解析静态 CSS 并直接编码进 `.lynx.bundle`，供引擎在主线程原生匹配选择器。把样式表放在 MTS 模块中引入（并让打包器把 CSS 导入从 BTS 依赖图中裁掉），才能避免后台产物夹带无用样式代码。
+- **在 `pluginLynx()` 直接入口中样式表放在哪一侧**：Lynx 不会在后台线程运行时动态插入 `<style>` 标签，而是由打包器预解析静态 CSS 并直接编码进 `.lynx.bundle`，供引擎在主线程原生匹配选择器。使用 `pluginLynx()` 直接入口时，在 MTS 模块中引入样式表（插件会自动将 CSS 导入从 BTS 依赖图中裁掉）。如果编写自定义框架 Rsbuild 插件，也可以按编译管线自行选定单一提取层——例如 `pluginReactLynx` 是在后台层提取 CSS、在主线程层忽略 CSS——只要保证样式只提取一次且不向另一线程打入无用 JS 即可。
 - **默认单页 `pageId` 模型 vs 原生组件隔离**：对绝大多数框架而言，最简洁的起步方案是把组件实例全部留在 BTS 的框架核心里，所有原生元素统一归属根页面 ID（`pageId`）——组件事件通过框架自有的 `handlerId` 与 BTS 事件表分发，样式通过页面样式表或编译期类名（如 CSS Modules、scoped 哈希类名）生效。只有确实需要引擎级原生 CSS 作用域隔离或独立原生组件子树时，再按需接入 [`__CreateComponent`](/api/engine/element-api/__CreateComponent) 与 [`__SetCSSId`](/api/engine/element-api/__SetCSSId)。
 
 ### 配置双线程入口编译 {#step-3-dual-thread-build}
@@ -128,9 +128,24 @@ export default defineConfig({
 });
 ```
 
-在 `src/env.d.ts` 中声明编译期线程常量与 Element PAPI 全局类型，然后在 `src/entry.ts` 中分别导入主线程与后台线程模块：
+添加最小 `tsconfig.json`（Rsbuild 会据此启用 TypeScript 的 `.js` → `.ts` 扩展名映射），在 `src/env.d.ts` 中声明编译期线程常量与 Rsbuild / Element PAPI 类型，然后在 `src/entry.ts` 中分别导入主线程与后台线程模块：
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "rsbuild.config.ts"]
+}
+```
 
 ```ts title="src/env.d.ts"
+/// <reference types="@rsbuild/core/types" />
 /// <reference types="@lynx-js/type-element-api" />
 
 declare const __MAIN_THREAD__: boolean;
@@ -156,11 +171,13 @@ Rsbuild 会将 `src/entry.ts` 编译**两次**——一次令 `__MAIN_THREAD__ =
 
 - 共享 TypeScript 类型统一从根入口 `@lynx-js/lynx-runtime` 导入（声明 `"sideEffects": false`），运行时函数严格从 `/mts` 或 `/bts` 导入。
 - 共享模块避免在顶层导入单线程依赖；若共享文件调用了 `/mts` 或 `/bts`，每处调用必须包在 `if (__MAIN_THREAD__)` / `if (__BACKGROUND__)` 内。
-- 样式表在 MTS 模块中引入，避免后台构建产物夹带无用 CSS。
+- 在 `pluginLynx()` 直接入口中，于 MTS 模块引入样式表，避免后台构建产物夹带无用 CSS。
 
 :::
 
-### 单份源码编译为双线程产物与自定义 Rsbuild 插件 {#step-4-framework-plugin}
+### 可选进阶：单份源码编译为双线程产物与自定义 Rsbuild 插件 {#step-4-framework-plugin}
+
+> 首次接入时可以先直接跳到[双线程挂载、补丁与事件分发](./mounting-and-events)跑通最小适配层，准备交付自定义框架编译插件时再回看本节。
 
 手工拆出 `app.mts.ts` 与 `app.bts.ts` 很适合原型阶段验证运行时适配，但框架的最终用户期望写的是**单份组件源码**（如单文件组件（SFC）、JSX 或 DSL 文件），由工具链自动产出双线程产物。
 

@@ -30,8 +30,8 @@ import { NextSteps } from '@lynx';
 
 宿主通过 `GlobalProps` 提供主题、安全区边距或语言等共享环境属性。框架状态层需明确区分它与 `getInitData()`：
 
-- **`getInitData()`** 返回隔离副本，可以安全交给可变框架状态；触发 `onReload` 时，上一轮动态键会被新一轮基准替换。
-- **`getGlobalProps()`** 是**只读借用**（默认 `{}`）。切勿原地修改——如果框架要改自己的根对象，请先浅拷贝 `{ ...getGlobalProps() }`。通过主线程 `onGlobalPropsChanged`（记得透传 `options` 给 `flushElementTree(options)`）与后台线程 `page.onGlobalPropsChanged` 订阅后续变更。
+- **`getInitData()`** 会递归复制普通对象与数组（`Date`、TypedArray 等非纯对象保持引用），可以安全交给可变框架状态；触发 `onReload` 时，上一轮动态键会被新一轮基准替换。
+- **`getGlobalProps()`** 是**只读借用**（默认 `{}`）。切勿原地修改——如果框架要改自己的根对象，请先浅拷贝 `{ ...getGlobalProps() }`。通过主线程 `onGlobalPropsChanged`（记得透传 `options` 给 `flushElementTree(options)`）与后台线程 `page.onGlobalPropsChanged` 订阅后续变更，并直接在回调中消费 `nextProps`，不要在 MTS 侧依赖重新调用 `getGlobalProps()` 获取最新值。
 
 ### 原地重载（`onReload`）{#in-place-reload}
 
@@ -42,6 +42,10 @@ import { NextSteps } from '@lynx';
 :::
 
 如果框架采用的是**第一阶段（BTS 驱动首屏）**而非主线程首屏渲染，请避免在 MTS `onReload` 中独立清空元素树，以免与 BTS 发来的重建补丁产生跨线程竞态。更稳妥的做法是由 BTS 单一拥有重置权——在重建补丁批次开头附带一条 `reset` 操作，而 MTS `onReload` 仅负责透传 `flushElementTree(options)`。
+
+对于**第二阶段（MTS 首屏）**，卸载旧根实例时的 `active = false` 只能阻止后续定时器发消息，无法撤回已经发往主线程的在途补丁。请为每批补丁附带单调递增的 `generation` 轮次号（见下方完整适配层），双端在 `onReload` 时递增，MTS 丢弃旧轮次的在途补丁，避免旧页面异步结果覆盖新页面。
+
+> **平台提示**：当前 Web `<lynx-view>` 的 `reload()` 会销毁并重建实例（走销毁流程而非原地 `onReload`），公开 `updateData()` 也未暴露 `resetPageData` 参数。请在原生宿主或专用宿主 mock 中验证 `resetPageData` 与原地 `onReload`。
 
 ### 宿主全局事件（`page.onGlobalEvent`）{#global-events}
 
@@ -60,7 +64,7 @@ export function subscribeGlobalEvent(
 }
 ```
 
-`page.onGlobalEvent` 保证监听在 `LynxGroup` 中按页面隔离、同页组件共享单个宿主监听，并在页面销毁时自动全量解绑。
+`page.onGlobalEvent` 保证监听在 `LynxGroup` 中按页面隔离、同页组件共享单个宿主监听，并在页面销毁时自动全量解绑。（该辅助函数按需接入——若组件层需要订阅全局事件，可将绑定当前 `page` 的订阅函数传入 `mountRoot()`。）
 
 ### 页面销毁与清理（`onDestroy` 与 `isDestroyed`）{#teardown}
 
@@ -93,7 +97,7 @@ import {
   setClass,
   setText,
 } from './host-ops.js';
-import type { PatchOp } from './protocol.js';
+import type { PatchBatch, PatchOp } from './protocol.js';
 import { PATCH_MESSAGE } from './protocol.js';
 
 export interface MainThreadApp {
@@ -109,6 +113,7 @@ export interface MainThreadApp {
 export function mountMainThreadAdapter(app: MainThreadApp): void {
   const { root, pageId } = createPageRoot();
   const nodes = new Map<number, ElementRef>([[0, root]]);
+  let generation = 0;
 
   function applyOps(ops: PatchOp[]): void {
     for (const item of ops) {
@@ -145,9 +150,16 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
     onRenderPage(() => {
       applyOps(app.renderInitialOps(getInitData()));
     }),
-    onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
-      if (!Array.isArray(ops) || ops.length === 0) return;
-      applyOps(ops);
+    onMessage<PatchBatch>(PATCH_MESSAGE, (batch) => {
+      if (
+        !batch ||
+        batch.generation !== generation ||
+        !Array.isArray(batch.ops) ||
+        batch.ops.length === 0
+      ) {
+        return;
+      }
+      applyOps(batch.ops);
       flushElementTree();
     }),
     onUpdateData((data, options) => {
@@ -162,6 +174,7 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
       flushElementTree(options);
     }),
     onReload((_data, options) => {
+      generation += 1;
       clearChildren(root);
       nodes.clear();
       nodes.set(0, root);
@@ -182,7 +195,7 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
 import type { BTSUpdateOptions } from '@lynx-js/lynx-runtime';
 import { bindPage } from '@lynx-js/lynx-runtime/bts';
 
-import type { PatchOp } from './protocol.js';
+import type { PatchBatch, PatchOp } from './protocol.js';
 import { PATCH_MESSAGE } from './protocol.js';
 
 export interface FrameworkRoot {
@@ -209,18 +222,22 @@ export interface BackgroundApp {
 
 export function mountBackgroundAdapter(app: BackgroundApp): void {
   const page = bindPage();
+  let generation = 0;
 
-  const mountRoot = () =>
+  const mountRoot = (mountGeneration: number) =>
     app.mountRoot({
       initData: page.getInitData(),
       globalProps: page.getGlobalProps(),
       onCommit: (ops) => {
-        if (page.isDestroyed()) return;
-        page.sendMessage<PatchOp[]>(PATCH_MESSAGE, ops);
+        if (page.isDestroyed() || mountGeneration !== generation) return;
+        page.sendMessage<PatchBatch>(PATCH_MESSAGE, {
+          generation: mountGeneration,
+          ops,
+        });
       },
     });
 
-  let root = mountRoot();
+  let root = mountRoot(generation);
 
   const stops = [
     page.setEventHandler((id, ev, compId) =>
@@ -231,7 +248,8 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
     page.onReload(() => {
       // 重载不会触发 onDestroy，重新挂载前务必先卸载旧根实例。
       root.unmount();
-      root = mountRoot();
+      generation += 1;
+      root = mountRoot(generation);
     }),
   ];
 
@@ -244,11 +262,11 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
 }
 ```
 
-> **可选的主线程同步数据钩子**：如果框架需要在主线程同步预处理宿主传入数据或响应宿主反向查询，可查阅 `@lynx-js/lynx-runtime` 包内 `README.md` 与 `dist/mts.d.ts` 中的 `setDataProcessor` 与 `setPageDataGetter`。
+> **分离 Flush 与可选 MTS 同步钩子**：在主线程未实现 `diffHostUpdate` 时，`onUpdateData` 会立即提交一次空 Diff 的 `flushElementTree(options)`，而由 BTS 计算出的 UI 补丁会在随后的无参 `flushElementTree()` 中提交。若框架需要将宿主更新耗时或 `OnDataUpdated` 回调与实际 UI 变更严格绑定，请自行协调更新管线。如需在主线程同步预处理宿主数据或响应反向查询，可查阅 `@lynx-js/lynx-runtime` 包内 `README.md` 与 `dist/mts.d.ts` 中的 `setDataProcessor` 与 `setPageDataGetter`。
 
 ## 本篇小结 {#summary}
 
-至此，你的框架适配层已把 Lynx 页面的全部生命周期——首屏、补丁、组件事件、含 `resetPageData` 的宿主更新、`GlobalProps`、原地重载、全局事件与双线程销毁清理——完整桥接到框架根实例。最后在[生产上线准备](./production-guide)中核对主线程交互、SDK 兼容性、性能管线与无设备单测。
+至此，你的框架适配层已把 Lynx 页面的核心生命周期——首屏、带轮次校验的补丁、组件事件、含 `resetPageData` 的宿主更新、`GlobalProps`、原地重载与双线程销毁清理——完整桥接到框架根实例（全局事件可按需通过 `page.onGlobalEvent` 接入）。最后在[生产上线准备](./production-guide)中核对主线程交互、SDK 兼容性、性能管线与无设备单测。
 
 <NextSteps.Root>
   <NextSteps.Step

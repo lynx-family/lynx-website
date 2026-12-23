@@ -40,6 +40,11 @@ export type PatchOp =
   | { op: 'append'; parentId: number; childId: number }
   | { op: 'class'; id: number; value: string }
   | { op: 'event'; id: number; name: string; handlerId: string | null };
+export interface PatchBatch {
+  /** 单调递增的重载轮次号，供 MTS 在原地重载后忽略旧页面残留的在途补丁。 */
+  generation: number;
+  ops: PatchOp[];
+}
 ```
 
 > 这份最小协议只包含下方驱动壳实际用到的 5 种操作。完整 Reconciler 可按需扩展 `style`、`attr`、锚点插入，以及按**后序遍历**（先删子节点再删父节点，防止 `nodes` 泄漏已脱离的后代引用）发出的子树 `remove`。
@@ -65,7 +70,7 @@ import {
   setClass,
   setText,
 } from './host-ops.js';
-import type { PatchOp } from './protocol.js';
+import type { PatchBatch, PatchOp } from './protocol.js';
 import { PATCH_MESSAGE } from './protocol.js';
 
 export interface MainThreadApp {
@@ -76,6 +81,7 @@ export interface MainThreadApp {
 export function mountMainThreadAdapter(app: MainThreadApp): void {
   const { root, pageId } = createPageRoot();
   const nodes = new Map<number, ElementRef>([[0, root]]);
+  const generation = 0;
 
   function applyOps(ops: PatchOp[]): void {
     for (const item of ops) {
@@ -113,10 +119,17 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
     applyOps(app.renderInitialOps(getInitData()));
   });
 
-  // 后续框架提交：应用补丁后显式 Flush。
-  onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
-    if (!Array.isArray(ops) || ops.length === 0) return;
-    applyOps(ops);
+  // 后续框架提交：只应用当前轮次的补丁并显式 Flush。
+  onMessage<PatchBatch>(PATCH_MESSAGE, (batch) => {
+    if (
+      !batch ||
+      batch.generation !== generation ||
+      !Array.isArray(batch.ops) ||
+      batch.ops.length === 0
+    ) {
+      return;
+    }
+    applyOps(batch.ops);
     flushElementTree();
   });
 }
@@ -133,7 +146,7 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
 | **第一阶段：BTS 驱动首屏**        | `onRenderPage` 留空；在框架现有渲染器回调（如 Vue `createRenderer` / React `HostConfig`）中记录 `PatchOp`，Commit 结束时由 `onCommit` 发出。 | 零编译器成本、无需跨线程树对齐；首屏需等待 BTS 启动。                                 |
 | **第二阶段：MTS 首屏 + BTS 接管** | MTS 在 `onRenderPage` 中按编译模板的确定性 ID 画首屏；BTS 认领这些 ID 并注册事件表，启动时**不重复发送** `create` / `append`。               | 无需等待 BTS 启动即可画首屏（ReactLynx 与 Vue Lynx 采用此模式）；需要确定性 ID 对齐。 |
 
-第二阶段与 Web SSR Hydration 类似之处在于跳过初始节点创建，但执行模型不同：Lynx 由 MTS 在端侧直接建出活的原生元素树（并已绑好 `handlerId`），BTS 在隔离线程里全程不触碰原生元素，后续变更以补丁发回。包含动态条件与列表的真实框架需保证编译器与 BTS 基于同一 `initData`（`page.getInitData()` 会将宿主数据叠加在静态默认值之上）对齐确定性 ID；下方最小驱动壳用固定 ID（`1` 为 `<view>`、`2` 为 `<text>`）演示跨线程闭环。
+第二阶段与 Web SSR Hydration 类似之处在于跳过初始节点创建，但执行模型不同：Lynx 由 MTS 在端侧直接建出活的原生元素树（并已绑好 `handlerId`），BTS 在隔离线程里全程不触碰原生元素，后续变更以补丁发回。包含动态条件与列表的真实框架需保证编译器与 BTS 基于同一份有效初始数据对齐确定性 ID（注意 BTS `page.getInitData()` 会将宿主数据叠加在模板静态默认值之上，而 MTS `getInitData()` 仅含宿主下发载荷——若使用了静态默认值，两端须采用一致的归一化规则）；下方最小驱动壳用固定 ID（`1` 为 `<view>`、`2` 为 `<text>`）演示跨线程闭环。
 
 ### 实现后台线程适配层 {#step-3-bts-adapter}
 
@@ -143,7 +156,7 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
 import type { BTSUpdateOptions } from '@lynx-js/lynx-runtime';
 import { bindPage } from '@lynx-js/lynx-runtime/bts';
 
-import type { PatchOp } from './protocol.js';
+import type { PatchBatch, PatchOp } from './protocol.js';
 import { PATCH_MESSAGE } from './protocol.js';
 
 export interface FrameworkRoot {
@@ -172,13 +185,14 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
   // 在启动期同步捕获当前页面句柄，确保多个页面共用同一后台 JS 上下文
   // （LynxGroup）时仍严格按页面隔离。
   const page = bindPage();
+  const generation = 0;
 
   const root = app.mountRoot({
     initData: page.getInitData(),
     globalProps: page.getGlobalProps(),
     onCommit: (ops) => {
       if (page.isDestroyed()) return;
-      page.sendMessage<PatchOp[]>(PATCH_MESSAGE, ops);
+      page.sendMessage<PatchBatch>(PATCH_MESSAGE, { generation, ops });
     },
   });
 
@@ -279,7 +293,7 @@ export const backgroundApp: BackgroundApp = {
 };
 ```
 
-启用 TypeScript ESM 模块解析（`package.json` 中设置 `"type": "module"`，或在 `tsconfig.json` 中配置 `moduleResolution: "bundler"`）后，运行 `npx rsbuild dev` 启动开发服务（可添加 [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) 在终端生成二维码供扫码预览），或运行 `npx rsbuild build` 生成 `dist/main.lynx.bundle` 与 `dist/main.web.bundle`。在 [Lynx Explorer](/guide/start/quick-start) 中打开 `http://<你的本机 IP>:3000/main.lynx.bundle`，或在 Web 端用 `<lynx-view>` 加载 `main.web.bundle`。点击按钮会先显示 `Syncing...`，后台异步任务完成后更新为 `Synced (1)`。改动代码重建后请手动刷新宿主页面。
+配置好[映射渲染原语与双线程构建](./renderer-and-build#step-3-dual-thread-build)中的 `tsconfig.json` 与 `src/env.d.ts` 后，先运行 `npx tsc --noEmit` 做类型检查，再运行 `npx rsbuild dev` 启动开发服务（可添加 [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) 在终端生成二维码供扫码预览），或运行 `npx rsbuild build` 生成 `dist/main.lynx.bundle` 与 `dist/main.web.bundle`。在 [Lynx Explorer](/guide/start/quick-start) 中打开 `http://<你的本机 IP>:3000/main.lynx.bundle`，或在 Web 端用 `<lynx-view>` 加载 `main.web.bundle`。点击按钮会先显示 `Syncing...`，后台异步任务完成后更新为 `Synced (1)`。改动代码重建后请手动刷新宿主页面。
 
 </Steps>
 

@@ -50,19 +50,19 @@ __AddEventListener(el, 'tap', 'h_42', {});
 
 升级 npm 上的 `@lynx-js/lynx-runtime` 不会为旧版原生 SDK 或 Web 宿主补齐底层能力。核对兼容性时需区分三层版本边界：
 
-1. **Runtime 基线（`@lynx-js/lynx-runtime`）**：基础能力支持 Lynx SDK **2.14+**，`requestNextFlush()` 需要 **3.0+**，主线程 `onDestroy()` 需要 **3.4+ / `@lynx-js/web-core` 0.29.0+**。
+1. **Runtime 基线（`@lynx-js/lynx-runtime`）**：基础能力（含 `requestNextFlush()` 与 BTS `page.onDestroy()`）支持 Lynx SDK **3.2+**，主线程 `onDestroy()` 需要 **3.4+ / `@lynx-js/web-core` 0.29.0+**。
 2. **默认构建产物（`pluginLynx()`）**：直接入口默认 `engineVersion: '3.2'`，宿主 Lynx 引擎版本必须不低于产物的 `engineVersion`。
 3. **可选 Element PAPI 能力**：`__AddEventListener` 要求原生 SDK **3.4+**，其配套的 `enableEventHandleRefactor` 配置要求 **3.5+**（仅在使用主线程事件闭包时需要）。
 
-| 能力                               | 原生平台（Android / iOS / Harmony）                                               | Web（`@lynx-js/web-core`）          |
-| ---------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------- |
-| **Runtime 支持基线**               | Lynx SDK 2.14+（Element PAPI 产物）                                               | 支持                                |
-| **BTS `page.onDestroy()`**         | Lynx SDK 2.14+                                                                    | 支持                                |
-| **MTS `onDestroy()`**              | Lynx SDK 3.4+（2.14–3.3 安全降级为空操作 disposer，`isDestroyed()` 保持 `false`） | `0.29.0+`（更早版本采用相同降级）   |
-| **MTS 实时 `getGlobalProps()`**    | Lynx SDK 2.14+                                                                    | `0.29.0+`（更早版本默认返回 `{}`）  |
-| **MTS `requestNextFlush()`**       | Lynx SDK 3.0+（依赖全局 `requestAnimationFrame`）                                 | 提供 `requestAnimationFrame` 的宿主 |
-| **BTS `page.onUpdateData()`**      | Element PAPI 产物直达（`pluginLynx()` 与现代 `.lynxml` 默认启用）                 | BTS 直接投递                        |
-| **BTS `setEventHandler()` 返回值** | 原生回调可读取同步返回值                                                          | 单向事件派发                        |
+| 能力                               | 原生平台（Android / iOS / Harmony）                                              | Web（`@lynx-js/web-core`）                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| **Runtime 支持基线**               | Lynx SDK 3.2+（Element PAPI 产物）                                               | 支持                                                                           |
+| **BTS `page.onDestroy()`**         | Lynx SDK 3.2+                                                                    | 支持                                                                           |
+| **MTS `onDestroy()`**              | Lynx SDK 3.4+（3.2–3.3 安全降级为空操作 disposer，`isDestroyed()` 保持 `false`） | `0.29.0+`（更早版本采用相同降级）                                              |
+| **MTS `GlobalProps`**              | Lynx SDK 3.2+（支持实时 `getGlobalProps()` 与 `onGlobalPropsChanged`）           | `onGlobalPropsChanged` 派发更新（回调内消费 `nextProps`；getter 仅反映初始值） |
+| **MTS `requestNextFlush()`**       | Lynx SDK 3.2+（依赖全局 `requestAnimationFrame`）                                | 提供 `requestAnimationFrame` 的宿主                                            |
+| **BTS `page.onUpdateData()`**      | Element PAPI 产物直达（`pluginLynx()` 与现代 `.lynxml` 默认启用）                | BTS 直接投递                                                                   |
+| **BTS `setEventHandler()` 返回值** | 原生回调可读取同步返回值                                                         | 单向事件派发                                                                   |
 
 :::info 缺失不可模拟能力时快速失败
 无法在 JavaScript 中安全模拟的主动能力（如 `sendMessage` / `onMessage` 所需的对端上下文代理，或 `requestNextFlush()` 所需的 `requestAnimationFrame`）在宿主缺失时会直接抛错，不会静默失败。
@@ -109,11 +109,11 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 
 直调时务必避开以下三处陷阱：
 
-| 宿主 API                               | 踩坑现象                                                                                             | 安全写法                                                                                                                            |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `lynx.loadScript(key, options)`（BTS） | 在无默认参数的宿主上省略第二参会报错。                                                               | 无选项时也显式传入空对象：`lynx.loadScript(key, {})`。                                                                              |
-| `lynx.fetchBundle(...)`                | 返回仅支持回调的 `ResponseHandler`，不是标准 `Promise`（`then` 返回 `undefined`，`wait` 同步阻塞）。 | 严禁 `await lynx.fetchBundle(...)` 或链式 `.then().catch()`；按回调风格调用，且目标产物需开启动态组件（`enableDynamicComponent`）。 |
-| `lynx.performance.createObserver`      | **仅 BTS 可用**（MTS 为 `undefined`）；同一实例 `disconnect()` 后再次 `observe()` 会泄漏宿主监听。   | 重新观察时新建 observer 实例，不要复用已断开的实例。                                                                                |
+| 宿主 API                               | 踩坑现象                                                                                                                                    | 安全写法                                                                                                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lynx.loadScript(key, options)`（BTS） | 在无默认参数的宿主上省略第二参会报错。                                                                                                      | 无选项时也显式传入空对象：`lynx.loadScript(key, {})`。                                                                                                      |
+| `lynx.fetchBundle(...)`                | **原生端**返回仅支持回调的 `ResponseHandler`（`then` 返回 `undefined`，`wait` 同步阻塞）；**Web 端**返回标准 `Promise` 且不支持 `.wait()`。 | 原生端严禁 `await` 或链式 `.then().catch()`，Web 端不要调用 `.wait()`；跨端框架应在加载层做平台适配，且目标产物需开启动态组件（`enableDynamicComponent`）。 |
+| `lynx.performance.createObserver`      | **仅 BTS 可用**（MTS 为 `undefined`）；同一实例 `disconnect()` 后再次 `observe()` 会泄漏宿主监听。                                          | 重新观察时新建 observer 实例，不要复用已断开的实例。                                                                                                        |
 
 ## 无设备单元测试 {#unit-testing}
 
@@ -122,14 +122,14 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 - **每个用例使用全新的宿主 mock**：由于页面销毁在宿主实例上不可逆，切换用例时请替换为全新的 `globalThis.lynx` mock（或在独立上下文中运行），不要仅重置模块导入。
 - **优先验证的三类断言**：
   1. `onUpdateData` 空 Diff 时仍把 `options` 透传给 `flushElementTree(options)`，且 `options.resetPageData: true` 清空字段后不会残留旧文案。
-  2. `onReload` 卸载旧根实例并清理主线程旧节点，不残留重复监听。
+  2. `onReload` 卸载旧根实例、清理主线程旧节点且不残留重复监听，并丢弃旧轮次已发出的在途补丁。
   3. `onDestroy` 之后触发的异步回调通过 `isDestroyed()` 安全退出而不抛错。
 
 > **零构建 `.lynxml` 原型**：常规 UI 框架均通过 Rsbuild 打包 `.lynx.bundle`，直接使用 `/mts` 与 `/bts` ESM 入口即可。如果你在尝试无需打包器的单文件 `.lynxml` 文档，`@lynx-js/lynx-runtime` 也提供了预构建的立即调用函数表达式（IIFE）脚本（`@lynx-js/lynx-runtime/iife/mts` 与 `/iife/bts`），具体内联与 `node:vm` 测试方法请查阅包内 `README.md`。
 
 ## 总结：从启动到销毁的完整闭环 {#summary}
 
-串起整个页面生命周期——从**启动期**（MTS 首屏渲染与 BTS 同步 `bindPage()`）、**稳定运行期**（序列化补丁、事件分发、宿主数据更新、`GlobalProps` 与原地重载）到**销毁期**（`onDestroy` 与 `isDestroyed()`）——`@lynx-js/lynx-runtime` 与 `pluginLynx()` 默认已经替你接管了双线程构建拆分、`LynxGroup` 页面隔离、跨版本能力降级以及宿主选项与性能管线透传，让框架适配层得以保持轻量、只专注桥接自身的渲染器与组件模型。需要进一步定制时，可回看[单份源码编译为双线程产物与自定义 Rsbuild 插件](./renderer-and-build#step-4-framework-plugin)，或在 [Element PAPI 参考](/api/engine/element-api)中按需接入原生组件边界与 CSS 隔离。
+串起整个页面生命周期——从**启动期**（MTS 首屏渲染与 BTS 同步 `bindPage()`）、**稳定运行期**（序列化补丁、事件分发、宿主数据更新、`GlobalProps` 与原地重载）到**销毁期**（`onDestroy` 与 `isDestroyed()`）——`@lynx-js/lynx-runtime` 与 `pluginLynx()` 默认已经替你接管了双线程构建拆分、`LynxGroup` 页面隔离、跨版本能力降级以及宿主选项透传与性能管线辅助能力，让框架适配层得以保持轻量、只专注桥接自身的渲染器与组件模型。需要进一步定制时，可回看[可选进阶：单份源码编译为双线程产物与自定义 Rsbuild 插件](./renderer-and-build#step-4-framework-plugin)，或在 [Element PAPI 参考](/api/engine/element-api)中按需接入原生组件边界与 CSS 隔离。
 
 <NextSteps.Root>
   <NextSteps.Step

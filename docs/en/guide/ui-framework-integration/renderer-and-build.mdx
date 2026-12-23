@@ -19,7 +19,7 @@ Add `@lynx-js/lynx-runtime` as a runtime dependency of your adapter package, and
 
 <PackageManagerTabs command="add @lynx-js/lynx-runtime" />
 
-<PackageManagerTabs command="add -D @rsbuild/core @lynx-js/rsbuild-plugin @lynx-js/type-element-api" />
+<PackageManagerTabs command="add -D @rsbuild/core @lynx-js/rsbuild-plugin @lynx-js/type-element-api typescript" />
 
 ### Map minimal host operations to Element PAPI {#step-2-host-ops}
 
@@ -99,7 +99,7 @@ If you are coming from browser DOM APIs, three Lynx element rules matter right a
 
 Web framework authors immediately run into two architectural questions on Lynx: **where should CSS live?** and **must every framework component create a native Lynx component?**
 
-- **Why stylesheets belong on the main-thread side**: Lynx does not inject `<style>` tags at runtime on BTS. Instead, the bundler pre-parses static CSS and encodes it directly into `.lynx.bundle` so the engine can match selectors natively on the main thread. Importing stylesheets from MTS modules (and letting the bundler drop CSS imports from the BTS graph) keeps CSS out of the background bundle.
+- **Where stylesheets live in `pluginLynx()` direct entries**: Lynx does not inject `<style>` tags at runtime on BTS. Instead, the bundler pre-parses static CSS and encodes it directly into `.lynx.bundle` so the engine can match selectors natively on the main thread. In `pluginLynx()` direct entries, import stylesheets from MTS modules (the plugin drops CSS imports from the BTS graph). Custom framework Rsbuild plugins may choose whichever single compilation layer fits their pipeline—for example, `pluginReactLynx` extracts CSS on the background layer and ignores CSS on the main-thread layer—as long as stylesheets are extracted once without bloating the other thread's JS bundle.
 - **Default page-scoped model vs. native component isolation**: For most frameworks, keeping component instances purely inside your BTS framework core and assigning every native element to the root page ID (`pageId`) is the cleanest starting point—your framework routes events with its own `handlerId` strings and styles elements via page stylesheets or compiled class names (such as CSS Modules or scoped class hashes). Only adopt native component boundaries with [`__CreateComponent`](/api/engine/element-api/__CreateComponent) and [`__SetCSSId`](/api/engine/element-api/__SetCSSId) when you specifically need engine-enforced native CSS scoping or separate native component subtrees.
 
 ### Configure dual-thread entry compilation {#step-3-dual-thread-build}
@@ -128,9 +128,24 @@ export default defineConfig({
 });
 ```
 
-Declare the compile-time thread constants and Element PAPI globals in `src/env.d.ts`, then branch into separate main-thread and background-thread modules in `src/entry.ts`:
+Add a minimal `tsconfig.json` (Rsbuild uses it to enable TypeScript `.js` → `.ts` extension resolution), declare the compile-time thread constants plus Rsbuild/Element PAPI types in `src/env.d.ts`, and branch into separate main-thread and background-thread modules in `src/entry.ts`:
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "rsbuild.config.ts"]
+}
+```
 
 ```ts title="src/env.d.ts"
+/// <reference types="@rsbuild/core/types" />
 /// <reference types="@lynx-js/type-element-api" />
 
 declare const __MAIN_THREAD__: boolean;
@@ -156,11 +171,13 @@ Rsbuild compiles `src/entry.ts` **twice**—once with `__MAIN_THREAD__ = true` a
 
 - Import shared TypeScript types from the root `@lynx-js/lynx-runtime` (`"sideEffects": false`), and runtime functions strictly from `/mts` or `/bts`.
 - Avoid top-level imports of thread-specific dependencies in shared modules; guard any shared `/mts` or `/bts` calls behind `if (__MAIN_THREAD__)` / `if (__BACKGROUND__)`.
-- Import stylesheets from MTS modules so CSS stays out of background builds.
+- In `pluginLynx()` direct entries, import stylesheets from MTS modules so CSS stays out of background builds.
 
 :::
 
-### Single-source compilation and custom Rsbuild plugins {#step-4-framework-plugin}
+### Optional: single-source compilation and custom Rsbuild plugins {#step-4-framework-plugin}
+
+> You can skip ahead to [Mounting, Patching, and Event Dispatch](./mounting-and-events) to run the minimal adapter first, and return here when you are ready to ship a custom framework compiler plugin.
 
 Manually splitting `app.mts.ts` and `app.bts.ts` works well while building your runtime adapter, but framework users expect to write a **single component file** (SFC, JSX, or DSL file) and let the toolchain emit both threads automatically.
 

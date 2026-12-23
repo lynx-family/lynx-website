@@ -30,8 +30,8 @@ Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrd
 
 Hosts supply shared environment state (theme, safe-area insets, locale) via `GlobalProps`. Distinguish it from `getInitData()` in your framework's state layer:
 
-- **`getInitData()`** returns a detached copy you can safely pass into mutable framework state; on `onReload`, dynamic keys from the previous round are replaced with the new round's baseline.
-- **`getGlobalProps()`** is a **read-only borrow** (default `{}`). Never mutate it in place—shallow-copy (`{ ...getGlobalProps() }`) if your framework writes to its own root object. Subscribe to live updates via `onGlobalPropsChanged` on MTS (forwarding `options` to `flushElementTree(options)`) and `page.onGlobalPropsChanged` on BTS.
+- **`getInitData()`** recursively copies plain objects and arrays (opaque values such as `Date` or typed arrays keep their reference) so you can safely pass it into mutable framework state; on `onReload`, dynamic keys from the previous round are replaced with the new round's baseline.
+- **`getGlobalProps()`** is a **read-only borrow** (default `{}`). Never mutate it in place—shallow-copy (`{ ...getGlobalProps() }`) if your framework writes to its own root object. Subscribe to updates via `onGlobalPropsChanged` on MTS (forwarding `options` to `flushElementTree(options)`) and `page.onGlobalPropsChanged` on BTS, and consume the `nextProps` parameter passed to the callback rather than re-reading `getGlobalProps()` on MTS.
 
 ### In-place reloads (`onReload`) {#in-place-reload}
 
@@ -42,6 +42,10 @@ Because `onReload` keeps the JS context alive, `onDestroy` does **not** run. Unm
 :::
 
 If you are starting with **Phase 1 (BTS-driven first screen)** rather than MTS first-screen rendering, avoid clearing the element tree independently inside MTS `onReload`, which can race with the rebuilt patch batch sent from BTS. Instead, keep tree reset single-owned by having BTS send a `reset` op ahead of the rebuilt patches while MTS `onReload` only forwards `flushElementTree(options)`.
+
+For **Phase 2 (MTS first screen)**, `active = false` on unmount prevents future timers from sending patches, but cannot retract a message already in flight across threads. Tag each patch batch with a monotonic `generation` incremented on both threads' `onReload` (as shown in the complete adapters below) so MTS drops stale patches from the previous page.
+
+> **Platform note**: Current Web `<lynx-view>` `reload()` destroys and recreates the page instance (firing teardown rather than in-place `onReload`), and its public `updateData()` does not expose `resetPageData`. Verify `resetPageData` and in-place `onReload` against Native hosts or dedicated host mocks.
 
 ### Host global events (`page.onGlobalEvent`) {#global-events}
 
@@ -60,7 +64,7 @@ export function subscribeGlobalEvent(
 }
 ```
 
-`page.onGlobalEvent` keeps listeners isolated per page in `LynxGroup`, shares one host listener per event name across components on the same page, and detaches all listeners automatically when the page is destroyed.
+`page.onGlobalEvent` keeps listeners isolated per page in `LynxGroup`, shares one host listener per event name across components on the same page, and detaches all listeners automatically when the page is destroyed. (This helper is optional—if your components need global-event subscriptions, pass a page-bound subscribe function into `mountRoot()`.)
 
 ### Page teardown (`onDestroy` and `isDestroyed`) {#teardown}
 
@@ -93,7 +97,7 @@ import {
   setClass,
   setText,
 } from './host-ops.js';
-import type { PatchOp } from './protocol.js';
+import type { PatchBatch, PatchOp } from './protocol.js';
 import { PATCH_MESSAGE } from './protocol.js';
 
 export interface MainThreadApp {
@@ -109,6 +113,7 @@ export interface MainThreadApp {
 export function mountMainThreadAdapter(app: MainThreadApp): void {
   const { root, pageId } = createPageRoot();
   const nodes = new Map<number, ElementRef>([[0, root]]);
+  let generation = 0;
 
   function applyOps(ops: PatchOp[]): void {
     for (const item of ops) {
@@ -145,9 +150,16 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
     onRenderPage(() => {
       applyOps(app.renderInitialOps(getInitData()));
     }),
-    onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
-      if (!Array.isArray(ops) || ops.length === 0) return;
-      applyOps(ops);
+    onMessage<PatchBatch>(PATCH_MESSAGE, (batch) => {
+      if (
+        !batch ||
+        batch.generation !== generation ||
+        !Array.isArray(batch.ops) ||
+        batch.ops.length === 0
+      ) {
+        return;
+      }
+      applyOps(batch.ops);
       flushElementTree();
     }),
     onUpdateData((data, options) => {
@@ -162,6 +174,7 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
       flushElementTree(options);
     }),
     onReload((_data, options) => {
+      generation += 1;
       clearChildren(root);
       nodes.clear();
       nodes.set(0, root);
@@ -182,7 +195,7 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
 import type { BTSUpdateOptions } from '@lynx-js/lynx-runtime';
 import { bindPage } from '@lynx-js/lynx-runtime/bts';
 
-import type { PatchOp } from './protocol.js';
+import type { PatchBatch, PatchOp } from './protocol.js';
 import { PATCH_MESSAGE } from './protocol.js';
 
 export interface FrameworkRoot {
@@ -209,18 +222,22 @@ export interface BackgroundApp {
 
 export function mountBackgroundAdapter(app: BackgroundApp): void {
   const page = bindPage();
+  let generation = 0;
 
-  const mountRoot = () =>
+  const mountRoot = (mountGeneration: number) =>
     app.mountRoot({
       initData: page.getInitData(),
       globalProps: page.getGlobalProps(),
       onCommit: (ops) => {
-        if (page.isDestroyed()) return;
-        page.sendMessage<PatchOp[]>(PATCH_MESSAGE, ops);
+        if (page.isDestroyed() || mountGeneration !== generation) return;
+        page.sendMessage<PatchBatch>(PATCH_MESSAGE, {
+          generation: mountGeneration,
+          ops,
+        });
       },
     });
 
-  let root = mountRoot();
+  let root = mountRoot(generation);
 
   const stops = [
     page.setEventHandler((id, ev, compId) =>
@@ -231,7 +248,8 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
     page.onReload(() => {
       // Unmount the previous root before remounting; reload does not fire onDestroy.
       root.unmount();
-      root = mountRoot();
+      generation += 1;
+      root = mountRoot(generation);
     }),
   ];
 
@@ -244,11 +262,11 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
 }
 ```
 
-> **Optional MTS synchronous data hooks**: If your framework needs to preprocess incoming host data or answer host-initiated page-data queries synchronously on MTS, see `setDataProcessor` and `setPageDataGetter` in `@lynx-js/lynx-runtime`'s `README.md` and `dist/mts.d.ts`.
+> **Note on split flushes & optional MTS hooks**: When `diffHostUpdate` is omitted on MTS, `onUpdateData` submits an empty-diff `flushElementTree(options)` immediately while the BTS-computed UI patch arrives in a subsequent `flushElementTree()`. If your framework needs host update telemetry or `OnDataUpdated` callbacks tied directly to the actual UI mutation, coordinate that update pipeline explicitly. For synchronous MTS data preprocessing or host page-data queries, see `setDataProcessor` and `setPageDataGetter` in `@lynx-js/lynx-runtime`'s `README.md` and `dist/mts.d.ts`.
 
 ## What you have so far {#summary}
 
-Your adapter now bridges the full Lynx page lifecycle—first screen, patches, component events, host updates with `resetPageData`, `GlobalProps`, in-place reloads, global events, and teardown—cleanly across both threads. Next, review main-thread interactions, SDK compatibility, performance instrumentation, and headless testing in [Production Readiness](./production-guide).
+Your adapter now bridges the core Lynx page lifecycle—first screen, generation-tagged patches, component events, host updates with `resetPageData`, `GlobalProps`, in-place reloads, and teardown—cleanly across both threads, with an optional `page.onGlobalEvent` helper when your framework exposes global events. Next, review main-thread interactions, SDK compatibility, performance instrumentation, and headless testing in [Production Readiness](./production-guide).
 
 <NextSteps.Root>
   <NextSteps.Step

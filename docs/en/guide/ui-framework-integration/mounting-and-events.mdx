@@ -15,7 +15,7 @@ sequenceDiagram
   participant User
   participant MTS as Main Thread Adapter
   participant BTS as Background Thread Adapter
-  Note over MTS,BTS: Startup: MTS paints first screen (onRenderPage); BTS binds page (bindPage)
+  Note over MTS,BTS: Startup: MTS paints first screen (onRenderPage), BTS binds page (bindPage)
   User->>MTS: Triggers element event (e.g. tap)
   MTS->>BTS: Routes handlerId + event via setEventHandler
   BTS->>BTS: Component handler runs logic / async work & diffs
@@ -40,6 +40,11 @@ export type PatchOp =
   | { op: 'append'; parentId: number; childId: number }
   | { op: 'class'; id: number; value: string }
   | { op: 'event'; id: number; name: string; handlerId: string | null };
+export interface PatchBatch {
+  /** Monotonic reload generation so MTS can ignore stale in-flight patches after in-place reload. */
+  generation: number;
+  ops: PatchOp[];
+}
 ```
 
 > This starter protocol includes only the five ops exercised by the runnable harness below. Full reconcilers extend `PatchOp` with `style`, `attr`, anchored insert, and post-order subtree `remove` (removing children before their parent so detached descendants are not leaked in `nodes`).
@@ -65,7 +70,7 @@ import {
   setClass,
   setText,
 } from './host-ops.js';
-import type { PatchOp } from './protocol.js';
+import type { PatchBatch, PatchOp } from './protocol.js';
 import { PATCH_MESSAGE } from './protocol.js';
 
 export interface MainThreadApp {
@@ -76,6 +81,7 @@ export interface MainThreadApp {
 export function mountMainThreadAdapter(app: MainThreadApp): void {
   const { root, pageId } = createPageRoot();
   const nodes = new Map<number, ElementRef>([[0, root]]);
+  const generation = 0;
 
   function applyOps(ops: PatchOp[]): void {
     for (const item of ops) {
@@ -113,10 +119,17 @@ export function mountMainThreadAdapter(app: MainThreadApp): void {
     applyOps(app.renderInitialOps(getInitData()));
   });
 
-  // Subsequent framework commits: apply ops and flush explicitly.
-  onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
-    if (!Array.isArray(ops) || ops.length === 0) return;
-    applyOps(ops);
+  // Subsequent framework commits: apply ops for the active page generation and flush explicitly.
+  onMessage<PatchBatch>(PATCH_MESSAGE, (batch) => {
+    if (
+      !batch ||
+      batch.generation !== generation ||
+      !Array.isArray(batch.ops) ||
+      batch.ops.length === 0
+    ) {
+      return;
+    }
+    applyOps(batch.ops);
     flushElementTree();
   });
 }
@@ -133,7 +146,7 @@ Choose the rollout stage that matches your framework—you do **not** need a cus
 | **Stage 1: BTS-driven initial render**       | Leave `onRenderPage` empty; record `PatchOp` items inside your existing renderer callbacks (Vue `createRenderer` / React `HostConfig`) on BTS and flush them through `onCommit`.          | Zero compiler work and no cross-thread tree alignment; first screen waits for BTS bootstrap.                                     |
 | **Stage 2: MTS first screen + BTS adoption** | MTS paints the first screen in `onRenderPage` with deterministic IDs from a compiled template; BTS adopts those IDs and binds event handlers **without** re-emitting `create` / `append`. | Renders the first screen without waiting for BTS (used by ReactLynx and Vue Lynx); requires deterministic ID/template alignment. |
 
-Stage 2 resembles Web SSR hydration in skipping initial node creation, but differs in execution: MTS builds live native elements directly on-device (with event `handlerId`s already bound), while BTS runs on an isolated thread without touching native nodes—later updates travel back as patches. In real apps with dynamic conditionals or lists, your compiler and BTS reconciler must agree on deterministic IDs from the same `initData` (`page.getInitData()` overlays host `initData` onto any static bundle defaults). The minimal harness below uses fixed IDs (`1` for `<view>`, `2` for `<text>`) to keep the communication loop self-contained.
+Stage 2 resembles Web SSR hydration in skipping initial node creation, but differs in execution: MTS builds live native elements directly on-device (with event `handlerId`s already bound), while BTS runs on an isolated thread without touching native nodes—later updates travel back as patches. In real apps with dynamic conditionals or lists, your compiler and BTS reconciler must agree on deterministic IDs from the same effective initial data (note that BTS `page.getInitData()` overlays host `initData` onto any static bundle defaults, while MTS `getInitData()` holds the host-delivered payload—normalize both threads identically if you use static defaults). The minimal harness below uses fixed IDs (`1` for `<view>`, `2` for `<text>`) to keep the communication loop self-contained.
 
 ### Implement the background-thread adapter {#step-3-bts-adapter}
 
@@ -143,7 +156,7 @@ On the background thread, call `bindPage()` **synchronously** during startup, mo
 import type { BTSUpdateOptions } from '@lynx-js/lynx-runtime';
 import { bindPage } from '@lynx-js/lynx-runtime/bts';
 
-import type { PatchOp } from './protocol.js';
+import type { PatchBatch, PatchOp } from './protocol.js';
 import { PATCH_MESSAGE } from './protocol.js';
 
 export interface FrameworkRoot {
@@ -172,13 +185,14 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
   // Capture the page handle synchronously during bootstrap so it stays isolated
   // even when multiple pages share one background JS context (LynxGroup).
   const page = bindPage();
+  const generation = 0;
 
   const root = app.mountRoot({
     initData: page.getInitData(),
     globalProps: page.getGlobalProps(),
     onCommit: (ops) => {
       if (page.isDestroyed()) return;
-      page.sendMessage<PatchOp[]>(PATCH_MESSAGE, ops);
+      page.sendMessage<PatchBatch>(PATCH_MESSAGE, { generation, ops });
     },
   });
 
@@ -279,7 +293,7 @@ export const backgroundApp: BackgroundApp = {
 };
 ```
 
-With TypeScript ESM module resolution (`"type": "module"` in `package.json`, or `moduleResolution: "bundler"` in `tsconfig.json`), run `npx rsbuild dev` to start the dev server (add [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) to print a scannable QR code for Lynx Explorer) or `npx rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`. Open `http://<your-ip>:3000/main.lynx.bundle` in [Lynx Explorer](/guide/start/quick-start) or load `main.web.bundle` in `<lynx-view>` on Web. Tapping the button shows `Syncing...` and then `Synced (1)` once the background callback commits its patch. Reload the host page manually after editing code.
+With `tsconfig.json` and `src/env.d.ts` from [Element Host Ops and Dual-Thread Builds](./renderer-and-build#step-3-dual-thread-build) in place, run `npx tsc --noEmit` to type-check, then `npx rsbuild dev` to start the dev server (add [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) to print a scannable QR code for Lynx Explorer) or `npx rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`. Open `http://<your-ip>:3000/main.lynx.bundle` in [Lynx Explorer](/guide/start/quick-start) or load `main.web.bundle` in `<lynx-view>` on Web. Tapping the button shows `Syncing...` and then `Synced (1)` once the background callback commits its patch. Reload the host page manually after editing code.
 
 </Steps>
 
