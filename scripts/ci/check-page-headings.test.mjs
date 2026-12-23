@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { checkPageHeadings } from './check-page-headings.mjs';
+import { checkPublishedPages } from './check-published-pages.mjs';
 
 test('checks both outputs of real routes and reports all failures', async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'page-headings-'));
@@ -58,10 +58,14 @@ test('checks both outputs of real routes and reports all failures', async (t) =>
     path.join(dir, 'static-example.html'),
     '<p>No heading needed</p>',
   );
-  assert.deepEqual(await checkPageHeadings(routes, dir), {
-    errors: [],
-    checked: 9,
-  });
+  assert.deepEqual(
+    (await checkPublishedPages({ routes }, dir, { headingsOnly: true }))
+      .headings,
+    {
+      errors: [],
+      checked: 9,
+    },
+  );
 
   await page(
     '/overview',
@@ -100,7 +104,9 @@ test('checks both outputs of real routes and reports all failures', async (t) =>
     '',
     'doc-wide',
   );
-  const { errors } = await checkPageHeadings(routes, dir);
+  const { errors } = (
+    await checkPublishedPages({ routes }, dir, { headingsOnly: true })
+  ).headings;
   assert.equal(errors.length, 18, errors.join('\n'));
   assert.match(errors.join('\n'), /guide\/spec\.html: ENOENT/);
   assert.match(errors.join('\n'), /guide\/spec\.md: .*found 2/);

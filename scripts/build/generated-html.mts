@@ -1,21 +1,91 @@
-type GeneratedPage = {
+import type { Dirent } from 'node:fs';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import { unescape as decodeEscapes } from 'node:querystring';
+
+export { decodeEscapes };
+
+export async function collectHtmlFiles(dir: string): Promise<string[]> {
+  let entries: Dirent[];
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+
+  const nested = await Promise.all(
+    entries.map(async (entry) => {
+      const entryPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) return collectHtmlFiles(entryPath);
+      if (entry.isFile() && entry.name.endsWith('.html')) return [entryPath];
+      return [];
+    }),
+  );
+  return nested.flat();
+}
+
+export type GeneratedPage = {
   siteUrl: string;
   base: string;
-  /** Output path relative to outDir, using forward slashes. */
+  /** Unencoded HTML output filename relative to the deployment base. */
   pagePath: string;
 };
 
 // Match the route shape Rspress serves: `foo.html` and `foo/index.html`
 // both resolve to `/foo`.
 export function normalizeGeneratedRoute(route: string): string {
-  let normalized = route.replace(/\\/g, '/');
-  if (normalized.endsWith('.html')) normalized = normalized.slice(0, -5);
-  normalized = normalized.replace(/\/index$/, '');
-  if (normalized === 'index') normalized = '';
-  if (!normalized.startsWith('/')) normalized = `/${normalized}`;
-  normalized = normalized.replace(/\/+/g, '/');
-  if (normalized.length > 1) normalized = normalized.replace(/\/+$/, '');
-  return normalized || '/';
+  // Strip only the terminal index so index/index.html stays distinct from home.
+  const rooted = `/${route}`.replace(/[\\/]+/g, '/');
+  return (
+    rooted
+      .replace(/\.html$/, '')
+      .replace(/\/index$/, '')
+      .replace(/\/$/, '') || '/'
+  );
+}
+
+/** Resolve only URLs inside this deployment, relative to the published page. */
+export function generatedLinkResolver(
+  page: GeneratedPage,
+  baseHref?: string,
+  decodePath = decodeEscapes,
+) {
+  const siteBase = new URL(page.base, page.siteUrl);
+  siteBase.pathname = `${siteBase.pathname.replace(/\/+$/, '')}/`;
+  // Match Rspress sitemap encoding. The href itself is already a URL reference.
+  const pathname = page.pagePath.split('/').map(encodeURIComponent).join('/');
+  const pageUrl = new URL(pathname, siteBase);
+  // A document base changes relative URL resolution, never the deployment boundary.
+  const documentBase =
+    baseHref === undefined ? null : URL.parse(baseHref, pageUrl);
+  const linkBase =
+    documentBase?.protocol === 'http:' || documentBase?.protocol === 'https:'
+      ? documentBase
+      : pageUrl;
+  const basePrefix = decodeEscapes(siteBase.pathname).replace(/\/+$/, '');
+
+  return (href: string) => {
+    try {
+      const url = new URL(href, linkBase);
+      if (url.origin !== siteBase.origin) return undefined;
+      // Strip the exact mount before strict alternate decoding. A literal %
+      // in the deployment base must not invalidate an otherwise valid link.
+      let relative: string;
+      if (url.pathname.startsWith(siteBase.pathname)) {
+        relative = decodePath(url.pathname.slice(siteBase.pathname.length));
+      } else {
+        // Equivalent escapes are allowed, but /next-other is outside /next.
+        const decoded = decodePath(url.pathname);
+        if (decoded !== basePrefix && !decoded.startsWith(`${basePrefix}/`))
+          return undefined;
+        relative = decoded.slice(basePrefix.length);
+      }
+      return { route: normalizeGeneratedRoute(relative), hash: url.hash };
+    } catch {
+      return undefined;
+    }
+  };
 }
 
 /**
@@ -31,11 +101,12 @@ export function removeBrokenLanguageAlternates(
   routes: ReadonlySet<string>,
   page: GeneratedPage,
 ): string {
-  const siteBase = new URL(page.base, page.siteUrl);
-  siteBase.pathname = `${siteBase.pathname.replace(/\/+$/, '')}/`;
-  const pageUrl = new URL(page.pagePath, siteBase);
-  const basePrefix = decodeURIComponent(siteBase.pathname).replace(/\/+$/, '');
-
+  // Preserve malformed alternate links rather than removing them.
+  const resolveLink = generatedLinkResolver(
+    page,
+    undefined,
+    decodeURIComponent,
+  );
   const isMissingLanguageRoute = (tag: string): boolean => {
     const rel = attribute(tag, 'rel')?.toLowerCase().split(/\s+/);
     if (!rel?.includes('alternate') || !attribute(tag, 'hreflang'))
@@ -47,25 +118,8 @@ export function removeBrokenLanguageAlternates(
     const href = attribute(tag, 'href');
     if (!href) return false;
 
-    try {
-      const url = new URL(href, pageUrl);
-      if (url.origin !== siteBase.origin) return false;
-      const pathname = decodeURIComponent(url.pathname);
-      // Routes describe only this deployment. In particular, `/next-other`
-      // and other version bases cannot be checked against a `/next/` build.
-      if (
-        basePrefix &&
-        pathname !== basePrefix &&
-        !pathname.startsWith(`${basePrefix}/`)
-      ) {
-        return false;
-      }
-      return !routes.has(
-        normalizeGeneratedRoute(pathname.slice(basePrefix.length)),
-      );
-    } catch {
-      return false;
-    }
+    const target = resolveLink(href);
+    return target !== undefined && !routes.has(target.route);
   };
 
   const withoutBrokenHeadLinks = html.replace(
