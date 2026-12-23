@@ -41,6 +41,8 @@ import { NextSteps } from '@lynx';
 由于 `onReload` 复用同一个 JS 上下文，**不会**调用 `onDestroy`。重新挂载前必须在后台线程卸载旧根实例、在主线程清空旧元素树，防止定时器、副作用与监听器跨重载堆积。
 :::
 
+如果框架采用的是**第一阶段（BTS 驱动首屏）**而非主线程首屏渲染，请避免在 MTS `onReload` 中独立清空元素树，以免与 BTS 发来的重建补丁产生跨线程竞态。更稳妥的做法是由 BTS 单一拥有重置权——在重建补丁批次开头附带一条 `reset` 操作，而 MTS `onReload` 仅负责透传 `flushElementTree(options)`。
+
 ### 宿主全局事件（`page.onGlobalEvent`）{#global-events}
 
 如果框架对外提供全局事件订阅能力（如 `keyboardstatuschanged`、`exposure` / `disexposure` 或客户端 `sendGlobalEvent`），请封装 **`page.onGlobalEvent`** 而非裸调 `GlobalEventEmitter`：

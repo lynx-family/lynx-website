@@ -41,6 +41,8 @@ A host can reload a page in place with fresh data without destroying the JS cont
 Because `onReload` keeps the JS context alive, `onDestroy` does **not** run. Unmount your previous framework root on BTS and clear the old element tree on MTS before remounting so timers, effects, and listeners do not accumulate across reloads.
 :::
 
+If you are starting with **Phase 1 (BTS-driven first screen)** rather than MTS first-screen rendering, avoid clearing the element tree independently inside MTS `onReload`, which can race with the rebuilt patch batch sent from BTS. Instead, keep tree reset single-owned by having BTS send a `reset` op ahead of the rebuilt patches while MTS `onReload` only forwards `flushElementTree(options)`.
+
 ### Host global events (`page.onGlobalEvent`) {#global-events}
 
 If your framework exposes subscriptions for host global events (such as `keyboardstatuschanged`, `exposure` / `disexposure`, or client `sendGlobalEvent`), wrap **`page.onGlobalEvent`** instead of raw `GlobalEventEmitter`:
