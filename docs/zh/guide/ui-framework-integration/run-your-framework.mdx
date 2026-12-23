@@ -7,7 +7,7 @@ import { PackageManagerTabs, Steps } from '@theme';
 
 # 让你的框架运行在 Lynx 上
 
-接入 Lynx 的第一步不是立刻写编译器，而是先回答最实际的问题：**如何让现有的 UI 框架先在 Lynx 上正常渲染并响应交互？**
+接入 Lynx 时，可以先不用急着写编译器——更务实的起点是先验证：**现有的 UI 框架能否在 Lynx 上正常渲染并响应交互。**
 
 最快落地的路线是**第一阶段（BTS 驱动渲染）**：把框架的响应式系统、组件实例与自定义渲染器（如 Vue `createRenderer` 或 React `HostConfig`）完整留在后台线程（BTS），把宿主操作录成序列化补丁发给主线程（MTS）通过 [Element PAPI](/api/engine/element-api) 执行，再把元素事件路由回 BTS。
 
@@ -40,7 +40,7 @@ export type PatchOp =
 
 ### 将最小宿主操作映射到 Element PAPI {#step-3-host-ops}
 
-主线程通过 Element PAPI 创建并修改原生视图。与浏览器的 `document.createElement(tag)` 不同，**内置 Lynx 元素（`view`、`text`、`image`、`scroll-view`）必须调用专用构造器**，其余标签才调用 `__CreateElement(tag, pageId)`。每个子元素创建时都需传入所属组件的唯一 ID（本起步模型中统一使用根页面 `pageId`）：
+主线程通过 Element PAPI 创建并修改原生视图。与浏览器的 `document.createElement(tag)` 不同，**内置 Lynx 元素（`view`、`text`、`image`、`scroll-view`）有各自的专用构造器**，其余标签则通过 `__CreateElement(tag, pageId)` 创建。每个子元素创建时都需要传入所属组件的唯一 ID（在这个起步模型中统一使用根页面 `pageId`）：
 
 ```ts title="src/host-ops.ts"
 import type { ElementRef } from '@lynx-js/type-element-api';
@@ -100,11 +100,13 @@ export function bindBackgroundEvent(
 }
 ```
 
-翻译浏览器渲染器调用时，有三条 Lynx 元素规则需要一开始对齐：
+将浏览器渲染器调用翻译为 Element PAPI 时，可以先对齐下面三条基础约定：
 
-- **标签与文本**：使用 `<view>`、`<text>`、`<image>`、`<scroll-view>`（而非 `<div>` / `<span>`），可见文本必须通过 `__CreateRawText` 放入 `<text>` 内（参见[组合元素](/guide/ui/elements-components)）。
-- **样式与布局**：Lynx 会在构建期预解析静态 CSS 并编码进 `.lynx.bundle`。使用 `pluginLynx()` 直接入口时，在 MTS 入口引入样式表并通过 `setClass` 或 `__SetInlineStyles` 控制样式；使用 Flexbox 属性须显式声明 `display: flex`（参见[布局](/guide/ui/layout/)）。组件实例留在 BTS、所有原生元素挂在根 `pageId` 下是最简洁的起步方式；只有确实需要引擎级原生 CSS 作用域隔离时，再按需引入 [`__CreateComponent`](/api/engine/element-api/__CreateComponent) 与 [`__SetCSSId`](/api/engine/element-api/__SetCSSId)。
+- **标签与文本**：使用 `<view>`、`<text>`、`<image>`、`<scroll-view>`（对应常见的容器与文本标签），可见文本需要通过 `__CreateRawText` 放进 `<text>` 内（参见[组合元素](/guide/ui/elements-components)）。
+- **样式与布局**：Lynx 会在构建期预解析静态 CSS 并编码进 `.lynx.bundle`。使用 `pluginLynx()` 直接入口时，在 MTS 入口引入样式表，再通过 `setClass` 或 `__SetInlineStyles` 控制样式；使用 Flexbox 属性时记得显式声明 `display: flex`（参见[布局](/guide/ui/layout/)）。
 - **事件命名**：点击事件名为 `'tap'`（而非 `'click'`）；`'bindEvent'` 会冒泡，`'catchEvent'` 会阻止冒泡（参见[事件处理](/guide/interaction/event-handling)）。
+
+> 起步阶段把组件实例留在 BTS、让原生元素统一挂在根 `pageId` 下是最轻量的做法；如果后续确实需要引擎级原生 CSS 作用域隔离，再按需引入 [`__CreateComponent`](/api/engine/element-api/__CreateComponent) 与 [`__SetCSSId`](/api/engine/element-api/__SetCSSId)。
 
 ### 实现主线程补丁执行器 {#step-4-mts-adapter}
 
@@ -176,7 +178,7 @@ export function mountMainThreadAdapter(): void {
 }
 ```
 
-> 请在启动期同步注册 `onRenderPage` 与 `onMessage`，不要同时裸写 `globalThis.renderPage` 或直接调用页面级 `__FlushElementTree()`。`setText` 仅用于不含受管子节点的 `<text>` 叶子节点。
+> 建议在启动期同步注册 `onRenderPage` 与 `onMessage`，避免同时直接赋值 `globalThis.renderPage` 或裸调页面级 `__FlushElementTree()`。另外，`setText` 适用于不含受管子节点的 `<text>` 叶子节点。
 
 ### 实现后台线程适配层并接入渲染器 {#step-5-bts-adapter}
 
@@ -291,7 +293,7 @@ if (__MAIN_THREAD__) {
 }
 ```
 
-Rsbuild 会将 `src/entry.ts` 编译**两次**——一次令 `__MAIN_THREAD__ = true`，一次令 `__BACKGROUND__ = true`——并在解析依赖前剔除未命中分支。共享 TypeScript 类型统一从根入口 `@lynx-js/lynx-runtime` 导入（`"sideEffects": false`），运行时函数严格从 `/mts` 或 `/bts` 导入；在 `pluginLynx()` 直接入口中，于 MTS 模块引入样式表以避免后台产物夹带无用 CSS。
+Rsbuild 会将 `src/entry.ts` 编译**两次**——一次令 `__MAIN_THREAD__ = true`，一次令 `__BACKGROUND__ = true`——并在解析依赖前剔除未命中分支。共享 TypeScript 类型可统一从根入口 `@lynx-js/lynx-runtime` 导入（`"sideEffects": false`），运行时函数则按线程从 `/mts` 或 `/bts` 导入；在 `pluginLynx()` 直接入口中，把样式表放在 MTS 模块引入可以避免后台产物夹带无用 CSS。
 
 现在补上 `src/style.css` 和由 BTS 驱动首屏的最小 `src/app.bts.ts`——挂载时直接发出初始视图树，点击后模拟后台异步任务并回推更新：
 
@@ -378,11 +380,12 @@ export const backgroundApp: BackgroundApp = {
 ## 跨线程通信规则 {#messaging-rules}
 
 - **直传载荷**：`onMessage(type, (data) => ...)` 直接收到 `data`（而非 `{ type, data }`）。
-- **单向无回执**：`sendMessage` 返回 `void`，不对对端注册 `onMessage` 之前发出的消息做启动缓冲，也不保证不同 `type` 之间的跨通道顺序。请在启动期同步注册 `onMessage`；如果第一阶段框架运行在 BTS 可能早于 MTS 就绪的宿主上，可在协议中补一次就绪握手，或演进到下一篇由 MTS 直接绘制首屏。
+- **单向无缓冲**：`sendMessage` 返回 `void`，不会缓存对端注册 `onMessage` 之前发出的消息，也不保证不同 `type` 之间的跨通道顺序。
+- **启动注册时机**：建议在启动期同步注册 `onMessage`。如果第一阶段框架运行在 BTS 可能早于 MTS 就绪的宿主上，可以在协议中补一次轻量就绪握手，或者演进到下一篇由 MTS 直接绘制首屏。
 
 ## 接下来的问题：消除首屏等待 {#next-problem}
 
-现在你的框架已经无需自研编译器就能在 Lynx 上正常渲染并响应交互了。不过，页面依然必须等待后台线程启动、框架初始化并把首批补丁发到主线程后，屏幕才会出现内容。下一篇我们把首屏渲染移到主线程，看看如何让 BTS 认领已建好的原生元素树。
+到这里，你的框架已经不需要自研编译器就能在 Lynx 上正常渲染和响应交互了。不过，首屏内容仍然要等后台线程启动、框架初始化并把首批补丁发到主线程后才能显示。下一篇我们把首屏绘制移到主线程，再看看 BTS 如何认领已经建好的原生元素树。
 
 <NextSteps.Root>
   <NextSteps.Step

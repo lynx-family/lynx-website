@@ -6,20 +6,20 @@ import { NextSteps } from '@lynx';
 
 # Integrate Host Lifecycle and Data
 
-Consider what happens to the `setTimeout` inside `app.bts.ts` once your page runs inside a real native host:
+Following on from the 200 ms `setTimeout` inside `app.bts.ts`, consider a realistic scenario once your page runs inside a native host:
 
 1. The user taps the sync button on **Product A**, so the button shows `Syncing...` and a 200 ms async task starts on BTS.
 2. Before that task finishes, the native app navigates to **Product B** by reusing the same Lynx view container—**reloading the page in place** without destroying the JS context.
-3. 200 ms later, Product A's old timer fires (or a patch it sent right before reload arrives on MTS). **Can it still mutate Product B?**
+3. 200 ms later, Product A's old timer fires (or a patch it sent right before reload arrives on MTS). At that point, stale updates from Product A should no longer touch Product B.
 
-Because a Lynx page is embedded in a host rather than an isolated browser tab, your adapter must handle five host lifecycle signals cleanly.
+Because a Lynx page is embedded in a host rather than an isolated browser tab, your adapter needs to handle five host lifecycle signals cleanly.
 
 ## 1. In-place reloads (`onReload`) and evolving the protocol {#in-place-reload}
 
 A host can reload a page in place with fresh data without destroying the JS context. Both threads receive `onReload`, and `getInitData()` already switches to the new round's clean baseline.
 
 :::warning Reload does not fire `onDestroy`
-Because `onReload` keeps the JS context alive, `onDestroy` does **not** run. You must unmount the previous framework root on BTS and clear old nodes before remounting so timers, effects, and listeners do not accumulate across reloads.
+Because `onReload` keeps the JS context alive, `onDestroy` does **not** run. Unmount the previous framework root on BTS and clear old nodes on MTS before remounting so timers, effects, and listeners do not accumulate across reloads.
 :::
 
 Handling that 200 ms async task cleanly reveals two reload pitfalls depending on your rendering stage:
@@ -59,6 +59,7 @@ onMessage<PatchBatch>(PATCH_MESSAGE, (batch) => {
 
 onReload((_data, options) => {
   generation += 1;
+  // clearChildren is imported from ./host-ops.js
   clearChildren(root);
   nodes.clear();
   nodes.set(0, root);
@@ -85,7 +86,7 @@ const mountRoot = (mountGeneration: number) =>
 
 ## 2. Host data updates (`onUpdateData`) {#host-updates}
 
-When the host pushes new data to a live page, Lynx notifies **both** threads via `onUpdateData`. `@lynx-js/lynx-runtime` does **not** hold your framework's live state—pass both `data` and `options` into your framework so it distinguishes incremental merges from full resets (`options.resetPageData`):
+When the host pushes new data to a live page, Lynx notifies **both** threads via `onUpdateData`. `@lynx-js/lynx-runtime` does **not** hold your framework's live state, so forward both `data` and `options` into your framework so it can distinguish incremental merges from full resets (`options.resetPageData`):
 
 | Host signal                            | State update in your framework                 | Example (`{ label: 'Tap to sync', badge: 'NEW' }` + `{ label: 'Updated' }`) |
 | -------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------- |
@@ -93,16 +94,18 @@ When the host pushes new data to a live page, Lynx notifies **both** threads via
 | `onUpdateData` (`resetPageData: true`) | Replace framework state with `data`            | `{ label: 'Updated' }`                                                      |
 | `onReload`                             | Unmount and remount from fresh `getInitData()` | Fresh initial state from reload payload                                     |
 
-:::warning Never drop host `options` on MTS
-Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). On the main thread, **always call `flushElementTree(options)` with the originating `options`—even if your diff produces zero element changes** (and retain `options` if your scheduler flushes asynchronously). Returning early on an empty diff or calling `flushElementTree()` without `options` can stall the host update queue and break timing metrics. For virtualized [`<list>`](/api/elements/built-in/list) recycling containers, call `__FlushElementTree(listNode, listOptions)` directly for local item/subtree flushes (`flushElementTree` targets the page root only).
+:::warning Preserve and forward host `options` on MTS
+Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). On the main thread, **call `flushElementTree(options)` with the originating `options` even when your diff produces zero element changes** (and retain `options` if your scheduler flushes asynchronously). Returning early on an empty diff or omitting `options` can stall the host update queue and drop timing metrics.
 :::
+
+> For virtualized [`<list>`](/api/elements/built-in/list) recycling containers, use `__FlushElementTree(listNode, listOptions)` directly for local item or subtree flushes (`flushElementTree` targets the page root only).
 
 ## 3. Environment context (`GlobalProps`) {#global-props}
 
 Hosts supply shared environment state (theme, safe-area insets, locale) via `GlobalProps`. Distinguish it from `getInitData()` in your state layer:
 
 - **`getInitData()`** recursively copies plain objects and arrays (opaque values such as `Date` or typed arrays keep their reference) so you can safely pass it into mutable framework state; on `onReload`, dynamic keys from the previous round are replaced with the new baseline.
-- **`getGlobalProps()`** is a **read-only borrow** (default `{}`). Never mutate it in place—shallow-copy (`{ ...getGlobalProps() }`) if your framework writes to its own root object. Subscribe to updates via `onGlobalPropsChanged` on MTS (forwarding `options` to `flushElementTree(options)`) and `page.onGlobalPropsChanged` on BTS, and consume `nextProps` inside the callback rather than re-reading `getGlobalProps()` on MTS.
+- **`getGlobalProps()`** is a **read-only borrow** (default `{}`). Treat it as immutable and shallow-copy (`{ ...getGlobalProps() }`) if your framework writes to its own root object. Subscribe to updates via `onGlobalPropsChanged` on MTS (forwarding `options` to `flushElementTree(options)`) and `page.onGlobalPropsChanged` on BTS, and consume `nextProps` inside the callback rather than re-reading `getGlobalProps()` on MTS.
 
 ## 4. Optional host global events (`page.onGlobalEvent`) {#global-events}
 
@@ -125,7 +128,9 @@ export function subscribeGlobalEvent(
 
 ## 5. Page teardown (`onDestroy` and `isDestroyed`) {#teardown}
 
-When host destruction begins, **`isDestroyed()` flips to `true` before any `onDestroy` callback runs**. Subsequent registrations, `sendMessage`, and `flushElementTree` calls throw, while existing `Unsubscribe` disposers remain idempotent and already-captured `getInitData()` / `getGlobalProps()` stay readable. Always guard async work (microtasks, timers, network callbacks) with `if (page.isDestroyed()) return;` before calling Runtime APIs, and collect every subscription disposer in a `stops` array cleaned up inside `onDestroy`.
+- **Timing**: When host destruction begins, **`isDestroyed()` flips to `true` before any `onDestroy` callback runs**.
+- **Post-destroy behavior**: Subsequent registrations, `sendMessage`, and `flushElementTree` calls throw, while existing `Unsubscribe` disposers stay idempotent and already-captured `getInitData()` / `getGlobalProps()` remain readable.
+- **Cleanup pattern**: Guard async work (microtasks, timers, network callbacks) with `if (page.isDestroyed()) return;` before calling Runtime APIs, and collect subscription disposers in a `stops` array to release inside `onDestroy`.
 
 ## Complete copy-ready adapters {#complete-adapters}
 
@@ -324,7 +329,7 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
 
 </details>
 
-> **Split flushes & optional MTS data hooks**: When `diffHostUpdate` is omitted on MTS, `onUpdateData` submits an empty-diff `flushElementTree(options)` immediately while the BTS-computed UI patch arrives in a subsequent `flushElementTree()`. If your framework needs host update telemetry or `OnDataUpdated` callbacks tied directly to the actual UI mutation, coordinate that update pipeline explicitly. For synchronous MTS data preprocessing or host page-data queries, see `setDataProcessor` and `setPageDataGetter` in `@lynx-js/lynx-runtime`'s `README.md` and `dist/mts.d.ts`.
+> **Split flushes & optional MTS data hooks**: When `diffHostUpdate` is omitted on MTS, `onUpdateData` submits an empty-diff `flushElementTree(options)` immediately while the BTS-computed UI patch arrives in a subsequent `flushElementTree()`. If your framework needs host update telemetry or native `OnDataUpdated` callbacks tied directly to the actual UI mutation, coordinate that update pipeline explicitly. For synchronous MTS data preprocessing or host page-data queries, see `setDataProcessor` and `setPageDataGetter` in `@lynx-js/lynx-runtime`'s `README.md` and `dist/mts.d.ts`.
 
 ## What's next: verifying production readiness {#next-problem}
 

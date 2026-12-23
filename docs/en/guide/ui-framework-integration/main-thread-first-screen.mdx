@@ -17,7 +17,7 @@ Lynx's dual-thread architecture solves this with **Stage 2 (MTS first screen + B
 
 ## 1. Paint the initial tree on MTS (`onRenderPage`) {#mts-first-screen}
 
-Instead of leaving `onRenderPage` empty, pass a `MainThreadApp` into `mountMainThreadAdapter` so MTS builds the initial element tree directly from `getInitData()`. When `onRenderPage` returns, the Lynx host flushes the initial tree automatically—you do not call `flushElementTree()` there:
+Here we pass a `MainThreadApp` into `mountMainThreadAdapter` so MTS builds the initial element tree directly from `getInitData()` inside `onRenderPage`, and move the `./style.css` import from `src/mts-adapter.ts` into the app-level `src/app.mts.ts`. When `onRenderPage` returns, the Lynx host flushes the initial tree automatically—no manual `flushElementTree()` call is needed there:
 
 ```ts title="src/app.mts.ts"
 import type { MainThreadApp } from './mts-adapter.js';
@@ -184,12 +184,12 @@ export const backgroundApp: BackgroundApp = {
 
 Hardcoding IDs `1` and `2` works for a two-node smoke test, but real apps contain conditionals, loops, and nested components. Moving a real framework to Stage 2 requires two guarantees:
 
-1. **Deterministic IDs across both threads**: MTS and BTS must assign identical IDs (and `handlerId` conventions) to the same logical nodes during the first render so BTS diffs target the exact elements MTS already mounted.
+1. **Deterministic IDs across both threads**: MTS and BTS need to assign identical IDs (and `handlerId` conventions) to the same logical nodes during the first render so BTS diffs target the exact elements MTS already mounted.
 2. **Consistent initial data normalization**: On MTS, `getInitData()` holds the host-delivered payload; on BTS, `page.getInitData()` overlays host `initData` onto any static bundle defaults. If your framework uses static bundle defaults, apply the same normalization on both threads before evaluating conditionals or lists.
 
 ## 4. From hand-split files to single-source dual-layer compilation {#dual-layer-compilation}
 
-Notice the trade-off you just experienced: maintaining `app.mts.ts` and `app.bts.ts` by hand works for prototyping, but app authors expect to write **one component file** (SFC, JSX, or DSL) and let your framework's compiler generate both threads automatically so IDs and structure stay aligned by construction.
+Splitting `app.mts.ts` and `app.bts.ts` by hand is convenient for prototyping, while in a real framework app authors expect to maintain **one component file** (SFC, JSX, or DSL) and let your compiler generate both threads automatically so IDs and structure stay aligned by construction.
 
 Both `pluginLynx()` (for direct entries) and [`pluginReactLynx()`](/api/packages/react-rsbuild-plugin) (for ReactLynx) rely on the same Rspack dual-layer pipeline under the hood:
 
@@ -200,8 +200,10 @@ Both `pluginLynx()` (for direct entries) and [`pluginReactLynx()`](/api/packages
 
 ### Public build contract vs. custom framework plugins {#bundler-boundaries}
 
-- **Public stable configuration (`pluginLynx()`)**: Configure Rsbuild `environments`, `output.filename.bundle`, and `performance.chunkSplit.strategy: 'all-in-one'`. Each thread must emit **one self-contained JS file** (no shared chunks, `dependOn`, or async chunks from dynamic `import()`) and bundle a single copy of `@lynx-js/lynx-runtime` per thread. Direct `pluginLynx()` entries default to `engineVersion: '3.2'`, omit Hot Module Replacement (HMR), and leave polyfills off unless you install `core-js` and configure `output.polyfill`.
-- **Custom framework Rsbuild plugin**: When shipping a dedicated framework plugin (modeled on [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin)), register `pluginLynx()` as the underlying build engine, claim your own `entry.layer` pair before `pluginLynx()`'s `post`-order direct fallback runs, attach your compiler loader via `issuerLayer`, and wire `LynxTemplatePlugin` for your framework chunks. Keep direct entries and custom framework-plugin entries in separate Rsbuild environments.
+- **Public stable configuration (`pluginLynx()`)**: Configure Rsbuild `environments`, `output.filename.bundle`, and `performance.chunkSplit.strategy: 'all-in-one'` for standard builds.
+  - **Single-file output**: Each thread produces one self-contained JS file (shared chunks, `dependOn`, and async chunks from dynamic `import()` are not supported) and bundles a single copy of `@lynx-js/lynx-runtime` per thread.
+  - **Direct-entry defaults**: Direct `pluginLynx()` entries default to `engineVersion: '3.2'`, omit Hot Module Replacement (HMR), and leave polyfills off; install `core-js` and configure `output.polyfill` if you need newer built-ins.
+- **Custom framework Rsbuild plugin**: When shipping a dedicated framework plugin (modeled on [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin)), register `pluginLynx()` as the underlying build engine, declare your own `entry.layer` pair before `pluginLynx()`'s default direct-entry handling runs, attach your compiler loader via `issuerLayer`, and wire `LynxTemplatePlugin` for your framework chunks. Keep direct entries and custom framework-plugin entries in separate Rsbuild environments.
 
 ## What's next: surviving real native hosts {#next-problem}
 

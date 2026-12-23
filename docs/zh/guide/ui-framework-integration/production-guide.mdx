@@ -6,13 +6,13 @@ import { NextSteps } from '@lynx';
 
 # 从原型走向生产
 
-至此，你的框架适配层已经走通了渲染、更新、重载与销毁的完整链路。在正式交付给业务应用前，建议沿着四个维度逐项验收：**正确性与多页隔离**、**性能与主线程高频交互**、**宿主 SDK 兼容性**以及**直调宿主原语安全性**。
+至此，你的框架适配层已经走通了渲染、更新、重载与销毁的完整链路。正式交付给业务应用前，可以从四个维度逐项确认：**正确性与多页隔离**、**性能与主线程高频交互**、**宿主 SDK 兼容性**以及**直调宿主原语的平台细节**。
 
-## 1. 正确性与多页隔离验收清单 {#verification-checklist}
+## 1. 正确性与多页隔离检查清单 {#verification-checklist}
 
-可将下表作为框架适配层上线前的最低交付验收门禁：
+上线前可以参考下面这份检查清单，逐项确认核心场景是否符合预期：
 
-| 验收维度            | 验证场景                                                                                      | 通过标准                                                                                            |
+| 检查维度            | 验证场景                                                                                      | 预期表现                                                                                            |
 | ------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | **带 key 列表状态** | 对包含组件局部状态（如每项独立计数器）的带 key 列表执行重排、插入与过滤。                     | 节点移动后各条目局部状态与对应 key 保持一致，界面顺序正确，MTS `nodes` 映射表无残留孤儿引用。       |
 | **动态事件切换**    | 运行时将同一元素的事件回调替换为新闭包，再将其清空为 `null`。                                 | 后续点击只触发新回调；清空后不再触发，且 BTS `handlers` 中不残留旧闭包。                            |
@@ -45,7 +45,7 @@ Lynx 上的框架通常按回调执行位置组合使用两种事件绑定机制
 | **后台事件注册表**       | `__AddEvent(el, 'bindEvent', name, handlerId)` / `__SetEvents` | BTS `page.setEventHandler` | 常规组件事件（`onClick`、`@tap`）、事件表分发、同步返回值 |
 | **主线程闭包 / Worklet** | `__AddEventListener(el, name, fn, {})`                         | 立即在主线程执行           | 手势/滚动交互、即时动画、自定义 MTS→BTS 消息              |
 
-:::warning 不要混用 `__AddEvent` 与 `__AddEventListener`
+:::warning 区分 `__AddEvent` 与 `__AddEventListener`
 
 ```ts
 // ✅ 字符串 handlerId -> 路由到后台线程 `page.setEventHandler`
@@ -69,7 +69,7 @@ __AddEventListener(el, 'tap', 'h_42', {});
 - 挂起的请求会在页面重载或销毁时自动失效。
 
 :::warning 滚动、动画与手势回调保持非重入
-`requestNextFlush()` **只**推迟 Flush 调用，不推迟 Element PAPI 节点变更。**切勿在滚动、动画、过渡或连续手势回调里同步插入、删除或替换元素**。显隐类节点请保持挂载并切换 class 或 `opacity`，或将结构变更与 Flush 一起放入 `requestAnimationFrame`，配合过期守卫与 `onDestroy` 取消。
+`requestNextFlush()` **只**推迟 Flush 调用，不推迟 Element PAPI 节点变更。在滚动、动画、过渡或连续手势回调里**应避免同步插入、删除或替换元素**；显隐类节点建议保持挂载并切换 class 或 `opacity`，或者把结构变更与 Flush 一起放入 `requestAnimationFrame`，配合过期守卫与 `onDestroy` 取消。
 :::
 
 ### 性能管线打点与系统信息 {#performance-and-system-info}
@@ -126,20 +126,20 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 无法在 JavaScript 中安全模拟的主动能力（如 `sendMessage` / `onMessage` 所需的对端上下文代理，或 `requestNextFlush()` 所需的 `requestAnimationFrame`）在宿主缺失时会直接抛错，不会静默失败。
 :::
 
-## 4. 直调宿主原语与三处已知陷阱 {#direct-host-globals}
+## 4. 直调宿主原语与常见平台细节 {#direct-host-globals}
 
 `@lynx-js/lynx-runtime` 未封装的通用宿主能力可直接调用：
 
 - **原生能力与 DOM 替代 API**：[`NativeModules`](/guide/use-native-modules)（JS 调用原生模块的桥）、[`SelectorQuery`](/api/lynx-api/selector-query)（异步布局与节点查询，对应 Web 上的 `getBoundingClientRect` 与 DOM ref）以及 [`IntersectionObserver`](/api/lynx-api/intersection-observer)（元素曝光与可见性监听）。
 - **定时器、观测与动态加载**：标准定时器（`setTimeout`、`requestAnimationFrame`）、`lynx.reportError`、`lynx.getCustomSectionSync`、`lynx.performance.profile*`、`lynx.loadScript` 与 `lynx.fetchBundle`。
 
-直调时务必避开以下三处陷阱：
+直接调用时，有三个常见的平台细节值得提前留意：
 
-| 宿主 API                               | 踩坑现象                                                                                                                                    | 安全写法                                                                                                                                                    |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lynx.loadScript(key, options)`（BTS） | 在无默认参数的宿主上省略第二参会报错。                                                                                                      | 无选项时也显式传入空对象：`lynx.loadScript(key, {})`。                                                                                                      |
-| `lynx.fetchBundle(...)`                | **原生端**返回仅支持回调的 `ResponseHandler`（`then` 返回 `undefined`，`wait` 同步阻塞）；**Web 端**返回标准 `Promise` 且不支持 `.wait()`。 | 原生端严禁 `await` 或链式 `.then().catch()`，Web 端不要调用 `.wait()`；跨端框架应在加载层做平台适配，且目标产物需开启动态组件（`enableDynamicComponent`）。 |
-| `lynx.performance.createObserver`      | **仅 BTS 可用**（MTS 为 `undefined`）；同一实例 `disconnect()` 后再次 `observe()` 会泄漏宿主监听。                                          | 重新观察时新建 observer 实例，不要复用已断开的实例。                                                                                                        |
+| 宿主 API                               | 常见问题                                                                                                                                    | 推荐写法                                                                                                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lynx.loadScript(key, options)`（BTS） | 在无默认参数的宿主上省略第二参会报错。                                                                                                      | 无选项时也显式传入空对象：`lynx.loadScript(key, {})`。                                                                                                          |
+| `lynx.fetchBundle(...)`                | **原生端**返回仅支持回调的 `ResponseHandler`（`then` 返回 `undefined`，`wait` 同步阻塞）；**Web 端**返回标准 `Promise` 且不支持 `.wait()`。 | 原生端不能直接 `await` 或链式调用 `.then().catch()`，Web 端也不要依赖 `.wait()`；建议在加载层做平台适配，并为目标产物开启动态组件（`enableDynamicComponent`）。 |
+| `lynx.performance.createObserver`      | **仅 BTS 可用**（MTS 为 `undefined`）；同一实例 `disconnect()` 后再次 `observe()` 会泄漏宿主监听。                                          | 重新观察时新建 observer 实例，避免复用已断开的实例。                                                                                                            |
 
 > **零构建 `.lynxml` 原型**：常规 UI 框架均通过 Rsbuild 打包 `.lynx.bundle`，直接使用 `/mts` 与 `/bts` ESM 入口即可。如果你在尝试无需打包器的单文件 `.lynxml` 文档，`@lynx-js/lynx-runtime` 也提供了预构建的立即调用函数表达式（IIFE）脚本（`@lynx-js/lynx-runtime/iife/mts` 与 `/iife/bts`），具体内联与 `node:vm` 测试方法请查阅包内 `README.md`。
 
@@ -147,10 +147,10 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 
 串起从启动、稳定更新、原地重载到销毁的完整页面生命周期，清晰划分 Lynx Runtime 层与框架适配层的职责，能让长期维护更可控：
 
-| 层次                                         | 各自承担的职责                                                                                                                                                                                                                         |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`@lynx-js/lynx-runtime` + `pluginLynx()`** | 双线程构建产物拆分、`LynxGroup` 按页 `bindPage()` 隔离、统一的生命周期/数据/事件/消息入口、跨版本能力降级（如 3.2–3.3 上的 MTS `onDestroy`）以及管线与 Flush 辅助原语。                                                                |
-| **你的框架适配层**                           | 组件模型与补丁协议、节点 ID 分配与 MTS `nodes` 映射表、第二阶段首屏对齐与可选编译器/插件集成、**保留并透传原始宿主 `options` 给 `flushElementTree(options)`**、重载 `generation` 守卫以及在 `onDestroy` 中清理框架自身的定时器与订阅。 |
+| 层次                                         | 各自承担的职责                                                                                                                                                                          |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`@lynx-js/lynx-runtime` + `pluginLynx()`** | 双线程构建拆分、`LynxGroup` 按页 `bindPage()` 隔离、统一的生命周期/数据/事件/消息入口、跨版本能力降级（如 3.2–3.3 上的 MTS `onDestroy`），以及管线与 Flush 辅助原语。                   |
+| **你的框架适配层**                           | 组件模型、补丁协议与 MTS 节点映射；第二阶段首屏对齐与可选编译插件；**保留并透传宿主 `options` 给 `flushElementTree(options)`**；重载 `generation` 守卫与 `onDestroy` 中的框架资源清理。 |
 
 需要进一步定制时，可回看[单份源码双层编译与自定义插件](./main-thread-first-screen#dual-layer-compilation)，或查阅 [Element PAPI 参考](/api/engine/element-api)。
 

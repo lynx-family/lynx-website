@@ -7,7 +7,7 @@ import { PackageManagerTabs, Steps } from '@theme';
 
 # Run Your Framework on Lynx
 
-On day one, your goal is to prove that **your existing UI framework can render and respond to user interactions on Lynx**—without building a custom compiler first.
+When getting started on Lynx, you do not need to build a custom compiler right away—the most practical first milestone is proving that **your existing UI framework can render and respond to interactions on Lynx**.
 
 The fastest path is **Stage 1 (BTS-driven rendering)**: keep your framework's reactivity, component instances, and custom renderer (such as Vue's `createRenderer` or React's `HostConfig`) on BTS, record host mutations as serialized patches, apply them with [Element PAPI](/api/engine/element-api) on MTS, and route element events back to BTS.
 
@@ -102,9 +102,11 @@ export function bindBackgroundEvent(
 
 Keep three Lynx element basics in mind when translating Web renderer calls:
 
-- **Tags and text**: Use `<view>`, `<text>`, `<image>`, and `<scroll-view>` (not `<div>` / `<span>`), and place visible text inside `<text>` via `__CreateRawText` (see [Composing Elements](/guide/ui/elements-components)).
-- **Styles and layout**: Lynx pre-parses static CSS at build time into `.lynx.bundle`. With `pluginLynx()` direct entries, import your stylesheet from the MTS entry and style nodes with `setClass` or `__SetInlineStyles`; declare `display: flex` explicitly for Flexbox containers (see [Layout](/guide/ui/layout/)). Keeping component instances on BTS and attaching all elements to the root `pageId` avoids native component boilerplate—only adopt [`__CreateComponent`](/api/engine/element-api/__CreateComponent) and [`__SetCSSId`](/api/engine/element-api/__SetCSSId) when you need engine-enforced native CSS scoping.
+- **Tags and text**: Use `<view>`, `<text>`, `<image>`, and `<scroll-view>` (rather than `<div>` / `<span>`), and place visible text inside `<text>` via `__CreateRawText` (see [Composing Elements](/guide/ui/elements-components)).
+- **Styles and layout**: Lynx pre-parses static CSS at build time into `.lynx.bundle`. With `pluginLynx()` direct entries, import your stylesheet from the MTS entry and style nodes with `setClass` or `__SetInlineStyles`; remember to declare `display: flex` explicitly for Flexbox containers (see [Layout](/guide/ui/layout/)).
 - **Events**: Tap/click events are named `'tap'` (not `'click'`); `'bindEvent'` bubbles while `'catchEvent'` stops propagation (see [Event Handling](/guide/interaction/event-handling)).
+
+> Keeping component instances on BTS and attaching all native elements to the root `pageId` is the lightest starting point. If you later need engine-enforced native CSS scoping, you can adopt [`__CreateComponent`](/api/engine/element-api/__CreateComponent) and [`__SetCSSId`](/api/engine/element-api/__SetCSSId) incrementally.
 
 ### Implement the MTS patch applier {#step-4-mts-adapter}
 
@@ -176,7 +178,7 @@ export function mountMainThreadAdapter(): void {
 }
 ```
 
-> Register `onRenderPage` and `onMessage` synchronously during startup without assigning `globalThis.renderPage` or calling raw `__FlushElementTree()` for page commits. Use `setText` only on leaf `<text>` elements.
+> Register `onRenderPage` and `onMessage` synchronously during startup, and avoid assigning `globalThis.renderPage` directly or calling raw `__FlushElementTree()` for page commits. Note that `setText` is meant for leaf `<text>` elements without managed child nodes.
 
 ### Implement the BTS adapter and wire your renderer {#step-5-bts-adapter}
 
@@ -378,7 +380,8 @@ Run `npx tsc --noEmit` to type-check, then `npx rsbuild dev` (add [`pluginQRCode
 ## Cross-thread messaging rules {#messaging-rules}
 
 - **Direct payload**: `onMessage(type, (data) => ...)` receives `data` directly (not `{ type, data }`).
-- **Fire-and-forget**: `sendMessage` returns `void`, does not buffer messages sent before the peer calls `onMessage`, and does not guarantee ordering across different `type` names. Register `onMessage` synchronously at startup; if your Stage 1 framework runs on hosts where BTS might emit before MTS finishes bootstrapping, add an explicit ready handshake in your protocol—or advance to Stage 2 so MTS paints the first screen directly.
+- **One-way without buffering**: `sendMessage` returns `void`, does not buffer messages sent before the peer calls `onMessage`, and does not guarantee ordering across different `type` names.
+- **Startup registration timing**: Register `onMessage` synchronously during startup. If your Stage 1 framework runs on hosts where BTS can emit before MTS finishes bootstrapping, add a lightweight ready handshake in your protocol—or advance to Stage 2 so MTS paints the first screen directly.
 
 ## What's next: eliminating the first-screen wait {#next-problem}
 

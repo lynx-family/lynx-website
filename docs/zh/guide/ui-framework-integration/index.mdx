@@ -6,7 +6,7 @@ import { Mermaid, NextSteps } from '@lynx';
 
 # 理解 Lynx 上的 UI 框架
 
-如果你在维护 Vue、Solid、Svelte、Preact 这类前端 UI 框架或自研领域特定语言（DSL），你已经非常熟悉响应式系统、组件模型和 Reconciler 的实现。在 Lynx 上真正发生变化的不是框架内部原理，而是**渲染器之下的平台契约**。
+如果你正在维护 Vue、Solid、Svelte、Preact 这类前端 UI 框架或自研 UI DSL，对响应式系统、组件模型和 Reconciler 一定已经很熟悉。将框架接入 Lynx 时，核心架构大多可以保留，真正需要重新适配的是**渲染器之下的平台契约**。
 
 > 如果你是想用带原生路由的整包应用框架开发新 App，请参阅[使用应用框架构建](/guide/start/build-with-app-framework)（Sparkling / Lynxtron）。如果想看无框架的最小直调 Element PAPI 页面，可参考 [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla)。
 
@@ -53,12 +53,12 @@ sequenceDiagram
 - **序列化补丁协议**：把 BTS 算出的树变更传给 MTS 执行。
 - **显式提交（`flushElementTree`）**：通知 Lynx 将内存中的 Element PAPI 修改提交给排版与绘制。
 
-## Lynx 打破的另外两个浏览器前提 {#why-adapt}
+## 与浏览器不同的另外两个前提 {#why-adapt}
 
-除了双线程隔离，还有两处平台差异会直接影响适配层设计：
+除了双线程隔离，还有两处平台差异会直接影响适配层的设计：
 
-- **原生视图与预编码 Bundle，而非 HTML + DOM**：内置元素（`view`、`text`、`image`、`scroll-view`）走专用 Element PAPI 构造器，节点修改停留在内存中直到显式提交；引擎也不解析 HTML 或动态 `<script>`，而是直接加载单个预编码 `.lynx.bundle`（内含 MTS 脚本、BTS 脚本与预解析 CSS）。
-- **嵌在原生宿主中，而非独立浏览器标签页**：多个 Lynx 页面可以共用同一个后台 JS 上下文（`LynxGroup`）以节省内存——因此后台代码必须绑定页面专属句柄，不能依赖全局单例。宿主还会主动推送初始数据、增量/全量重置更新与 `GlobalProps`，并能在**不销毁 JS 上下文的前提下原地重载页面**。
+- **原生视图与预编码 Bundle，而非 HTML + DOM**：内置元素（`view`、`text`、`image`、`scroll-view`）通过专用 Element PAPI 构造器创建，节点变更先暂存在内存中，直到显式提交才进入排版绘制；引擎也不解析 HTML 或动态 `<script>`，而是直接加载单个预编码 `.lynx.bundle`（内含 MTS 脚本、BTS 脚本与预解析 CSS）。
+- **嵌在原生宿主中，而非独立浏览器标签页**：多个 Lynx 页面可以共用同一个后台 JS 上下文（`LynxGroup`）以节省内存，因此后台代码需要绑定到当前页面的专属句柄，避免依赖全局单例。同时，宿主会主动推送初始数据、增量或全量更新与 `GlobalProps`，并可能在**不销毁 JS 上下文的前提下原地重载页面**。
 
 ## 框架已有能力如何映射到 Lynx {#framework-mapping}
 

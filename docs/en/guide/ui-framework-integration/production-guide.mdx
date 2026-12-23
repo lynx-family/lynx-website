@@ -10,7 +10,7 @@ Your adapter now renders, updates, reloads, and tears down cleanly. Before shipp
 
 ## 1. Correctness and isolation checklist {#verification-checklist}
 
-Treat the matrix below as your minimum acceptance gate before declaring a framework adapter ready for apps:
+Use the checklist below to verify core behaviors before shipping your framework adapter to real apps:
 
 | Dimension                  | What to verify                                                                                                             | Passing signal                                                                                                                          |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -45,7 +45,7 @@ Frameworks on Lynx typically combine two event-binding mechanisms depending on w
 | **Background event registry**     | `__AddEvent(el, 'bindEvent', name, handlerId)` / `__SetEvents` | BTS `page.setEventHandler` | Standard component events (`onClick`, `@tap`), event tables, synchronous return values |
 | **Main-thread closure / worklet** | `__AddEventListener(el, name, fn, {})`                         | Main thread immediately    | Gesture/scroll handlers, instant animations, custom MTS-to-BTS messages                |
 
-:::warning Do not mix up `__AddEvent` and `__AddEventListener`
+:::warning Distinguish `__AddEvent` from `__AddEventListener`
 
 ```ts
 // ✅ String handlerId -> routes to BTS `page.setEventHandler`
@@ -69,7 +69,7 @@ If your framework runs main-thread scripts or worklets for scroll, animation, tr
 - Pending requests are invalidated automatically on reload or destruction.
 
 :::warning Keep scroll, animation, and gesture callbacks non-reentrant
-`requestNextFlush()` defers **only** the flush call—not your Element PAPI mutations. **Never insert, remove, or replace elements synchronously** inside scroll, animation, transition, or continuous gesture callbacks. Keep show/hide nodes mounted and toggle classes or `opacity`, or defer both the structural mutation and flush into `requestAnimationFrame` with a stale-run guard and `onDestroy` cancellation.
+`requestNextFlush()` defers **only** the flush call—not your Element PAPI mutations. **Avoid inserting, removing, or replacing elements synchronously** inside scroll, animation, transition, or continuous gesture callbacks. Keep show/hide nodes mounted and toggle classes or `opacity`, or defer both the structural mutation and flush into `requestAnimationFrame` with a stale-run guard and `onDestroy` cancellation.
 :::
 
 ### Performance instrumentation and system info {#performance-and-system-info}
@@ -133,13 +133,13 @@ Call standard host capabilities directly when `@lynx-js/lynx-runtime` does not w
 - **Native & DOM-equivalent platform APIs**: [`NativeModules`](/guide/use-native-modules) (JS-to-native bridge), [`SelectorQuery`](/api/lynx-api/selector-query) (async layout and node queries—Lynx's equivalent to `getBoundingClientRect` and DOM refs), and [`IntersectionObserver`](/api/lynx-api/intersection-observer) (visibility and exposure tracking).
 - **Timers, diagnostics & dynamic loading**: standard timers (`setTimeout`, `requestAnimationFrame`), `lynx.reportError`, `lynx.getCustomSectionSync`, `lynx.performance.profile*`, `lynx.loadScript`, and `lynx.fetchBundle`.
 
-Watch out for these three known caveats:
+Keep three platform quirks in mind when calling them directly:
 
-| Host API                              | Pitfall                                                                                                                                                                                      | Safe pattern                                                                                                                                                                                                |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lynx.loadScript(key, options)` (BTS) | Omitting the second argument fails on hosts without a default parameter.                                                                                                                     | Always pass `{}` explicitly: `lynx.loadScript(key, {})`.                                                                                                                                                    |
-| `lynx.fetchBundle(...)`               | On **Native**, returns a callback-only `ResponseHandler` (`then` returns `undefined`; `wait` blocks synchronously); on **Web**, returns a standard `Promise` and does not support `.wait()`. | Never `await lynx.fetchBundle(...)` or chain `.then().catch()` on Native, and do not rely on `.wait()` on Web; wrap platform differences in your loader and enable dynamic components on the target bundle. |
-| `lynx.performance.createObserver`     | Available on **BTS only** (`undefined` on MTS); re-calling `observe()` after `disconnect()` can leak host listeners.                                                                         | Create a fresh observer instance instead of reusing a disconnected one.                                                                                                                                     |
+| Host API                              | Quirk                                                                                                                                                                                        | Recommended pattern                                                                                                                                                                                   |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lynx.loadScript(key, options)` (BTS) | Omitting the second argument fails on hosts without a default parameter.                                                                                                                     | Pass `{}` explicitly when no options are needed: `lynx.loadScript(key, {})`.                                                                                                                          |
+| `lynx.fetchBundle(...)`               | On **Native**, returns a callback-only `ResponseHandler` (`then` returns `undefined`; `wait` blocks synchronously); on **Web**, returns a standard `Promise` and does not support `.wait()`. | Avoid `await lynx.fetchBundle(...)` or `.then().catch()` chaining on Native, and avoid `.wait()` on Web; wrap platform differences in your loader and enable dynamic components on the target bundle. |
+| `lynx.performance.createObserver`     | Available on **BTS only** (`undefined` on MTS); re-calling `observe()` after `disconnect()` can leak host listeners.                                                                         | Create a fresh observer instance instead of reusing a disconnected one.                                                                                                                               |
 
 > **Build-free `.lynxml` prototypes**: Most UI frameworks bundle `.lynx.bundle` via Rsbuild, so you will use the standard `/mts` and `/bts` ESM entry points. If you are experimenting with build-free single-file `.lynxml` documents, `@lynx-js/lynx-runtime` also ships prebuilt Immediately Invoked Function Expression (IIFE) scripts (`@lynx-js/lynx-runtime/iife/mts` and `/iife/bts`)—see the package's `README.md` for inlining and `node:vm` testing instructions.
 
@@ -147,10 +147,10 @@ Watch out for these three known caveats:
 
 Across the full page lifecycle—from startup and steady-state updates to reload and teardown—keeping a crisp boundary between the Lynx runtime layer and your framework adapter keeps maintenance predictable:
 
-| Layer                                        | Responsibilities                                                                                                                                                                                                                                                                                                                          |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`@lynx-js/lynx-runtime` + `pluginLynx()`** | Dual-thread bundle splitting, `LynxGroup` per-page `bindPage()` isolation, normalized lifecycle/data/event/messaging hooks, cross-version capability fallback (such as MTS `onDestroy` on 3.2–3.3), and pipeline/flush helpers.                                                                                                           |
-| **Your framework adapter**                   | Component model and patch protocol, node ID allocation and MTS `nodes` registry, Stage 2 first-screen alignment and optional compiler/plugin integration, **retaining and forwarding original host `options` to `flushElementTree(options)`**, reload `generation` guards, and cleaning up framework timers/subscriptions on `onDestroy`. |
+| Layer                                        | Responsibilities                                                                                                                                                                                                                                                  |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`@lynx-js/lynx-runtime` + `pluginLynx()`** | Dual-thread bundle splitting, `LynxGroup` per-page `bindPage()` isolation, normalized lifecycle/data/event/messaging hooks, cross-version capability fallback (such as MTS `onDestroy` on 3.2–3.3), and pipeline/flush helpers.                                   |
+| **Your framework adapter**                   | Component model, patch protocol, and MTS node registry; Stage 2 first-screen alignment and optional compiler plugin; **retaining and forwarding host `options` to `flushElementTree(options)`**; reload `generation` guards and framework cleanup on `onDestroy`. |
 
 When you are ready to go deeper, revisit [single-source dual-layer compilation](./main-thread-first-screen#dual-layer-compilation) or the [Element PAPI Reference](/api/engine/element-api).
 

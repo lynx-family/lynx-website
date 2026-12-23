@@ -17,7 +17,7 @@ Lynx 双线程架构给出的解法是**第二阶段（MTS 首屏 + BTS 接管�
 
 ## 1. 在主线程直接绘制首屏（`onRenderPage`）{#mts-first-screen}
 
-不再把 `onRenderPage` 留空，而是把一个 `MainThreadApp` 传入 `mountMainThreadAdapter`，让 MTS 基于 `getInitData()` 直接建出首屏元素树。`onRenderPage` 返回时宿主会自动 Flush，不需要手动调用 `flushElementTree()`：
+这一步我们给 `mountMainThreadAdapter` 传入一个 `MainThreadApp`，让 MTS 直接在 `onRenderPage` 中基于 `getInitData()` 建出首屏元素树，样式表也顺势从 `src/mts-adapter.ts` 移到应用层的 `src/app.mts.ts`。`onRenderPage` 返回时宿主会自动 Flush，不需要手动调用 `flushElementTree()`：
 
 ```ts title="src/app.mts.ts"
 import type { MainThreadApp } from './mts-adapter.js';
@@ -184,12 +184,12 @@ export const backgroundApp: BackgroundApp = {
 
 固定 ID `1` 和 `2` 足以跑通最小示例，但真实应用包含条件渲染、列表和嵌套组件。真实框架演进到第二阶段需要满足两条前提：
 
-1. **双端确定性 ID 约定**：首次渲染时，MTS 与 BTS 必须为同一逻辑节点分配相同的节点 ID（与 `handlerId` 规则），这样 BTS 后续 Diff 才能命中 MTS 已挂载的对应原生元素。
-2. **双端初始数据归一化一致**：MTS 的 `getInitData()` 仅含宿主下发载荷，而 BTS 的 `page.getInitData()` 会将宿主数据叠加在模板静态默认值之上。若框架使用静态默认值，双端必须在计算条件分支和列表前采用一致的数据归一化规则。
+1. **双端确定性 ID 约定**：首次渲染时，MTS 与 BTS 需要为同一逻辑节点分配相同的节点 ID（与 `handlerId` 规则），这样 BTS 后续 Diff 才能命中 MTS 已挂载的对应原生元素。
+2. **双端初始数据归一化一致**：MTS 的 `getInitData()` 仅含宿主下发载荷，而 BTS 的 `page.getInitData()` 会将宿主数据叠加在模板静态默认值之上。如果框架使用了静态默认值，两端在计算条件分支和列表前需要采用一致的数据归一化规则。
 
 ## 4. 从手拆两份文件到单份源码双层编译 {#dual-layer-compilation}
 
-到这里你已经亲身体验到手写两份首屏逻辑（`app.mts.ts` 与 `app.bts.ts`）的维护成本。真实框架的用户期望只写**一份组件源码**（如 SFC、JSX 或 DSL），由框架编译器自动产出双线程代码，从结构上保证节点 ID 和模板一致。
+上面的示例通过 `app.mts.ts` 和 `app.bts.ts` 手动拆开了首屏与交互逻辑，用来验证原型很直观；但在真实框架里，应用开发者通常希望只维护**一份组件源码**（如 SFC、JSX 或 DSL），由框架编译器自动产出双线程代码，从结构上保证节点 ID 和模板一致。
 
 `pluginLynx()`（直接入口）与 [`pluginReactLynx()`](/api/packages/react-rsbuild-plugin)（ReactLynx）底层采用同一套基于 Rspack 双层编译的管线：
 
@@ -200,8 +200,10 @@ export const backgroundApp: BackgroundApp = {
 
 ### 公开构建配置与自定义框架插件边界 {#bundler-boundaries}
 
-- **公开稳定的构建配置（`pluginLynx()`）**：配合 Rsbuild `environments`、`output.filename.bundle` 与 `performance.chunkSplit.strategy: 'all-in-one'` 即可满足基础构建。每条线程必须产出**单一自包含 JS 文件**（不允许共享 chunk、`dependOn` 或产生异步 chunk 的动态 `import()`），且同一线程内只打包单份 `@lynx-js/lynx-runtime`。直接入口默认 `engineVersion: '3.2'`、不含热模块替换（HMR），默认不注入 Polyfill（如需较新内建对象，请安装 `core-js` 并配置 `output.polyfill`）。
-- **自定义框架 Rsbuild 插件**：交付完整框架工具链时，可参考 [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin)，以 `pluginLynx()` 作为底层构建引擎，在 `pluginLynx()` 的 `post` 阶段兜底逻辑运行前声明框架专属的 `entry.layer` 对，按 `issuerLayer` 挂载编译器 Loader，并将双线程 chunk 交给 `LynxTemplatePlugin` 组装。直接入口与自定义框架插件入口须放在不同的 Rsbuild environment 中。
+- **公开稳定的构建配置（`pluginLynx()`）**：搭配 Rsbuild `environments`、`output.filename.bundle` 与 `performance.chunkSplit.strategy: 'all-in-one'` 即可满足基础构建。
+  - **单文件输出要求**：每条线程需要产出单一自包含 JS 文件（暂不支持共享 chunk、`dependOn` 或产生异步 chunk 的动态 `import()`），且同一线程内只保留单份 `@lynx-js/lynx-runtime`。
+  - **直接入口默认行为**：默认 `engineVersion: '3.2'`、不含热模块替换（HMR），也不自动注入 Polyfill；如需较新内建对象，可按需安装 `core-js` 并配置 `output.polyfill`。
+- **自定义框架 Rsbuild 插件**：当需要交付完整框架工具链时，可以参考 [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin)，以 `pluginLynx()` 作为底层构建引擎：在 `pluginLynx()` 默认直出配置接管之前声明框架专属的 `entry.layer` 对，按 `issuerLayer` 挂载编译器 Loader，再把双线程 chunk 交给 `LynxTemplatePlugin` 组装。需要注意，直接入口与自定义框架插件入口应放在不同的 Rsbuild environment 中。
 
 ## 接下来的问题：面对真实宿主驱动 {#next-problem}
 

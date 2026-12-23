@@ -6,20 +6,20 @@ import { NextSteps } from '@lynx';
 
 # 接入宿主生命周期与数据
 
-回头看前一篇 `app.bts.ts` 里的那个 200 ms 异步 `setTimeout`，把它放进真实原生宿主里想想会发生什么：
+我们接着上一篇 `app.bts.ts` 里的 200 ms `setTimeout` 往下看。当这个页面运行在真实原生宿主中时，可能会遇到这样一种场景：
 
 1. 用户在**商品 A** 页面点击同步按钮，文案变成 `Syncing...`，后台线程启动了 200 ms 的异步任务。
-2. 还没等异步完成，原生 App 切到了**商品 B**——为了省内存，宿主复用了同一个 Lynx 视图容器，在**不销毁 JS 上下文的前提下原地重载页面**。
-3. 200 ms 后，商品 A 的旧定时器触发了（或者它在重载前一刻刚把补丁发进跨线程通道）。**它还能修改此刻已经显示出来的商品 B 吗？**
+2. 还没等异步完成，原生 App 切到了**商品 B**——为了节省内存，宿主复用了同一个 Lynx 视图容器，在**不销毁 JS 上下文的前提下原地重载页面**。
+3. 200 ms 后，商品 A 的旧定时器触发了（或者它在重载前一刻刚把补丁发进跨线程通道）。此时，我们自然不希望商品 A 遗留的更新再改动已经切换好的商品 B。
 
-正因为 Lynx 页面嵌在宿主里而非独立浏览器标签页，适配层必须稳妥承接以下五类宿主信号。
+因为 Lynx 页面嵌在宿主里而非独立浏览器标签页，适配层需要稳妥承接下面五类宿主信号。
 
 ## 1. 原地重载（`onReload`）与协议演进 {#in-place-reload}
 
 宿主可以在不销毁 JS 上下文的前提下用新数据原地重载页面。双线程都会收到 `onReload`，且此时 `getInitData()` 已切换为新一轮的干净基准。
 
 :::warning 重载不会触发 `onDestroy`
-由于 `onReload` 复用同一个 JS 上下文，**不会**调用 `onDestroy`。重新挂载前必须在后台线程卸载旧根实例、在主线程清理旧节点，防止定时器、副作用与监听器跨重载堆积。
+由于 `onReload` 复用同一个 JS 上下文，**不会**调用 `onDestroy`。重新挂载前需要在后台线程卸载旧根实例，并在主线程清理旧节点，避免定时器、副作用与监听器跨重载堆积。
 :::
 
 把上面那个 200 ms 异步任务推演到底，会暴露出不同渲染阶段各自的重载陷阱：
@@ -59,6 +59,7 @@ onMessage<PatchBatch>(PATCH_MESSAGE, (batch) => {
 
 onReload((_data, options) => {
   generation += 1;
+  // clearChildren 来自 ./host-ops.js
   clearChildren(root);
   nodes.clear();
   nodes.set(0, root);
@@ -85,7 +86,7 @@ const mountRoot = (mountGeneration: number) =>
 
 ## 2. 宿主数据更新（`onUpdateData`）{#host-updates}
 
-宿主向已打开页面推送新数据时，Lynx 会通过 `onUpdateData` 分别通知**两个**线程。`@lynx-js/lynx-runtime` **不会**替框架维护最新业务状态——务必同时把 `data` 和 `options` 传入框架，使框架能区分增量合并与全量重置（`options.resetPageData`）：
+宿主向已打开页面推送新数据时，Lynx 会通过 `onUpdateData` 分别通知**两个**线程。`@lynx-js/lynx-runtime` **不会**替框架维护最新业务状态，因此建议同时把 `data` 和 `options` 传入框架，方便区分增量合并与全量重置（`options.resetPageData`）：
 
 | 宿主信号                                 | 框架状态处理                                  | 示例（原 `{ label: 'Tap to sync', badge: 'NEW' }` + 新 `{ label: 'Updated' }`） |
 | ---------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -93,16 +94,18 @@ const mountRoot = (mountGeneration: number) =>
 | `onUpdateData`（`resetPageData: true`）  | 用 `data` 替换现有状态                        | `{ label: 'Updated' }`                                                          |
 | `onReload`                               | 卸载旧根实例，并用新 `getInitData()` 重新挂载 | 按重载载荷重建初始状态                                                          |
 
-:::warning 主线程绝不能丢弃宿主 `options`
-宿主更新携带内部序号与性能管线元数据（`nativeUpdateDataOrder`、`pipelineOptions`、`reloadTemplate`）。在主线程上，**即便 Diff 结果没有任何节点变更，也必须携带原始 `options` 调用 `flushElementTree(options)`**（若框架异步合批，须保留并在最终 Flush 时透传）。空 Diff 提前返回或漏传 `options` 会导致宿主更新队列卡滞、性能指标缺失。对接虚拟回收列表容器 [`<list>`](/api/elements/built-in/list) 时，列表子项或子树局部刷新请直接调用 `__FlushElementTree(listNode, listOptions)`（`flushElementTree` 仅提交页面根节点）。
+:::warning 在主线程保留并透传宿主 `options`
+宿主更新携带了内部序号与性能管线元数据（`nativeUpdateDataOrder`、`pipelineOptions`、`reloadTemplate`）。在主线程上，**即使 Diff 结果没有任何节点变更，也需要携带原始 `options` 调用 `flushElementTree(options)`**（如果框架采用异步合批，同样需要暂存并在最终 Flush 时透传）。空 Diff 提前返回或漏传 `options` 会导致宿主更新队列卡滞、性能指标缺失。
 :::
+
+> 如果你的框架对接虚拟回收列表容器 [`<list>`](/api/elements/built-in/list)，列表子项或子树局部刷新请直接调用 `__FlushElementTree(listNode, listOptions)`（`flushElementTree` 仅针对页面根节点）。
 
 ## 3. 环境上下文（`GlobalProps`）{#global-props}
 
 宿主通过 `GlobalProps` 提供主题、安全区边距或语言等共享环境属性。框架状态层需明确区分它与 `getInitData()`：
 
 - **`getInitData()`** 会递归复制普通对象与数组（`Date`、TypedArray 等非纯对象保持引用），可以安全交给可变框架状态；触发 `onReload` 时，上一轮动态键会被新一轮基准替换。
-- **`getGlobalProps()`** 是**只读借用**（默认 `{}`）。切勿原地修改——如果框架要改自己的根对象，请先浅拷贝 `{ ...getGlobalProps() }`。通过主线程 `onGlobalPropsChanged`（记得透传 `options` 给 `flushElementTree(options)`）与后台线程 `page.onGlobalPropsChanged` 订阅后续变更，并直接在回调中消费 `nextProps`，不要在 MTS 侧依赖重新调用 `getGlobalProps()` 获取最新值。
+- **`getGlobalProps()`** 是**只读借用**（默认 `{}`），建议避免原地修改——如果框架会写入自己的根对象，可以先做一次浅拷贝 `{ ...getGlobalProps() }`。通过主线程 `onGlobalPropsChanged`（记得把 `options` 透传给 `flushElementTree(options)`）与后台线程 `page.onGlobalPropsChanged` 订阅后续变更，并直接在回调中消费 `nextProps`，避免在 MTS 侧依赖重新调用 `getGlobalProps()` 读取最新值。
 
 ## 4. 可选：宿主全局事件（`page.onGlobalEvent`）{#global-events}
 
@@ -125,7 +128,9 @@ export function subscribeGlobalEvent(
 
 ## 5. 页面销毁与清理（`onDestroy` 与 `isDestroyed`）{#teardown}
 
-宿主进入销毁时，**`isDestroyed()` 会先于任何 `onDestroy` 回调变为 `true`**。此后新增注册、`sendMessage` 与 `flushElementTree` 都会抛错，已有 `Unsubscribe` 注销函数保持幂等安全，已捕获的 `getInitData()` / `getGlobalProps()` 仍可读取。所有异步任务（微任务、定时器、网络回调）在调用 Runtime API 前务必用 `if (page.isDestroyed()) return;` 守卫，并把所有订阅注销函数收进 `stops` 数组在 `onDestroy` 中统一释放。
+- **状态翻转时机**：宿主进入销毁时，**`isDestroyed()` 会先于任何 `onDestroy` 回调变为 `true`**。
+- **销毁后的 API 行为**：此后新增注册、`sendMessage` 与 `flushElementTree` 都会抛错；已有 `Unsubscribe` 注销函数保持幂等安全，已捕获的 `getInitData()` / `getGlobalProps()` 也仍可读取。
+- **推荐清理写法**：在微任务、定时器或网络回调调用 Runtime API 前加上 `if (page.isDestroyed()) return;` 守卫，并把所有订阅注销函数收进 `stops` 数组，在 `onDestroy` 中统一释放。
 
 ## 完整可复制的双线程适配层 {#complete-adapters}
 
@@ -324,7 +329,7 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
 
 </details>
 
-> **分离 Flush 与可选 MTS 同步钩子**：在主线程未实现 `diffHostUpdate` 时，`onUpdateData` 会立即提交一次空 Diff 的 `flushElementTree(options)`，而由 BTS 计算出的 UI 补丁会在随后的无参 `flushElementTree()` 中提交。若框架需要将宿主更新耗时或 `OnDataUpdated` 回调与实际 UI 变更严格绑定，请自行协调更新管线。如需在主线程同步预处理宿主数据或响应反向查询，可查阅 `@lynx-js/lynx-runtime` 包内 `README.md` 与 `dist/mts.d.ts` 中的 `setDataProcessor` 与 `setPageDataGetter`。
+> **分离 Flush 与可选 MTS 同步钩子**：在主线程未实现 `diffHostUpdate` 时，`onUpdateData` 会立即提交一次空 Diff 的 `flushElementTree(options)`，而由 BTS 计算出的 UI 补丁会在随后的无参 `flushElementTree()` 中提交。如果框架需要将宿主更新耗时或原生侧的 `OnDataUpdated` 回调与实际 UI 变更严格绑定，可以自行协调更新管线。如需在主线程同步预处理宿主数据或响应反向查询，可查阅 `@lynx-js/lynx-runtime` 包内 `README.md` 与 `dist/mts.d.ts` 中的 `setDataProcessor` 与 `setPageDataGetter`。
 
 ## 接下来的问题：什么时候可以交付上线 {#next-problem}
 

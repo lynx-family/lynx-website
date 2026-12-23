@@ -6,7 +6,7 @@ import { Mermaid, NextSteps } from '@lynx';
 
 # Understanding UI Frameworks on Lynx
 
-If you maintain a frontend UI framework (such as Vue, Solid, Svelte, or Preact) or a custom domain-specific language (DSL), you already know how to build reactive state, components, and a reconciler. What changes on Lynx is not how your framework works internally—it is the **platform contract underneath your renderer**.
+If you maintain a frontend UI framework (such as Vue, Solid, Svelte, or Preact) or a custom UI domain-specific language (DSL), most of your reactive state, component model, and reconciler can stay as they are. What changes on Lynx is the **platform contract underneath your renderer**.
 
 > Looking to scaffold a new mobile or desktop app with native navigation instead? See [Build with an App Framework](/guide/start/build-with-app-framework) (Sparkling / Lynxtron). For a minimal direct Element PAPI app without a framework, see [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla).
 
@@ -53,12 +53,12 @@ That single trace explains every moving part of a Lynx framework adapter:
 - **A serialized patch protocol** carries tree mutations from BTS to MTS.
 - **An explicit commit (`flushElementTree`)** tells Lynx when in-memory Element PAPI mutations are ready for layout and paint.
 
-## Three browser assumptions Lynx breaks {#why-adapt}
+## Two more differences from a browser environment {#why-adapt}
 
-Beyond the two-thread split, two more platform differences shape your adapter:
+Beyond the two-thread split, two more platform differences shape how your adapter is structured:
 
-- **Native views and pre-encoded bundles instead of HTML + DOM**: Built-in elements (`view`, `text`, `image`, `scroll-view`) use dedicated Element PAPI constructors, mutations stay in memory until explicitly flushed, and the engine loads a single pre-encoded `.lynx.bundle` containing separate MTS/BTS scripts plus pre-parsed CSS.
-- **Embedded in a native host instead of an isolated browser tab**: Multiple pages can share one background JS context (`LynxGroup`) to save memory—so background code must bind to a page-scoped handle rather than globals. The host also pushes initial data, incremental/full-reset updates, and `GlobalProps`, and can **reload a page in place** without destroying the JS context.
+- **Native views and pre-encoded bundles instead of HTML + DOM**: Built-in elements (`view`, `text`, `image`, `scroll-view`) use dedicated Element PAPI constructors, mutations stay buffered in memory until explicitly flushed, and the engine loads a single pre-encoded `.lynx.bundle` containing separate MTS/BTS scripts plus pre-parsed CSS.
+- **Embedded in a native host instead of an isolated browser tab**: Multiple pages can share one background JS context (`LynxGroup`) to save memory, so background code binds to a page-scoped handle rather than globals. The host also pushes initial data, incremental or full-reset updates, and `GlobalProps`, and may **reload a page in place** without destroying the JS context.
 
 ## What stays in your framework vs. what you adapt {#framework-mapping}
 
