@@ -18,7 +18,7 @@ import { NextSteps } from '@lynx';
 
 宿主可以在不销毁 JS 上下文的前提下用新数据原地重载页面。双线程都会收到 `onReload`，且此时 `getInitData()` 已切换为新一轮的干净基准。
 
-:::warning 重载不会触发 `onDestroy`
+:::warning 重载不会触发 onDestroy
 由于 `onReload` 复用同一个 JS 上下文，**不会**调用 `onDestroy`。重新挂载前需要在后台线程卸载旧根实例，并在主线程清理旧节点，避免定时器、副作用与监听器跨重载堆积。
 :::
 
@@ -103,7 +103,7 @@ const mountRoot = (mountGeneration: number) =>
 | `onUpdateData`（`resetPageData: true`）  | 用 `data` 替换现有状态                        | `{ label: 'Updated' }`                                                          |
 | `onReload`                               | 卸载旧根实例，并用新 `getInitData()` 重新挂载 | 按重载载荷重建初始状态                                                          |
 
-:::warning 在主线程保留并透传宿主 `options`
+:::warning 在主线程保留并透传宿主 options
 宿主更新携带了内部序号与性能管线元数据（`nativeUpdateDataOrder`、`pipelineOptions`、`reloadTemplate`）。这是 Lynx 平台契约的要求：在主线程上，**即使 Diff 结果没有任何节点变更，也必须携带原始 `options` 调用 `flushElementTree(options)`**（如果框架采用异步合批，同样需要暂存并在最终 Flush 时透传）。空 Diff 提前返回或漏传 `options` 会导致宿主更新队列卡滞、性能指标缺失。
 :::
 

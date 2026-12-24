@@ -18,7 +18,7 @@ Because a Lynx page is embedded in a host rather than an isolated browser tab, y
 
 A host can reload a page in place with fresh data without destroying the JS context. Both threads receive `onReload`, and `getInitData()` already switches to the new round's clean baseline.
 
-:::warning Reload does not fire `onDestroy`
+:::warning Reload does not fire onDestroy
 Because `onReload` keeps the JS context alive, `onDestroy` does **not** run. Unmount the previous framework root on BTS and clear old nodes on MTS before remounting so timers, effects, and listeners do not accumulate across reloads.
 :::
 
@@ -103,7 +103,7 @@ When the host pushes new data to a live page, Lynx notifies **both** threads via
 | `onUpdateData` (`resetPageData: true`) | Replace framework state with `data`            | `{ label: 'Updated' }`                                                      |
 | `onReload`                             | Unmount and remount from fresh `getInitData()` | Fresh initial state from reload payload                                     |
 
-:::warning Preserve and forward host `options` on MTS
+:::warning Preserve and forward host options on MTS
 Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). This is a Lynx platform contract: on the main thread, you **must call `flushElementTree(options)` with the originating `options` even when your diff produces zero element changes** (and retain `options` if your scheduler flushes asynchronously). Returning early on an empty diff or omitting `options` can stall the host update queue and drop timing metrics.
 :::
 
