@@ -9,7 +9,7 @@ import { PackageManagerTabs, Steps } from '@theme';
 
 When getting started on Lynx, you do not need to build a custom compiler right away—the most practical first milestone is proving that **your existing UI framework can render and respond to interactions on Lynx**.
 
-The fastest path is **Stage 1 (BTS-driven rendering)**: keep your framework's reactivity, component instances, and custom renderer (such as Vue's `createRenderer` or React's `HostConfig`) on BTS, record host mutations as serialized patches, apply them with [Element PAPI](/api/engine/element-api) on MTS, and route element events back to BTS.
+The fastest **baseline implementation** is **BTS-driven rendering**: keep your framework's reactivity, component instances, and custom renderer (such as Vue's `createRenderer` or React's `HostConfig`) on BTS, record host mutations as serialized patches, apply them with [Element PAPI](/api/engine/element-api) on MTS, and route element events back to BTS.
 
 <Steps>
 
@@ -23,7 +23,22 @@ Add `@lynx-js/lynx-runtime` as a runtime dependency of your adapter package, and
 
 ### Define a minimal patch protocol {#step-2-patch-protocol}
 
-`@lynx-js/lynx-runtime` provides a raw message channel (`sendMessage` / `onMessage`) and leaves the patch format to your framework. Start with the five operations needed to build a view tree, set text and classes, and bind events (`0` is the page root):
+`@lynx-js/lynx-runtime` provides a raw message channel (`sendMessage` / `onMessage`) without dictating your payload shape. Even for the same sync-button update, a framework can express cross-thread updates in several ways:
+
+```ts
+// Pass state
+{ label: 'Syncing...' }
+
+// Pass compiled bindings
+{ binding: 0, value: 'Syncing...' }
+
+// Pass render operations
+{ op: 'setText', id: 2, value: 'Syncing...' }
+```
+
+What you send across threads depends on how your framework structures rendering. Compiler-driven frameworks can send dynamic binding values, and template-driven frameworks can send state directly. This guide sends render operations because that makes it straightforward to reuse an existing framework's custom renderer.
+
+In this architecture, we start with the five operations needed to build a view tree, set text and classes, and bind events (`0` is the page root):
 
 ```ts title="src/protocol.ts"
 export const PATCH_MESSAGE = 'framework:patch';
@@ -110,7 +125,7 @@ Keep three Lynx element basics in mind when translating Web renderer calls:
 
 ### Implement the MTS patch applier {#step-4-mts-adapter}
 
-In Stage 1, MTS only owns the `nodeId -> ElementRef` table, applies patches sent from BTS, and calls `flushElementTree()` after each batch. `onRenderPage` stays empty because BTS drives the initial render:
+In the baseline implementation, MTS only owns the `nodeId -> ElementRef` table, applies patches sent from BTS, and calls `flushElementTree()` after each batch. `onRenderPage` stays empty because BTS drives the initial render:
 
 ```ts title="src/mts-adapter.ts"
 import {
@@ -167,7 +182,7 @@ export function mountMainThreadAdapter(): void {
     }
   }
 
-  // Stage 1: BTS sends the initial tree after bootstrap.
+  // Baseline: BTS sends the initial tree after bootstrap.
   onRenderPage(() => {});
 
   onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
@@ -260,7 +275,7 @@ function insert(child: LogicalNode, parent: LogicalNode): void {
 
 With this layer in place, your framework continues to hold node references, maintain component relationships, and run diffs on BTS—it operates on logical nodes while MTS owns the real `ElementRef` instances by `id`. At the end of a render tick (for example via a microtask), flush `ops` through `onCommit(ops)` and reset the queue. Production renderers extend this with parent/child links, anchored inserts (`insertBefore`), and unmount cleanup required by the framework's host contract.
 
-### Configure dual-thread build and run the Stage 1 harness {#step-6-build-and-run}
+### Configure dual-thread build and run the baseline harness {#step-6-build-and-run}
 
 Configure `pluginLynx()` in `rsbuild.config.ts`, add a minimal `tsconfig.json` (which enables Rsbuild's TypeScript `.js` → `.ts` extension resolution), and declare the thread constants plus Rsbuild/Element PAPI types in `src/env.d.ts`:
 
@@ -350,7 +365,7 @@ export const backgroundApp: BackgroundApp = {
 
     const initialLabel = String(state.label ?? 'Tap to sync');
 
-    // Stage 1 (BTS-driven): emit the initial tree directly from BTS.
+    // Baseline (BTS-driven): emit the initial tree directly from BTS.
     onCommit([
       { op: 'create', id: 1, tag: 'view' },
       { op: 'class', id: 1, value: 'card' },
@@ -398,8 +413,8 @@ export const backgroundApp: BackgroundApp = {
 };
 ```
 
-:::info Stage 1 startup timing: `sendMessage` does not buffer early messages
-`sendMessage` does not buffer messages emitted before the peer registers `onMessage`, so Stage 1 relies on MTS registering `onMessage` synchronously during startup. If your Stage 1 framework targets hosts where BTS can emit before MTS finishes bootstrapping, add a lightweight ready handshake in your protocol—or advance to Stage 2 so MTS paints the first screen directly.
+:::info Startup timing: `sendMessage` does not buffer early messages
+`sendMessage` does not buffer messages emitted before the peer registers `onMessage`—this is a Lynx messaging constraint. When BTS drives the initial tree, MTS must register `onMessage` synchronously during startup. If your framework targets hosts where BTS can emit before MTS finishes bootstrapping, add a lightweight ready handshake in your protocol—or use the optional MTS first-screen optimization in the next guide.
 :::
 
 Run `npx tsc --noEmit` to type-check, then `npx rsbuild dev` (add [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) for a scannable QR code) or `npx rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`. Open the bundle in [Lynx Explorer](/guide/start/quick-start) or `<lynx-view>` on Web, then tap the button: it displays `Syncing...` and updates to `Synced (1)` once the background timer finishes. Reload the host page manually after editing code.

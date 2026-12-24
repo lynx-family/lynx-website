@@ -22,12 +22,12 @@ import { NextSteps } from '@lynx';
 由于 `onReload` 复用同一个 JS 上下文，**不会**调用 `onDestroy`。重新挂载前需要在后台线程卸载旧根实例，并在主线程清理旧节点，避免定时器、副作用与监听器跨重载堆积。
 :::
 
-把上面那个 200 ms 异步任务推演到底，会暴露出不同渲染阶段各自的重载问题：
+只要 BTS 会向 MTS 异步发送更新消息（无论传递的是状态、绑定值还是渲染操作），原地重载时都需要解决旧轮次更新与新页面的冲突。以本指南的渲染架构为例，不同首屏策略会面临各自的重载边界：
 
-- **第一阶段（BTS 驱动首屏）**：如果在 MTS `onReload` 中独立清空元素树，可能与 BTS 发来的重建补丁产生跨线程竞态；更稳妥的做法是由 BTS 单一拥有重置权。
-- **第二阶段（MTS 首屏）**：卸载旧根实例时的 `active = false` 只能阻止后续定时器再调用 `onCommit`，**但无法撤回已经发往主线程的在途消息**。由于商品 B 复用了节点 ID `2` 且 `page.isDestroyed()` 仍为 `false`，商品 A 残留的 `setText(id: 2, 'Synced (1)')` 仍会覆盖商品 B。
+- **基础实现（BTS 驱动首屏）**：如果在 MTS `onReload` 中独立清空元素树，可能与 BTS 发来的重建补丁产生跨线程竞态；更稳妥的做法是由 BTS 单一拥有重置权。
+- **启用 MTS 首屏优化时**：卸载旧根实例时的 `active = false` 只能阻止后续定时器再调用 `onCommit`，**但无法撤回已经发往主线程的在途消息**。由于商品 B 复用了节点 ID `2` 且 `page.isDestroyed()` 仍为 `false`，商品 A 残留的 `setText(id: 2, 'Synced (1)')` 仍会覆盖商品 B。
 
-下文代码示例以**第二阶段（MTS 首屏）**为主线，将 `src/protocol.ts` 从裸 `PatchOp[]` 演进为带轮次号的 `PatchBatch`：
+下文代码示例以**启用 MTS 首屏优化**为主线，将 `src/protocol.ts` 从裸 `PatchOp[]` 演进为带轮次号的 `PatchBatch`：
 
 ```ts title="src/protocol.ts"
 export const PATCH_MESSAGE = 'framework:patch';
@@ -82,13 +82,14 @@ const mountRoot = (mountGeneration: number) =>
   });
 ```
 
-:::tip 如果你的框架停留在第一阶段（BTS 驱动首屏）
-第一阶段不需要复制两套完整适配层，只需在上面代码的基础上调整三处：
+:::tip 如果你的框架停留在基础实现（BTS 驱动首屏）
+基础实现不需要复制两套完整适配层，只需在上面代码的基础上调整三处：
 
 1. **协议扩展**：在 `PatchOp` 中增加 `{ op: 'reset' }`（仍可复用 `PatchBatch.generation`）。
 2. **重载归属**：MTS `onReload` 不清空元素树、也不独立递增 `generation`，只透传 `flushElementTree(options)`；BTS `onReload` 负责卸载旧根实例、递增 `generation` 并重新挂载。
 3. **重建顺序**：重新挂载的 BTS 根实例在新轮次首批补丁开头附带 `{ op: 'reset' }`，随后发出新的建树操作；MTS 收到 `{ op: 'reset' }` 时清空 `root` 与 `nodes` 并将 `generation` 推进到 `batch.generation`，之后丢弃所有 `batch.generation < generation` 的旧补丁。这样无论双端 `onReload` 谁先到达，都不会产生跨线程竞态。
-   :::
+
+:::
 
 > **平台提示**：当前 Web `<lynx-view>` 的 `reload()` 会销毁并重建页面实例（走销毁流程而非原地 `onReload`），公开 `updateData()` 也未暴露 `resetPageData` 参数。请在原生宿主或专用宿主 mock 中验证 `resetPageData` 与原地 `onReload`。
 
@@ -103,7 +104,7 @@ const mountRoot = (mountGeneration: number) =>
 | `onReload`                               | 卸载旧根实例，并用新 `getInitData()` 重新挂载 | 按重载载荷重建初始状态                                                          |
 
 :::warning 在主线程保留并透传宿主 `options`
-宿主更新携带了内部序号与性能管线元数据（`nativeUpdateDataOrder`、`pipelineOptions`、`reloadTemplate`）。在主线程上，**即使 Diff 结果没有任何节点变更，也需要携带原始 `options` 调用 `flushElementTree(options)`**（如果框架采用异步合批，同样需要暂存并在最终 Flush 时透传）。空 Diff 提前返回或漏传 `options` 会导致宿主更新队列卡滞、性能指标缺失。
+宿主更新携带了内部序号与性能管线元数据（`nativeUpdateDataOrder`、`pipelineOptions`、`reloadTemplate`）。这是 Lynx 平台契约的要求：在主线程上，**即使 Diff 结果没有任何节点变更，也必须携带原始 `options` 调用 `flushElementTree(options)`**（如果框架采用异步合批，同样需要暂存并在最终 Flush 时透传）。空 Diff 提前返回或漏传 `options` 会导致宿主更新队列卡滞、性能指标缺失。
 :::
 
 > 如果你的框架对接虚拟回收列表容器 [`<list>`](/api/elements/built-in/list)，列表子项或子树局部刷新请直接调用 `__FlushElementTree(listNode, listOptions)`（`flushElementTree` 仅针对页面根节点）。
@@ -142,7 +143,7 @@ export function subscribeGlobalEvent(
 
 ## 完整可复制的双线程适配层 {#complete-adapters}
 
-展开下方折叠区可查看整合了第二阶段首屏、`PatchBatch` 轮次校验、宿主更新、`GlobalProps`、原地重载与双线程销毁清理的完整 `src/mts-adapter.ts` 与 `src/bts-adapter.ts`：
+展开下方折叠区可查看整合了 MTS 首屏优化、`PatchBatch` 轮次校验、宿主更新、`GlobalProps`、原地重载与双线程销毁清理的完整 `src/mts-adapter.ts` 与 `src/bts-adapter.ts`：
 
 <details>
 <summary>完整 <code>src/mts-adapter.ts</code> 与 <code>src/bts-adapter.ts</code></summary>

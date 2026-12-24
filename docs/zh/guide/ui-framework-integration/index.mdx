@@ -40,18 +40,18 @@ sequenceDiagram
   User->>MTS: 点击 <text> 元素
   MTS->>BTS: 通过 setEventHandler 路由 handlerId + event
   BTS->>BTS: 执行 sync()、更新 label、计算渲染差异
-  BTS->>MTS: 发送补丁操作：setText(2, "Syncing...")
-  MTS->>MTS: 查找 2 号真实元素、修改文本并 Flush
+  BTS->>MTS: 发送更新（例如 setText(2, "Syncing...")）
+  MTS->>MTS: 更新对应原生元素并调用 flushElementTree()
   MTS-->>User: 原生界面重绘
 `}
 </Mermaid>
 
-看清这条链路，Lynx 框架适配层的四个关键概念就自然浮现了：
+这条链路里，**Lynx 平台本身的要求**其实很精简：
 
-- **数字节点 ID**：让拿不到真实元素的 BTS 能够指代远端节点。
-- **事件注册表与字符串 `handlerId`**：让 MTS 把原生元素事件路由回 BTS 闭包。
-- **序列化补丁协议**：把 BTS 算出的树变更传给 MTS 执行。
-- **显式提交（`flushElementTree`）**：通知 Lynx 将内存中的 Element PAPI 修改提交给排版与绘制。
+- **双线程隔离与消息传递**：MTS 与 BTS 无法共享对象或闭包，只能通过序列化消息与事件路由协作。
+- **主线程独占 Element PAPI 与显式提交**：只有 MTS 能操作原生视图，且内存中的修改必须调用 `flushElementTree()` 才会提交排版与绘制。
+
+至于跨线程具体传递什么载荷（完整状态、编译期动态绑定值，还是渲染操作），以及如何索引元素，都由框架自己的架构决定。本指南会沿着**复用已有自定义渲染器**这条路径展开，并在关键设计分叉处说明其他可选思路。
 
 ## 与浏览器不同的另外两个前提 {#why-adapt}
 
@@ -62,7 +62,7 @@ sequenceDiagram
 
 ## 框架已有能力如何映射到 Lynx {#framework-mapping}
 
-在起步阶段采用**后台线程（BTS）驱动渲染**（无需编写编译器，最快让已有框架跑上 Lynx），框架的响应式系统、组件实例和 Reconciler 都可以完整保留在 BTS 上，只需替换宿主渲染器边界：
+以本指南起步采用的**基础实现（将现有自定义渲染器留在 BTS）**为例，框架的响应式系统、组件实例和 Reconciler 都可以完整保留在 BTS 上，我们只需替换最外层的宿主渲染器边界：
 
 | 框架已有的能力   | 在 Lynx 上如何适配                                                          |
 | ---------------- | --------------------------------------------------------------------------- |
@@ -103,8 +103,8 @@ flowchart TB
 
 接下来的四篇按问题逐层推进，每一篇都解决上一篇留下的真实问题：
 
-1. **[让你的框架运行在 Lynx 上](./run-your-framework)** — 保留现有自定义渲染器在 BTS，把宿主操作翻译为补丁并在 MTS 通过 Element PAPI 执行，配好最小双线程 Rsbuild 构建，跑通第一个 BTS 驱动的可运行产物。
-2. **[在主线程渲染首屏](./main-thread-first-screen)** — 消除等待 BTS 启动的首屏延迟：直接在 MTS 绘制首屏、从 BTS 认领已有树而不重复建节点，并理解单份源码双层编译与自定义 Rsbuild 插件的职责。
+1. **[让你的框架运行在 Lynx 上](./run-your-framework)** — 构建基础实现：将现有自定义渲染器留在 BTS，通过补丁驱动 MTS 的 Element PAPI，配好最小双线程 Rsbuild 构建，跑通第一个可运行产物。
+2. **[在主线程渲染首屏](./main-thread-first-screen)** — 可选的首屏优化：如果希望消除等待 BTS 启动的首屏延迟，让 MTS 直接绘制首屏、由 BTS 认领已有树，并了解如何用双层编译自动产出双线程代码。
 3. **[接入宿主生命周期与数据](./lifecycle-and-data)** — 让跑通的适配层经得起真实宿主驱动：原地重载（`onReload` 与 `generation` 隔离旧补丁）、宿主数据更新（`resetPageData` 与透传 `flushElementTree(options)`）、`GlobalProps`、可选全局事件与 `onDestroy` 清理。
 4. **[从原型走向生产](./production-guide)** — 按可执行的交付验收清单核对正确性、`LynxGroup` 隔离、主线程高频交互（`requestNextFlush`）、Lynx SDK 3.2+ 兼容性、性能管线与直调宿主原语陷阱。
 

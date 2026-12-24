@@ -40,18 +40,18 @@ sequenceDiagram
   User->>MTS: Taps <text> element
   MTS->>BTS: Routes handlerId + event via setEventHandler
   BTS->>BTS: Runs sync(), updates label, diffs tree
-  BTS->>MTS: Sends patch op: setText(2, "Syncing...")
-  MTS->>MTS: Looks up ElementRef #2, updates text, flushes
+  BTS->>MTS: Sends update (e.g. setText(2, "Syncing..."))
+  MTS->>MTS: Updates native element and calls flushElementTree()
   MTS-->>User: Native view repaints
 `}
 </Mermaid>
 
-That single trace explains every moving part of a Lynx framework adapter:
+Only two parts of that trace are **hard Lynx platform requirements**:
 
-- **Numeric node IDs** let BTS reference elements it cannot hold directly.
-- **An event registry + string `handlerId`** let MTS route element events back to BTS closures.
-- **A serialized patch protocol** carries tree mutations from BTS to MTS.
-- **An explicit commit (`flushElementTree`)** tells Lynx when in-memory Element PAPI mutations are ready for layout and paint.
+- **Two isolated threads communicating via messages**: MTS and BTS cannot share objects or closures; they coordinate through serialized messages and event routing.
+- **MTS-only Element PAPI with explicit commits**: Only MTS can mutate native views, and in-memory mutations must be committed with `flushElementTree()` before layout and paint.
+
+What you send across threads (full state, compiled dynamic bindings, or render operations) and how you address elements are framework design choices. This guide follows one concrete path—reusing an existing custom renderer on BTS—and calls out alternative choices at each key fork.
 
 ## Two more differences from a browser environment {#why-adapt}
 
@@ -62,7 +62,7 @@ Beyond the two-thread split, two more platform differences shape how your adapte
 
 ## What stays in your framework vs. what you adapt {#framework-mapping}
 
-When starting with **BTS-driven rendering** (the fastest way to run an existing framework on Lynx without writing a custom compiler), your reactivity system, component tree, and reconciler stay intact on BTS—you only replace the host-renderer boundary:
+In the **baseline implementation** used in this guide (keeping an existing custom renderer on BTS), your reactivity system, component tree, and reconciler stay intact on BTS—we only replace the host-renderer boundary:
 
 | Existing framework capability | How your Lynx adapter implements it                                                |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
@@ -103,8 +103,8 @@ flowchart TB
 
 Each guide solves the real problem left by the previous one:
 
-1. **[Run Your Framework on Lynx](./run-your-framework)** — Reuse your existing custom renderer on BTS, bridge host ops to MTS over Element PAPI, configure a minimal dual-thread Rsbuild setup, and run your first working BTS-driven bundle.
-2. **[Render the First Screen on the Main Thread](./main-thread-first-screen)** — Eliminate waiting for BTS boot by painting the first screen directly on MTS, adopt that tree from BTS without duplicate nodes, and see how single-source compilers and custom Rsbuild plugins automate both threads.
+1. **[Run Your Framework on Lynx](./run-your-framework)** — Build the baseline implementation: keep your existing custom renderer on BTS, bridge host ops to MTS over Element PAPI, configure a minimal dual-thread Rsbuild setup, and run your first working bundle.
+2. **[Render the First Screen on the Main Thread](./main-thread-first-screen)** — Optional first-screen optimization: eliminate waiting for BTS boot by painting the first screen directly on MTS, adopt that tree from BTS without duplicate nodes, and see how single-source dual-layer compilation automates both threads.
 3. **[Integrate Host Lifecycle and Data](./lifecycle-and-data)** — Make your adapter hold up under real native hosts: in-place reloads (`onReload` and stale patch isolation via `generation`), host updates (`resetPageData` and `flushElementTree(options)`), `GlobalProps`, optional global events, and `onDestroy` teardown.
 4. **[From Prototype to Production](./production-guide)** — Verify your adapter with a concrete delivery checklist covering correctness, `LynxGroup` isolation, main-thread interactions (`requestNextFlush`), Lynx SDK 3.2+ compatibility, performance pipelines, and direct host API caveats.
 

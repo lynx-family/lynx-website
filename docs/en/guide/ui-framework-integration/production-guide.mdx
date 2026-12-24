@@ -34,7 +34,7 @@ You can verify most of the checklist above headlessly in Node.js with Vitest or 
 
 Before shipping, check two performance questions:
 
-1. **Does first screen wait for BTS boot?** For latency-sensitive pages, enable [Stage 2 MTS first-screen rendering](./main-thread-first-screen) so users see the initial tree immediately while BTS initializes in parallel.
+1. **Does first screen wait for BTS boot?** For latency-sensitive pages, enable the [optional MTS first-screen optimization](./main-thread-first-screen) so users see the initial tree immediately while BTS initializes in parallel.
 2. **Do high-frequency interactions cross threads?** Standard clicks and form updates belong on BTS, while scroll, drag, gesture, and animation loops should stay on MTS so they do not wait on cross-thread serialization.
 
 ### Choosing an event-routing strategy {#event-strategies}
@@ -148,10 +148,10 @@ Keep three platform quirks in mind when calling them directly:
 
 Across the full page lifecycle—from startup and steady-state updates to reload and teardown—keeping a crisp boundary between the Lynx runtime layer and your framework adapter keeps maintenance predictable:
 
-| Layer                                        | Responsibilities                                                                                                                                                                                                                                                  |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`@lynx-js/lynx-runtime` + `pluginLynx()`** | Dual-thread bundle splitting, `LynxGroup` per-page `bindPage()` isolation, normalized lifecycle/data/event/messaging hooks, cross-version capability fallback (such as MTS `onDestroy` on 3.2–3.3), and pipeline/flush helpers.                                   |
-| **Your framework adapter**                   | Component model, patch protocol, and MTS node registry; Stage 2 first-screen alignment and optional compiler plugin; **retaining and forwarding host `options` to `flushElementTree(options)`**; reload `generation` guards and framework cleanup on `onDestroy`. |
+| Layer                                        | Responsibilities                                                                                                                                                                                                                                                                                        |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`@lynx-js/lynx-runtime` + `pluginLynx()`** | Dual-thread bundle splitting, `LynxGroup` per-page `bindPage()` isolation, normalized lifecycle/data/event/messaging hooks, cross-version capability fallback (such as MTS `onDestroy` on 3.2–3.3), and pipeline/flush helpers.                                                                         |
+| **Your framework adapter**                   | Your cross-thread rendering architecture and payload format (e.g. node registry or state sync), optional MTS first-screen optimization and compiler plugin, **retaining and forwarding host `options` to `flushElementTree(options)`**, reload generation guards, and framework cleanup on `onDestroy`. |
 
 When you are ready to go deeper, revisit [single-source dual-layer compilation](./main-thread-first-screen#dual-layer-compilation) or the [Element PAPI Reference](/api/engine/element-api).
 

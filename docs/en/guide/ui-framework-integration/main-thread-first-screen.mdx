@@ -2,18 +2,13 @@
 description: 'Paint the first screen on MTS without waiting for BTS, adopt the initial tree from BTS, and automate dual-thread builds with a custom Rsbuild plugin.'
 ---
 
-import { Mermaid, NextSteps } from '@lynx';
+import { NextSteps } from '@lynx';
 
 # Render the First Screen on the Main Thread
 
-In [Run Your Framework on Lynx](./run-your-framework), your framework already renders and responds to interactions with zero compiler work. The remaining bottleneck is startup latency: nothing appears on screen until the background thread boots, initializes your framework, and sends the first `PatchOp[]` batch to MTS.
+After finishing the baseline implementation in [Run Your Framework on Lynx](./run-your-framework), your framework renders and responds to interactions with zero compiler work. The remaining trade-off is startup latency: nothing appears on screen until the background thread boots, initializes your framework, and sends the first `PatchOp[]` batch to MTS.
 
-Lynx's dual-thread architecture solves this with **Stage 2 (MTS first screen + BTS adoption)**: MTS paints the initial element tree directly inside `onRenderPage`, and BTS adopts that tree once it finishes booting.
-
-| Stage                                        | How initial render works                                                                                                                     | Trade-off                                                                                                         |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **Stage 1: BTS-driven initial render**       | `onRenderPage` stays empty; BTS runs your existing custom renderer and emits the initial `PatchOp[]`.                                        | Zero compiler work and no cross-thread tree alignment; first screen waits for BTS bootstrap.                      |
-| **Stage 2: MTS first screen + BTS adoption** | MTS paints the first screen inside `onRenderPage` using deterministic IDs; BTS adopts those IDs and binds event handlers without rebuilding. | Paints the first screen immediately without waiting for BTS (used by ReactLynx and Vue Lynx); requires alignment. |
+If first-screen latency matters for your apps, you can add an **optional first-screen optimization**: have MTS paint the initial element tree directly inside `onRenderPage`, then let BTS take over subsequent updates once it boots (the model used by ReactLynx and Vue Lynx). If minimizing compiler complexity matters more, staying on the baseline BTS-driven path is completely valid.
 
 ## 1. Paint the initial tree on MTS (`onRenderPage`) {#mts-first-screen}
 
@@ -131,38 +126,20 @@ if (__MAIN_THREAD__) {
 
 ## 2. Adopt the initial tree on BTS without duplicate nodes {#bts-adoption}
 
-Once MTS has painted the first screen, the natural question for a framework author is: **when my framework runs its initial render on BTS, it still calls `createElement`, `insert`, and event hooks—how should those callbacks behave so we do not mount a duplicate tree?**
+Because we chose to run the full framework renderer on BTS, painting the first screen early on MTS introduces a synchronization step: when your framework runs its first render on BTS, it still invokes `createElement`, `insert`, and event hooks, which would otherwise mount a duplicate tree. **If your framework keeps view ownership entirely on MTS and uses BTS only for state, you can skip this adoption step.**
 
-Comparing Stage 1 and Stage 2 at the renderer host-callback layer makes the adoption mechanism clear:
+In this rendering architecture, comparing the baseline implementation with the MTS first-screen path at the host-callback layer makes the adoption mechanics clear:
 
-| Render action                   | Stage 1 (BTS-driven)          | Stage 2 initial render (BTS adoption)                        |
+| Render action                   | Baseline (BTS-driven)         | Initial render with MTS first screen (BTS adoption)          |
 | ------------------------------- | ----------------------------- | ------------------------------------------------------------ |
 | **Create component instance**   | Normal creation               | Normal creation                                              |
-| **Create logical node**         | Allocate a new ID             | Bind to the existing deterministic ID                        |
+| **Create logical node**         | Allocate a new ID             | Link to the ID of the element already created on MTS         |
 | **Create native element**       | Queue a `create` patch        | Reuse the element already created on MTS (skip `create`)     |
 | **Link parent and child**       | Queue an `append` patch       | Link logical nodes on BTS without re-emitting `append`       |
 | **Register event handler**      | Allocate and emit `handlerId` | Register closure under the matching first-screen `handlerId` |
 | **Subsequent reactive updates** | Emit patch batches            | Emit patch batches                                           |
 
-**The core idea is straightforward**: BTS still builds your framework's own component tree and logical node tree, while reusing the native element creation that MTS already finished. Once adoption completes, all subsequent reactive updates follow the exact same patch path as Stage 1:
-
-<Mermaid title="How Renderer Host Callbacks Diverge on Initial Render and Reconverge on Updates">
-  {`
-flowchart TB
-  FW["Your Framework (Reactivity / Components / Diff)"]
-  CB["Renderer Host Callbacks"]
-  S1["Stage 1 Initial Render: allocate IDs and emit create / append"]
-  S2["Stage 2 Initial Render: build logical nodes, align existing IDs, skip native creation"]
-  Patch["Subsequent Reactive Updates: emit unified patch batches"]
-  MTS["MTS applies patches and flushes"]
-  FW --> CB
-  CB --> S1
-  CB --> S2
-  S1 --> Patch
-  S2 --> Patch
-  Patch --> MTS
-`}
-</Mermaid>
+**The core idea is straightforward**: BTS still builds your framework's own component tree and logical node tree, while reusing the native element creation that MTS already finished. Once adoption completes, all subsequent reactive updates flow through the exact same patch path as the baseline implementation.
 
 In our minimal sync-button harness, `src/app.bts.ts` skips the initial `create` / `append` batch on mount, adopting node `2` and registering the `'h_sync'` handler directly:
 
@@ -215,16 +192,16 @@ export const backgroundApp: BackgroundApp = {
 
 ## 3. Keeping dynamic trees and initial data aligned {#tree-alignment}
 
-Hardcoding IDs `1` and `2` works for a two-node smoke test, but real apps contain conditionals, loops, and nested components. Moving a real framework to Stage 2 requires two guarantees:
+Hardcoding IDs `1` and `2` works for a two-node smoke test, but real apps contain conditionals, loops, and nested components. To reuse elements that MTS has already painted, your adapter needs to solve two alignment problems:
 
-1. **Deterministic IDs across both threads**: MTS and BTS need to assign identical IDs (and `handlerId` conventions) to the same logical nodes during the first render so BTS diffs target the exact elements MTS already mounted.
-2. **Consistent initial data normalization**: On MTS, `getInitData()` holds the host-delivered payload; on BTS, `page.getInitData()` overlays host `initData` onto any static bundle defaults. If your framework uses static bundle defaults, apply the same normalization on both threads before evaluating conditionals or lists.
+1. **Align node identity across threads**: Both threads need to agree on which logical node maps to which mounted native element. You can establish this through deterministic compile-time IDs (and `handlerId` conventions), or by passing initial-tree metadata at runtime to build a mapping. To keep the example concise, this guide uses deterministic IDs.
+2. **Keep initial data normalization consistent**: On MTS, `getInitData()` holds the host-delivered payload; on BTS, `page.getInitData()` overlays host `initData` onto any static bundle defaults. If your framework uses static bundle defaults, apply the same normalization on both threads before evaluating conditionals or lists.
 
 ## 4. From hand-split files to single-source dual-layer compilation {#dual-layer-compilation}
 
-Splitting `app.mts.ts` and `app.bts.ts` by hand is convenient for prototyping, while in a real framework app authors expect to maintain **one component file** (SFC, JSX, or DSL) and let your compiler generate both threads automatically so IDs and structure stay aligned by construction.
+Splitting `app.mts.ts` and `app.bts.ts` by hand is convenient for prototyping, while in a real framework app authors expect to maintain **one component file** (SFC, JSX, or DSL) and let your compiler generate both threads automatically so node identities and structure stay aligned by construction.
 
-Both `pluginLynx()` (for direct entries) and [`pluginReactLynx()`](/api/packages/react-rsbuild-plugin) (for ReactLynx) rely on the same Rspack dual-layer pipeline under the hood:
+If your framework builds on this guide's Rsbuild pipeline, both `pluginLynx()` (for direct entries) and [`pluginReactLynx()`](/api/packages/react-rsbuild-plugin) (for ReactLynx) rely on the same Rspack dual-layer pipeline under the hood:
 
 1. **Duplicate each page entry into two Rspack layers (`entry.layer`)**: The same user entry is registered twice—once under a main-thread layer and once under a background-thread layer—producing two isolated module graphs (`main-thread.js` and `background.js`).
 2. **Dispatch thread-specific transforms via `issuerLayer`**: Loader rules match `issuerLayer(MAIN_THREAD)` vs. `issuerLayer(BACKGROUND)`. Your framework compiler transforms the same component file into a lightweight first-screen template on the MTS layer and a reactive component module on the BTS layer (or injects `__MAIN_THREAD__` / `__BACKGROUND__` macros with dead-code elimination).
@@ -240,7 +217,7 @@ Both `pluginLynx()` (for direct entries) and [`pluginReactLynx()`](/api/packages
 
 ## What's next: surviving real native hosts {#next-problem}
 
-Whether you stay on Stage 1 or adopt Stage 2, your adapter now renders and handles user interactions—including the 200 ms async `setTimeout` inside `app.bts.ts`. Next, we see what happens when a real native host updates data, switches `GlobalProps`, reloads the page in place mid-request, or destroys the page.
+Whether you stay on the baseline implementation or enable the MTS first-screen optimization, your adapter now renders and handles user interactions—including the 200 ms async `setTimeout` inside `app.bts.ts`. Next, we see what happens when a real native host updates data, switches `GlobalProps`, reloads the page in place mid-request, or destroys the page.
 
 <NextSteps.Root>
   <NextSteps.Step

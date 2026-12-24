@@ -9,7 +9,7 @@ import { PackageManagerTabs, Steps } from '@theme';
 
 接入 Lynx 时，可以先不用急着写编译器——更务实的起点是先验证：**现有的 UI 框架能否在 Lynx 上正常渲染并响应交互。**
 
-最快落地的路线是**第一阶段（BTS 驱动渲染）**：把框架的响应式系统、组件实例与自定义渲染器（如 Vue `createRenderer` 或 React `HostConfig`）完整留在后台线程（BTS），把宿主操作录成序列化补丁发给主线程（MTS）通过 [Element PAPI](/api/engine/element-api) 执行，再把元素事件路由回 BTS。
+最快落地的**基础实现**是 **BTS 驱动渲染**：把框架的响应式系统、组件实例与自定义渲染器（如 Vue `createRenderer` 或 React `HostConfig`）完整留在后台线程（BTS），将宿主操作记录为序列化补丁发给主线程（MTS）通过 [Element PAPI](/api/engine/element-api) 执行，再把元素事件路由回 BTS。
 
 <Steps>
 
@@ -23,7 +23,22 @@ import { PackageManagerTabs, Steps } from '@theme';
 
 ### 定义最小补丁协议 {#step-2-patch-protocol}
 
-`@lynx-js/lynx-runtime` 只提供原始消息通道（`sendMessage` / `onMessage`），补丁格式由框架自己定义。先定义建树、更新文本/类名与绑定事件所需的 5 种操作（`0` 代表页面根节点）：
+`@lynx-js/lynx-runtime` 只提供原始消息通道（`sendMessage` / `onMessage`），并不规定跨线程载荷的格式。同样是点击同步按钮触发一次 UI 更新，跨线程可以有不同的表达方式：
+
+```ts
+// 传递状态
+{ label: 'Syncing...' }
+
+// 传递绑定值
+{ binding: 0, value: 'Syncing...' }
+
+// 传递渲染操作
+{ op: 'setText', id: 2, value: 'Syncing...' }
+```
+
+跨线程传输什么，取决于你的框架如何组织渲染。编译驱动的框架可以传递动态绑定值，模板驱动的框架可以直接传递状态。本指南选择传递渲染操作，因为这种方式便于复用已有框架的自定义渲染器。
+
+在这套渲染架构中，我们先定义建树、更新文本/类名与绑定事件所需的 5 种操作（`0` 代表页面根节点）：
 
 ```ts title="src/protocol.ts"
 export const PATCH_MESSAGE = 'framework:patch';
@@ -40,7 +55,7 @@ export type PatchOp =
 
 ### 将最小宿主操作映射到 Element PAPI {#step-3-host-ops}
 
-主线程通过 Element PAPI 创建并修改原生视图。与浏览器的 `document.createElement(tag)` 不同，**内置 Lynx 元素（`view`、`text`、`image`、`scroll-view`）有各自的专用构造器**，其余标签则通过 `__CreateElement(tag, pageId)` 创建。每个子元素创建时都需要传入所属组件的唯一 ID（在这个起步模型中统一使用根页面 `pageId`）：
+主线程通过 Element PAPI 创建并修改原生视图。与浏览器的 `document.createElement(tag)` 不同，**内置 Lynx 元素（`view`、`text`、`image`、`scroll-view`）必须调用各自的专用构造器**，其余标签则通过 `__CreateElement(tag, pageId)` 创建。每个子元素创建时都需要传入所属组件的唯一 ID（在这个起步模型中统一使用根页面 `pageId`）：
 
 ```ts title="src/host-ops.ts"
 import type { ElementRef } from '@lynx-js/type-element-api';
@@ -110,7 +125,7 @@ export function bindBackgroundEvent(
 
 ### 实现主线程补丁执行器 {#step-4-mts-adapter}
 
-在第一阶段，MTS 只需维护 `nodeId -> ElementRef` 映射表，消费后台发来的补丁并在每批应用后调用 `flushElementTree()`。由于首屏由 BTS 驱动，`onRenderPage` 暂时留空：
+在基础实现中，MTS 只需维护 `nodeId -> ElementRef` 映射表，消费后台发来的补丁并在每批应用后调用 `flushElementTree()`。因为首屏由 BTS 驱动，`onRenderPage` 暂时留空：
 
 ```ts title="src/mts-adapter.ts"
 import {
@@ -167,7 +182,7 @@ export function mountMainThreadAdapter(): void {
     }
   }
 
-  // 第一阶段：首屏元素树由 BTS 启动后通过补丁发出。
+  // 基础实现：首屏元素树由 BTS 启动后通过补丁发出。
   onRenderPage(() => {});
 
   onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
@@ -260,7 +275,7 @@ function insert(child: LogicalNode, parent: LogicalNode): void {
 
 这样，框架在 BTS 上仍然可以正常持有节点引用、维护组件关系并执行 Diff——它操作的是轻量的**逻辑节点**，对应的真实 `ElementRef` 由 MTS 按 `id` 托管。一次渲染提交结束时（例如在微任务中），将攒好的 `ops` 传给 `onCommit(ops)` 批量发出并清空队列即可。真实框架渲染器还会按自身契约补充父子指针、锚点插入（`insertBefore`）与卸载清理等宿主操作。
 
-### 配置最小双线程构建并运行第一阶段示例 {#step-6-build-and-run}
+### 配置最小双线程构建并运行基础示例 {#step-6-build-and-run}
 
 在 `rsbuild.config.ts` 中启用 `pluginLynx()`，添加最小 `tsconfig.json`（Rsbuild 会据此启用 TypeScript 的 `.js` → `.ts` 扩展名映射），并在 `src/env.d.ts` 中声明线程宏和 Rsbuild / Element PAPI 类型：
 
@@ -350,7 +365,7 @@ export const backgroundApp: BackgroundApp = {
 
     const initialLabel = String(state.label ?? 'Tap to sync');
 
-    // 第一阶段（BTS 驱动）：直接由 BTS 发出首屏视图树。
+    // 基础实现（BTS 驱动）：直接由 BTS 发出首屏视图树。
     onCommit([
       { op: 'create', id: 1, tag: 'view' },
       { op: 'class', id: 1, value: 'card' },
@@ -398,8 +413,8 @@ export const backgroundApp: BackgroundApp = {
 };
 ```
 
-:::info 第一阶段首屏发送时机：`sendMessage` 不做启动缓冲
-`sendMessage` 不会缓存对端注册 `onMessage` 之前发出的消息，因此首屏由 BTS 发出时，需要确保 MTS 在启动期同步完成了 `onMessage` 注册。如果第一阶段框架运行在 BTS 可能早于 MTS 就绪的宿主上，可以在协议中补一次轻量就绪握手，或者演进到下一篇由 MTS 直接绘制首屏。
+:::info 启动发送时机：`sendMessage` 不做启动缓冲
+`sendMessage` 不会缓存对端注册 `onMessage` 之前发出的消息，这是 Lynx 跨线程通道的基础约束。采用 BTS 驱动首屏时，必须确保 MTS 在启动期同步完成了 `onMessage` 注册；如果你的框架运行在 BTS 可能早于 MTS 就绪的宿主上，可以在协议中补一次轻量就绪握手，或者采用下一篇的可选首屏优化，由 MTS 直接绘制首屏。
 :::
 
 先运行 `npx tsc --noEmit` 做类型检查，再运行 `npx rsbuild dev`（可添加 [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) 生成扫码预览二维码）或 `npx rsbuild build` 产出 `dist/main.lynx.bundle` 与 `dist/main.web.bundle`。在 [Lynx Explorer](/guide/start/quick-start) 或 Web `<lynx-view>` 中加载并点击按钮：页面会先显示 `Syncing...`，200 ms 后更新为 `Synced (1)`。改动代码重建后请手动刷新宿主页面。

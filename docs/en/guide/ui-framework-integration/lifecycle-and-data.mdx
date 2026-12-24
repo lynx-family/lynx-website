@@ -22,12 +22,12 @@ A host can reload a page in place with fresh data without destroying the JS cont
 Because `onReload` keeps the JS context alive, `onDestroy` does **not** run. Unmount the previous framework root on BTS and clear old nodes on MTS before remounting so timers, effects, and listeners do not accumulate across reloads.
 :::
 
-Handling that 200 ms async task cleanly reveals two reload considerations depending on your rendering stage:
+Whenever BTS sends asynchronous updates to MTS—whether state, bindings, or render operations—an in-place reload needs a way to keep stale updates from mutating the new page. In this guide's rendering architecture, the reload details depend on which thread owns the first screen:
 
-- **Stage 1 (BTS-driven first screen)**: Clearing the element tree independently inside MTS `onReload` can race with the rebuilt patch batch sent from BTS, so BTS should keep single ownership of tree resets.
-- **Stage 2 (MTS first screen)**: Setting `active = false` during `root.unmount()` stops future timers from calling `onCommit`, **but cannot retract a message already in flight across threads**. Because Product B reuses node ID `2` and `page.isDestroyed()` stays `false`, an in-flight `setText(id: 2, 'Synced (1)')` from Product A can still overwrite Product B.
+- **Baseline (BTS-driven first screen)**: Clearing the element tree independently inside MTS `onReload` can race with the rebuilt patch batch sent from BTS, so BTS should keep single ownership of tree resets.
+- **With MTS first-screen optimization**: Setting `active = false` during `root.unmount()` stops future timers from calling `onCommit`, **but cannot retract a message already in flight across threads**. Because Product B reuses node ID `2` and `page.isDestroyed()` stays `false`, an in-flight `setText(id: 2, 'Synced (1)')` from Product A can still overwrite Product B.
 
-The code examples below follow **Stage 2 (MTS first screen)**, evolving `src/protocol.ts` from a bare `PatchOp[]` to a generation-tagged `PatchBatch`:
+The code examples below follow the **MTS first-screen optimization**, evolving `src/protocol.ts` from a bare `PatchOp[]` to a generation-tagged `PatchBatch`:
 
 ```ts title="src/protocol.ts"
 export const PATCH_MESSAGE = 'framework:patch';
@@ -82,13 +82,14 @@ const mountRoot = (mountGeneration: number) =>
   });
 ```
 
-:::tip Staying on Stage 1 (BTS-driven rendering)?
-You do not need a separate adapter architecture for Stage 1—just adjust three details relative to the Stage 2 code above:
+:::tip Staying on the baseline (BTS-driven) path?
+You do not need a separate adapter architecture for the baseline path—just adjust three details relative to the code above:
 
 1. **Protocol**: Add `{ op: 'reset' }` to `PatchOp` (while keeping `PatchBatch.generation`).
 2. **Reload ownership**: Keep MTS `onReload` limited to forwarding `flushElementTree(options)` without clearing the tree or incrementing `generation` on its own; let BTS `onReload` unmount the previous root, increment `generation`, and remount.
 3. **Rebuild order**: Have the remounted BTS root prepend `{ op: 'reset' }` ahead of its fresh initial ops under the new `generation`. When MTS applies `{ op: 'reset' }`, it clears `root` and `nodes`, advances its `generation` to `batch.generation`, and drops any subsequent batch with `batch.generation < generation`—staying race-free regardless of which thread runs `onReload` first.
-   :::
+
+:::
 
 > **Platform note**: Current Web `<lynx-view>` `reload()` destroys and recreates the page instance (triggering teardown rather than in-place `onReload`), and its public `updateData()` does not expose `resetPageData`. Verify `resetPageData` and in-place `onReload` on Native hosts or dedicated host mocks.
 
@@ -103,7 +104,7 @@ When the host pushes new data to a live page, Lynx notifies **both** threads via
 | `onReload`                             | Unmount and remount from fresh `getInitData()` | Fresh initial state from reload payload                                     |
 
 :::warning Preserve and forward host `options` on MTS
-Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). On the main thread, **call `flushElementTree(options)` with the originating `options` even when your diff produces zero element changes** (and retain `options` if your scheduler flushes asynchronously). Returning early on an empty diff or omitting `options` can stall the host update queue and drop timing metrics.
+Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). This is a Lynx platform contract: on the main thread, you **must call `flushElementTree(options)` with the originating `options` even when your diff produces zero element changes** (and retain `options` if your scheduler flushes asynchronously). Returning early on an empty diff or omitting `options` can stall the host update queue and drop timing metrics.
 :::
 
 > For virtualized [`<list>`](/api/elements/built-in/list) recycling containers, use `__FlushElementTree(listNode, listOptions)` directly for local item or subtree flushes (`flushElementTree` targets the page root only).
@@ -142,7 +143,7 @@ export function subscribeGlobalEvent(
 
 ## Complete copy-ready adapters {#complete-adapters}
 
-Expand below for the complete `src/mts-adapter.ts` and `src/bts-adapter.ts` combining Stage 2 first screen, `PatchBatch` generation guards, host updates, `GlobalProps`, in-place reloads, and teardown on both threads:
+Expand below for the complete `src/mts-adapter.ts` and `src/bts-adapter.ts` combining MTS first-screen rendering, `PatchBatch` generation guards, host updates, `GlobalProps`, in-place reloads, and teardown on both threads:
 
 <details>
 <summary>Complete <code>src/mts-adapter.ts</code> and <code>src/bts-adapter.ts</code></summary>
