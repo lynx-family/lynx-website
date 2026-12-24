@@ -60,6 +60,8 @@ test('shared hook imports retain OSS identity across runtime mounts', async (t) 
     '@theme': ['./host/theme/index.ts'],
     '@theme/*': ['./host/theme/*', './node_modules/@rspress/core/dist/theme/*'],
   };
+  const componentProbe = 'oss-source/components/relocation-probe.ts';
+  const themeProbe = 'theme-source/theme/hooks/relocation-probe.ts';
   write(
     'tsconfig.json',
     JSON.stringify({
@@ -73,30 +75,42 @@ test('shared hook imports retain OSS identity across runtime mounts', async (t) 
         skipLibCheck: true,
         paths,
       },
-      include: ['oss-source/hooks/*.ts', 'theme-source/theme/hooks/*.ts'],
+      include: ['oss-source/hooks/*.ts', componentProbe, themeProbe],
     }),
-  );
-  cpSync(
-    path.join(repository, 'src/hooks'),
-    path.join(cwd, 'oss-source/hooks'),
-    {
-      recursive: true,
-    },
   );
   // The consuming site owns translation content at its repository root.
   cpSync(path.join(repository, 'i18n.json'), path.join(cwd, 'i18n.json'));
-  mkdirSync(path.join(cwd, 'oss-source/lib'));
-  cpSync(
-    path.join(repository, 'src/lib/utils.ts'),
-    path.join(cwd, 'oss-source/lib/utils.ts'),
+  const themeHelper = 'theme-source/theme/utils/relocation-value.ts';
+  write(
+    'fixture/src/components/relocation-probe.ts',
+    [
+      "import { useIfMobile } from '../hooks/use-if-mobile';",
+      'export const useCompactLayout = () => useIfMobile();',
+    ].join('\n'),
   );
-  cpSync(
-    path.join(repository, 'theme/hooks'),
-    path.join(cwd, 'theme-source/theme/hooks'),
-    {
+  write(
+    'fixture/theme/utils/relocation-value.ts',
+    'export type Value = string; export const value: Value = "oss";',
+  );
+  write(
+    'fixture/theme/hooks/relocation-probe.ts',
+    [
+      "import { useIfMobile } from '@/hooks/use-if-mobile';",
+      "import { BLOG_BASE } from '@route-config';",
+      "import { value, type Value } from '../utils/relocation-value';",
+      'export const useValue = (): Value => useIfMobile() ? value : BLOG_BASE;',
+    ].join('\n'),
+  );
+  // Relocate the probes and the real callers as downstream does: src and
+  // theme move independently, each as an intact tree.
+  for (const origin of [repository, path.join(cwd, 'fixture')]) {
+    cpSync(path.join(origin, 'src'), path.join(cwd, 'oss-source'), {
       recursive: true,
-    },
-  );
+    });
+    cpSync(path.join(origin, 'theme'), path.join(cwd, 'theme-source/theme'), {
+      recursive: true,
+    });
+  }
 
   const shared = await loadContracts();
   const mounts: Record<string, string> = {
@@ -128,31 +142,29 @@ test('shared hook imports retain OSS identity across runtime mounts', async (t) 
     ],
   };
 
-  // Keep src intact while relocating it independently of theme. Read actual
-  // component requests so changes to their import spelling are exercised.
+  // Only shared-hook requests must retain OSS hook identity. Other theme
+  // dependencies need not resolve to src/hooks.
   const records: ImportRecord[] = [];
-  for (const [root, mount, sourceArea] of [
-    ['src/components', 'oss-source/components', 'oss-components'],
-    ['theme', 'theme-source/theme', 'oss-theme'],
+  for (const [mount, sourceArea] of [
+    ['oss-source/components', 'oss-components'],
+    ['theme-source/theme', 'oss-theme'],
   ] as const) {
-    for (const entry of readdirSync(path.join(repository, root), {
+    for (const entry of readdirSync(path.join(cwd, mount), {
       recursive: true,
       encoding: 'utf8',
     })) {
       if (!/\.[jt]sx?$/.test(entry)) continue;
-      // The complete theme hooks tree is collected below.
-      if (root === 'theme' && entry.startsWith('hooks/')) continue;
-      const content = readFileSync(path.join(repository, root, entry), 'utf8');
+      const importer = `${mount}/${entry}`;
+      const content = readFileSync(path.join(cwd, importer), 'utf8');
       const imports = parseImports(entry, content).filter(
         (record) =>
+          /^@\/hooks(?:\/|$)/.test(record.specifier) ||
           /(?:^|\/)use-(?:if-mobile|fix-dark)$/.test(record.specifier) ||
           record.bindings.some(({ name }) =>
             ['useIfMobile', 'useFixDark'].includes(name),
           ),
       );
       if (!imports.length) continue;
-      const importer = `${mount}/${entry}`;
-      write(importer, content);
       records.push(
         ...imports.map((record) => ({
           ...record,
@@ -165,29 +177,24 @@ test('shared hook imports retain OSS identity across runtime mounts', async (t) 
       );
     }
   }
-  assert.ok(records.length > 0);
-  for (const entry of readdirSync(path.join(cwd, 'theme-source/theme/hooks'))) {
-    const importer = `theme-source/theme/hooks/${entry}`;
-    records.push(
-      ...parseImports(importer, readFileSync(path.join(cwd, importer), 'utf8'))
-        .filter(
-          (record) =>
-            !['react', '@rspress/core/runtime'].includes(record.specifier),
-        )
-        .map((record) => ({
-          ...record,
-          importer,
-          sourceArea: 'oss-theme',
-          owner: 'lynx-website' as const,
-          role: 'authoritative' as const,
-          boundary: 'runtime' as const,
-        })),
-    );
-  }
-  const themeImporter = records.find(
-    (record) => record.sourceArea === 'oss-theme',
-  )?.importer;
-  assert.ok(themeImporter);
+  const componentImports = records.filter(
+    (record) => record.sourceArea === 'oss-components',
+  );
+  assert.ok(
+    componentImports.some(
+      (record) =>
+        record.importer === componentProbe &&
+        record.specifier === '../hooks/use-if-mobile',
+    ),
+    'Missing component probe import: ../hooks/use-if-mobile',
+  );
+  const themeImport = records.find(
+    (record) =>
+      record.sourceArea === 'oss-theme' &&
+      record.importer === themeProbe &&
+      record.specifier === '@/hooks/use-if-mobile',
+  );
+  assert.ok(themeImport, 'Missing theme probe import: @/hooks/use-if-mobile');
 
   const config = ts.readConfigFile(
     path.join(cwd, 'tsconfig.json'),
@@ -242,6 +249,17 @@ test('shared hook imports retain OSS identity across runtime mounts', async (t) 
           );
           for (const environment of runtime.environments) {
             const read = createExportReader(environment, parsed.options);
+            assert.equal(
+              await environment.resolve(
+                themeProbe,
+                '../utils/relocation-value',
+              ),
+              path.join(cwd, themeHelper),
+            );
+            assert.equal(
+              await environment.resolve(themeProbe, '@route-config'),
+              path.join(cwd, 'host/routes.ts'),
+            );
             for (const record of records) {
               const target = await environment.resolve(
                 record.importer,
@@ -251,11 +269,10 @@ test('shared hook imports retain OSS identity across runtime mounts', async (t) 
                 target,
                 `${environment.name}: ${record.importer} -> ${record.specifier}`,
               );
-              if (record.specifier !== '@route-config')
-                assert.ok(
-                  target.startsWith(path.join(cwd, 'oss-source/hooks/')),
-                  target,
-                );
+              assert.ok(
+                target.startsWith(path.join(cwd, 'oss-source/hooks/')),
+                target,
+              );
               const surface = await read(target);
               assert.deepEqual(surface.errors, []);
               for (const { name } of record.bindings) {
@@ -282,10 +299,7 @@ test('shared hook imports retain OSS identity across runtime mounts', async (t) 
                 original.names.get(binding),
               );
               assert.equal(
-                await environment.resolve(
-                  themeImporter,
-                  `@theme/hooks/${file}`,
-                ),
+                await environment.resolve(themeProbe, `@theme/hooks/${file}`),
                 customHooks
                   ? path.join(cwd, `host/theme/hooks/${file}.ts`)
                   : undefined,
@@ -351,13 +365,10 @@ test('shared hook imports retain OSS identity across runtime mounts', async (t) 
     async () => {
       const runtime = await runtimeFor();
       try {
-        const record = records.find(
-          (record) => record.specifier === '@/hooks/use-canonical-latest-blog',
-        )!;
         const violations = await checkImportPolicy(
           cwd,
           contracts,
-          [{ ...record, specifier: '@/hooks' }],
+          [{ ...themeImport, specifier: '@/hooks' }],
           runtime,
         );
         assert.ok(
@@ -391,14 +402,15 @@ test('shared hook imports retain OSS identity across runtime mounts', async (t) 
         assert.ok(
           violations.some(
             (violation) =>
+              violation.file === themeImport.importer &&
+              violation.specifier === themeImport.specifier &&
               violation.rule === 'target-policy' &&
               violation.targetOwner === 'consumer',
           ),
+          'Expected the theme probe alias to report the consumer hook',
         );
         for (const environment of runtime.environments) {
-          for (const record of records.filter(
-            (record) => record.sourceArea === 'oss-components',
-          )) {
+          for (const record of componentImports) {
             const target = await environment.resolve(
               record.importer,
               record.specifier,
