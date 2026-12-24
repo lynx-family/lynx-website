@@ -375,6 +375,46 @@ Preserve published URLs when reorganizing pages. A migration to a directory
 index also needs coordinated navigation, redirects, locale updates, and
 compatibility-data links.
 
+### Preserving bookmarks
+
+Client redirects require the Rspress app to load at the original bookmark URL.
+This already works on both `/` and `/next/` on the OSS site. To add a client
+redirect for a moved article, edit only [client-redirects.ts](./client-redirects.ts);
+the [site config](./rspress.config.ts) already registers `ClientRedirect` with that list.
+
+All current OSS client redirects use the default `router` mode and stay within the current
+deployment: a bookmark opened under `/next/` stays under `/next/`.
+
+Match the old pathname without the deployment mount, keeping any historical
+`.html` suffix. Rules are tried in order; the first match wins.
+`from` is a regex source string; captures such as `$1` in `to` can preserve
+the language prefix or the rest of the path.
+
+| Where should the bookmark open?       | Rule                     | Example from `/next/`                                                                         |
+| ------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------- |
+| In the current deployment             | `router` (default)       | `to: '/zh/learn/gallery'` opens `/next/zh/learn/gallery` without reloading.                   |
+| In a specific archive or another site | `navigation: 'document'` | `to: '/4.1/zh/article.html'` loads the archive; an absolute HTTP(S) URL loads the named site. |
+
+If a bookmark needs to open another site, the site serving the old URL
+sets `navigation: 'document'` and names the destination origin in `to`.
+Write the slash before a captured path literally. For example,
+`from: '^/old/(.*)$'` with
+`to: 'https://archive.example/$1'` sends `/old/page` to
+`https://archive.example/page`. The resolver rejects
+`https://archive.example$1`: without the slash, the template puts the
+capture in the hostname.
+
+Both navigation modes replace the current history entry. The destination inherits the
+bookmark's query and fragment independently unless it supplies its own.
+Check what query parameters a cross-site destination will receive. With
+`cleanUrls` enabled, a registered router target uses its canonical path
+(e.g. `/lynx-ui/index.html` opens `/ui/`). Other targets keep the mapped spelling.
+
+If a bookmark needs a 301/302 on the first response or must work without
+JavaScript (for example, a raw Markdown URL), configure a
+[host redirect](./netlify/README.md#legacy-shared-pages) to its destination.
+For a site consuming the shared theme, see [Shared client redirects](#shared-client-redirects).
+
 ## Compatibility Data
 
 Use the [LCD schema](./packages/lynx-compat-data/schemas/compat-data.schema.json)
@@ -693,6 +733,41 @@ The export and slot semantics are downstream interfaces. Coordinate pin and
 composition updates in the same change, accounting for the daily sync window.
 Validate that shared and consumer content render exactly once and that caller
 overrides still work.
+
+### Shared client redirects
+
+Each host owns its bookmark rules. The [theme entry](./theme/index.tsx)
+exports `ClientRedirect` and the `ClientRedirectRule` type. To use the
+component as-is, default-re-export it from a local module and register that
+module once in `globalUIComponents` as `[componentPath, { redirects }]`.
+
+For a large set of exact bookmarks, a host can generate a lookup from old
+paths to new addresses and load it on demand. Register one host component
+in place of `ClientRedirect` and key the lookup by the router's
+`location.pathname` (without the mount). This avoids writing a separate
+`{ from, to }` rule for each bookmark.
+
+On a match, pass the address directly to the resolver from the same theme
+entry. Here `location` comes from `useLocation()` and `apply` is the
+callback returned by `useApplyClientRedirect()`:
+
+```ts
+const target = resolveClientRedirect(location, { to: matchedPath });
+apply(target);
+```
+
+Omit `navigation` for a page in the current deployment; use
+`{ to: matchedPath, navigation: 'document' }` for another deployment or site.
+The resolver returns a `ClientRedirectTarget` or `undefined`. If the host
+also uses pattern rules, it can pass those to the same resolver. Choose
+which source wins and discard stale lookups if the location changes. See
+the [consumer example](./scripts/build/fixtures/client-redirect/HostRedirect.tsx)
+for the complete effect and the [bookmark navigation rules](#preserving-bookmarks)
+for query and fragment handling.
+
+Run `node --test scripts/build/client-redirects.test.ts` for rule changes.
+With Chrome installed, `node --test scripts/build/client-redirects.browser.test.mjs`
+also checks OSS registration and navigation through the downstream entry.
 
 ### Alias Contracts
 
