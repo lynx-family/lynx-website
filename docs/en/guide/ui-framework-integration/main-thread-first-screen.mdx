@@ -2,7 +2,7 @@
 description: 'Paint the first screen on MTS without waiting for BTS, adopt the initial tree from BTS, and automate dual-thread builds with a custom Rsbuild plugin.'
 ---
 
-import { NextSteps } from '@lynx';
+import { Mermaid, NextSteps } from '@lynx';
 
 # Render the First Screen on the Main Thread
 
@@ -131,7 +131,40 @@ if (__MAIN_THREAD__) {
 
 ## 2. Adopt the initial tree on BTS without duplicate nodes {#bts-adoption}
 
-If both MTS and BTS run an initial render that emits `create` and `append`, you will end up with two copies of the page. In Stage 2, BTS **adopts** the node IDs and event bindings that MTS already created—registering its component state and event handlers without re-emitting the initial `create` / `append` batch:
+Once MTS has painted the first screen, the natural question for a framework author is: **when my framework runs its initial render on BTS, it still calls `createElement`, `insert`, and event hooks—how should those callbacks behave so we do not mount a duplicate tree?**
+
+Comparing Stage 1 and Stage 2 at the renderer host-callback layer makes the adoption mechanism clear:
+
+| Render action                   | Stage 1 (BTS-driven)          | Stage 2 initial render (BTS adoption)                        |
+| ------------------------------- | ----------------------------- | ------------------------------------------------------------ |
+| **Create component instance**   | Normal creation               | Normal creation                                              |
+| **Create logical node**         | Allocate a new ID             | Bind to the existing deterministic ID                        |
+| **Create native element**       | Queue a `create` patch        | Reuse the element already created on MTS (skip `create`)     |
+| **Link parent and child**       | Queue an `append` patch       | Link logical nodes on BTS without re-emitting `append`       |
+| **Register event handler**      | Allocate and emit `handlerId` | Register closure under the matching first-screen `handlerId` |
+| **Subsequent reactive updates** | Emit patch batches            | Emit patch batches                                           |
+
+**The core idea is straightforward**: BTS still builds your framework's own component tree and logical node tree, while reusing the native element creation that MTS already finished. Once adoption completes, all subsequent reactive updates follow the exact same patch path as Stage 1:
+
+<Mermaid title="How Renderer Host Callbacks Diverge on Initial Render and Reconverge on Updates">
+  {`
+flowchart TB
+  FW["Your Framework (Reactivity / Components / Diff)"]
+  CB["Renderer Host Callbacks"]
+  S1["Stage 1 Initial Render: allocate IDs and emit create / append"]
+  S2["Stage 2 Initial Render: build logical nodes, align existing IDs, skip native creation"]
+  Patch["Subsequent Reactive Updates: emit unified patch batches"]
+  MTS["MTS applies patches and flushes"]
+  FW --> CB
+  CB --> S1
+  CB --> S2
+  S1 --> Patch
+  S2 --> Patch
+  Patch --> MTS
+`}
+</Mermaid>
+
+In our minimal sync-button harness, `src/app.bts.ts` skips the initial `create` / `append` batch on mount, adopting node `2` and registering the `'h_sync'` handler directly:
 
 ```ts title="src/app.bts.ts"
 import type { BackgroundApp } from './bts-adapter.js';

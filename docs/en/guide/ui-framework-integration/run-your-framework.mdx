@@ -233,7 +233,32 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
 }
 ```
 
-When connecting a real framework renderer (such as Vue's `createRenderer` or React's `HostConfig`) inside `mountRoot`, each renderer host callback appends a `PatchOp` into a local queue and flushes the batch through `onCommit(ops)` at the end of a render tick (for example via a microtask).
+When connecting a real framework custom renderer (such as Vue's `createRenderer` or React's `HostConfig`) inside `mountRoot`, the key shift is having host callbacks **return lightweight logical nodes and queue patch ops** instead of returning DOM elements:
+
+```ts title="Conceptual BTS renderer host callbacks"
+interface LogicalNode {
+  id: number;
+}
+
+let nextId = 1;
+let ops: PatchOp[] = [];
+
+function createElement(tag: string): LogicalNode {
+  const node: LogicalNode = { id: nextId++ };
+  ops.push({ op: 'create', id: node.id, tag });
+  return node;
+}
+
+function setElementText(node: LogicalNode, value: string): void {
+  ops.push({ op: 'setText', id: node.id, value });
+}
+
+function insert(child: LogicalNode, parent: LogicalNode): void {
+  ops.push({ op: 'append', parentId: parent.id, childId: child.id });
+}
+```
+
+With this layer in place, your framework continues to hold node references, maintain component relationships, and run diffs on BTS—it operates on logical nodes while MTS owns the real `ElementRef` instances by `id`. At the end of a render tick (for example via a microtask), flush `ops` through `onCommit(ops)` and reset the queue. Production renderers extend this with parent/child links, anchored inserts (`insertBefore`), and unmount cleanup required by the framework's host contract.
 
 ### Configure dual-thread build and run the Stage 1 harness {#step-6-build-and-run}
 
@@ -373,6 +398,10 @@ export const backgroundApp: BackgroundApp = {
 };
 ```
 
+:::info Stage 1 startup timing: `sendMessage` does not buffer early messages
+`sendMessage` does not buffer messages emitted before the peer registers `onMessage`, so Stage 1 relies on MTS registering `onMessage` synchronously during startup. If your Stage 1 framework targets hosts where BTS can emit before MTS finishes bootstrapping, add a lightweight ready handshake in your protocol—or advance to Stage 2 so MTS paints the first screen directly.
+:::
+
 Run `npx tsc --noEmit` to type-check, then `npx rsbuild dev` (add [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) for a scannable QR code) or `npx rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`. Open the bundle in [Lynx Explorer](/guide/start/quick-start) or `<lynx-view>` on Web, then tap the button: it displays `Syncing...` and updates to `Synced (1)` once the background timer finishes. Reload the host page manually after editing code.
 
 </Steps>
@@ -380,8 +409,7 @@ Run `npx tsc --noEmit` to type-check, then `npx rsbuild dev` (add [`pluginQRCode
 ## Cross-thread messaging rules {#messaging-rules}
 
 - **Direct payload**: `onMessage(type, (data) => ...)` receives `data` directly (not `{ type, data }`).
-- **One-way without buffering**: `sendMessage` returns `void`, does not buffer messages sent before the peer calls `onMessage`, and does not guarantee ordering across different `type` names.
-- **Startup registration timing**: Register `onMessage` synchronously during startup. If your Stage 1 framework runs on hosts where BTS can emit before MTS finishes bootstrapping, add a lightweight ready handshake in your protocol—or advance to Stage 2 so MTS paints the first screen directly.
+- **One-way without cross-type ordering**: `sendMessage` returns `void`, does not buffer messages sent before the peer registers `onMessage`, and does not guarantee ordering across different `type` names. Send patch batches over one channel and register `onMessage` synchronously at startup.
 
 ## What's next: eliminating the first-screen wait {#next-problem}
 

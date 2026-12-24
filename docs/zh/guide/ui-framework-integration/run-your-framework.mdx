@@ -233,7 +233,32 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
 }
 ```
 
-在 `mountRoot` 中接入真实的框架自定义渲染器（如 Vue `createRenderer` 或 React `HostConfig`）时，每个宿主回调只需把对应的 `PatchOp` 推入本地队列，并在一次渲染提交结束时（例如通过微任务）统一调用 `onCommit(ops)` 批量发出。
+在 `mountRoot` 中接入真实框架的自定义渲染器（如 Vue `createRenderer` 或 React `HostConfig`）时，最关键的一步是把原本返回 DOM 节点的宿主回调改写成**返回逻辑节点并记录补丁**：
+
+```ts title="示意：在 BTS 上把框架渲染器的宿主回调接到 PatchOp 队列"
+interface LogicalNode {
+  id: number;
+}
+
+let nextId = 1;
+let ops: PatchOp[] = [];
+
+function createElement(tag: string): LogicalNode {
+  const node: LogicalNode = { id: nextId++ };
+  ops.push({ op: 'create', id: node.id, tag });
+  return node;
+}
+
+function setElementText(node: LogicalNode, value: string): void {
+  ops.push({ op: 'setText', id: node.id, value });
+}
+
+function insert(child: LogicalNode, parent: LogicalNode): void {
+  ops.push({ op: 'append', parentId: parent.id, childId: child.id });
+}
+```
+
+这样，框架在 BTS 上仍然可以正常持有节点引用、维护组件关系并执行 Diff——它操作的是轻量的**逻辑节点**，对应的真实 `ElementRef` 由 MTS 按 `id` 托管。一次渲染提交结束时（例如在微任务中），将攒好的 `ops` 传给 `onCommit(ops)` 批量发出并清空队列即可。真实框架渲染器还会按自身契约补充父子指针、锚点插入（`insertBefore`）与卸载清理等宿主操作。
 
 ### 配置最小双线程构建并运行第一阶段示例 {#step-6-build-and-run}
 
@@ -373,6 +398,10 @@ export const backgroundApp: BackgroundApp = {
 };
 ```
 
+:::info 第一阶段首屏发送时机：`sendMessage` 不做启动缓冲
+`sendMessage` 不会缓存对端注册 `onMessage` 之前发出的消息，因此首屏由 BTS 发出时，需要确保 MTS 在启动期同步完成了 `onMessage` 注册。如果第一阶段框架运行在 BTS 可能早于 MTS 就绪的宿主上，可以在协议中补一次轻量就绪握手，或者演进到下一篇由 MTS 直接绘制首屏。
+:::
+
 先运行 `npx tsc --noEmit` 做类型检查，再运行 `npx rsbuild dev`（可添加 [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) 生成扫码预览二维码）或 `npx rsbuild build` 产出 `dist/main.lynx.bundle` 与 `dist/main.web.bundle`。在 [Lynx Explorer](/guide/start/quick-start) 或 Web `<lynx-view>` 中加载并点击按钮：页面会先显示 `Syncing...`，200 ms 后更新为 `Synced (1)`。改动代码重建后请手动刷新宿主页面。
 
 </Steps>
@@ -380,8 +409,7 @@ export const backgroundApp: BackgroundApp = {
 ## 跨线程通信规则 {#messaging-rules}
 
 - **直传载荷**：`onMessage(type, (data) => ...)` 直接收到 `data`（而非 `{ type, data }`）。
-- **单向无缓冲**：`sendMessage` 返回 `void`，不会缓存对端注册 `onMessage` 之前发出的消息，也不保证不同 `type` 之间的跨通道顺序。
-- **启动注册时机**：建议在启动期同步注册 `onMessage`。如果第一阶段框架运行在 BTS 可能早于 MTS 就绪的宿主上，可以在协议中补一次轻量就绪握手，或者演进到下一篇由 MTS 直接绘制首屏。
+- **单向无回执**：`sendMessage` 返回 `void`，不保证不同 `type` 之间的跨通道顺序，也不会缓冲接收端注册前的消息。建议按同一通道串行发送补丁批次，并在启动期同步完成 `onMessage` 注册。
 
 ## 接下来的问题：消除首屏等待 {#next-problem}
 

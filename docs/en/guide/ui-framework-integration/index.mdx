@@ -16,13 +16,13 @@ If you maintain a frontend UI framework (such as Vue, Solid, Svelte, or Preact) 
 
 ## Trace one click across Lynx's two threads {#how-an-update-runs}
 
-Start from a line of component code familiar to any Web framework author:
+Start from a single sync button familiar to any Web framework author (the rest of this guide follows this same button end to end):
 
 ```tsx
-<text bindtap={() => setCount(count + 1)}>{count}</text>
+<text bindtap={sync}>{label}</text>
 ```
 
-On the Web, the event callback, component state, and DOM node live on the same JavaScript thread—`setCount` re-renders and mutates an `HTMLElement` directly, and the browser repaints on the next frame.
+On the Web, the event callback, component state, and DOM node live on the same JavaScript thread—tapping calls `sync`, updates `label`, re-renders and mutates an `HTMLElement` directly, and the browser repaints on the next frame.
 
 On Lynx, JavaScript is split across **two isolated threads** that **cannot share JS objects or closures** (see [JavaScript Runtime](/guide/scripting-runtime/)):
 
@@ -39,8 +39,8 @@ sequenceDiagram
   participant BTS as Background Thread (BTS)
   User->>MTS: Taps <text> element
   MTS->>BTS: Routes handlerId + event via setEventHandler
-  BTS->>BTS: Runs callback, updates state, diffs tree
-  BTS->>MTS: Sends patch op: setText(2, "1")
+  BTS->>BTS: Runs sync(), updates label, diffs tree
+  BTS->>MTS: Sends patch op: setText(2, "Syncing...")
   MTS->>MTS: Looks up ElementRef #2, updates text, flushes
   MTS-->>User: Native view repaints
 `}
