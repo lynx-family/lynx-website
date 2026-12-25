@@ -20,6 +20,10 @@ downstream compatibility contracts.
 
 ## Ownership and Naming
 
+- Use lowercase kebab-case for every directory under `src/` and `theme/`,
+  including nested asset directories. Start with a letter and separate words
+  with single hyphens. Component names and filenames can keep PascalCase,
+  as in `src/components/next-steps/NextSteps.tsx`.
 - Keep the dependency direction from domain components toward shared identity
   data and rendering primitives. Shared primitives must not import page
   layouts, navigation state, or compatibility-table internals.
