@@ -52,7 +52,9 @@ export interface PatchBatch {
 1. **协议补充**：在 `PatchOp` 中增加 `{ op: 'reset' }`（仍复用 `PatchBatch.generation`）。
 2. **BTS `onReload`**：卸载旧根实例、递增 `generation` 并重新挂载；新根实例在首批重建补丁开头附带 `{ op: 'reset' }`。
 3. **MTS `onReload`**：不清空元素树，也不独立递增 `generation`，只透传 `flushElementTree(options)`。
-4. **MTS `onMessage` 过滤**：使用 **`batch.generation < generation`** 丢弃旧批次（**不要**用 `!==`，否则会把携带新轮次 `{ op: 'reset' }` 的重建批次提前丢弃）；应用 `{ op: 'reset' }` 时清空 `root` 与 `nodes`，并将 `generation` 推进到 `batch.generation`。这样无论双端 `onReload` 谁先到达，都不会竞态。
+4. **MTS `onMessage` 过滤**：使用 **`batch.generation < generation`** 丢弃旧批次（**不要**用 `!==`，否则会把携带新轮次 `{ op: 'reset' }` 的重建批次提前丢弃）；应用 `{ op: 'reset' }` 时清空 `root` 与 `nodes`，并将 `generation` 推进到 `batch.generation`。
+
+这套基础方案保证的是**一旦新树通过 `{ op: 'reset' }` 建立并推进 `generation`，旧轮次补丁就不会覆盖新树**。需要注意，在宿主刚触发 `onReload` 到 `{ op: 'reset' }` 抵达 MTS 的短暂切换窗口内，此前发出的在途补丁（`0 < 0` 为假）或旧树上复用同名 `handlerId` 的点击仍可能短暂到达（`@lynx-js/lynx-runtime` 的事件分发本身不做框架级重载轮次过滤）；如果业务要求重载发起瞬间就立即阻断旧交互，需要为事件 `handlerId` 也附带轮次标识，或采用下文的 MTS 首屏重载。
 
 **如果启用了可选的 MTS 首屏优化**
 
@@ -141,6 +143,7 @@ export function subscribeGlobalEvent(
 - **状态翻转时机**：宿主进入销毁时，**`isDestroyed()` 会先于任何 `onDestroy` 回调变为 `true`**。
 - **销毁后的 API 行为**：此后新增注册、`sendMessage` 与 `flushElementTree` 都会抛错；已有 `Unsubscribe` 注销函数保持幂等安全，已捕获的 `getInitData()` / `getGlobalProps()` 也仍可读取。
 - **推荐清理写法**：在微任务、定时器或网络回调调用 Runtime API 前加上 `if (page.isDestroyed()) return;` 守卫，并把所有订阅注销函数收进 `stops` 数组，在 `onDestroy` 中统一释放。
+- **平台版本范围**：BTS `page.onDestroy()` 支持 Lynx SDK 3.2+ 与 Web；MTS `onDestroy()` 需要 Lynx SDK 3.4+ 或 `@lynx-js/web-core` 0.29.0+（在 3.2–3.3 上会安全降级为空操作，`isDestroyed()` 保持 `false`，详见下一篇兼容矩阵）。
 
 ## 完整可复制的双线程适配层 {#complete-adapters}
 

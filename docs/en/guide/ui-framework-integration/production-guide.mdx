@@ -109,7 +109,7 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 
 Upgrading `@lynx-js/lynx-runtime` on npm does not add missing host capabilities to older Native SDKs or Web hosts. Before shipping, verify your target hosts against three separate version layers:
 
-1. **Runtime baseline (`@lynx-js/lynx-runtime`)**: Lynx SDK **3.2+** baseline (including `requestNextFlush()` and BTS `page.onDestroy()`), and **3.4+ / `@lynx-js/web-core` 0.29.0+** for main-thread `onDestroy()`.
+1. **Runtime baseline (`@lynx-js/lynx-runtime`)**: Lynx SDK **3.2+** baseline (including BTS `page.onDestroy()`, plus `requestNextFlush()` in `@lynx-js/lynx-runtime` `0.0.4+`), and **3.4+ / `@lynx-js/web-core` 0.29.0+** for main-thread `onDestroy()`.
 2. **Default build output (`pluginLynx()`)**: Direct entries default to `engineVersion: '3.2'`, so your host Lynx Engine version must be `>=` the bundle's `engineVersion`.
 3. **Optional Element PAPI features**: `__AddEventListener` requires Native SDK **3.4+**, and its `enableEventHandleRefactor` page flag requires **3.5+** (only needed for main-thread event closures).
 
@@ -119,7 +119,7 @@ Upgrading `@lynx-js/lynx-runtime` on npm does not add missing host capabilities 
 | **BTS `page.onDestroy()`**               | Lynx SDK 3.2+                                                                             | Supported                                                                                              |
 | **MTS `onDestroy()`**                    | Lynx SDK 3.4+ (3.2–3.3 safely degrade to a no-op disposer; `isDestroyed()` stays `false`) | `0.29.0+` (earlier hosts use the same no-op fallback)                                                  |
 | **MTS `GlobalProps`**                    | Lynx SDK 3.2+ (live `getGlobalProps()` and `onGlobalPropsChanged`)                        | `onGlobalPropsChanged` delivers updates (consume `nextProps`; `getGlobalProps()` reads initial values) |
-| **MTS `requestNextFlush()`**             | Lynx SDK 3.2+ (requires global `requestAnimationFrame`)                                   | Hosts with `requestAnimationFrame`                                                                     |
+| **MTS `requestNextFlush()`**             | Lynx SDK 3.2+ (`@lynx-js/lynx-runtime` 0.0.4+; requires global `requestAnimationFrame`)   | Hosts with `requestAnimationFrame`                                                                     |
 | **BTS `page.onUpdateData()`**            | Direct delivery on Element PAPI bundles (default for `pluginLynx()` and modern `.lynxml`) | Direct BTS delivery                                                                                    |
 | **BTS `setEventHandler()` return value** | Native callbacks can read synchronous return values                                       | One-way event dispatch                                                                                 |
 

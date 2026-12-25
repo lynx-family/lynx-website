@@ -109,19 +109,19 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 
 升级 npm 上的 `@lynx-js/lynx-runtime` 不会为旧版原生 SDK 或 Web 宿主补齐底层能力。交付前请对照目标宿主核对三层版本边界：
 
-1. **Runtime 基线（`@lynx-js/lynx-runtime`）**：基础能力（含 `requestNextFlush()` 与 BTS `page.onDestroy()`）支持 Lynx SDK **3.2+**，主线程 `onDestroy()` 需要 **3.4+ / `@lynx-js/web-core` 0.29.0+**。
+1. **Runtime 基线（`@lynx-js/lynx-runtime`）**：基础能力（含 BTS `page.onDestroy()`，以及 `@lynx-js/lynx-runtime` `0.0.4+` 提供的 `requestNextFlush()`）支持 Lynx SDK **3.2+**，主线程 `onDestroy()` 需要 **3.4+ / `@lynx-js/web-core` 0.29.0+**。
 2. **默认构建产物（`pluginLynx()`）**：直接入口默认 `engineVersion: '3.2'`，宿主 Lynx 引擎版本必须不低于产物的 `engineVersion`。
 3. **可选 Element PAPI 能力**：`__AddEventListener` 要求原生 SDK **3.4+**，其配套的 `enableEventHandleRefactor` 配置要求 **3.5+**（仅在使用主线程事件闭包时需要）。
 
-| 能力                               | 原生平台（Android / iOS / Harmony）                                              | Web（`@lynx-js/web-core`）                                                     |
-| ---------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| **Runtime 支持基线**               | Lynx SDK 3.2+（Element PAPI 产物）                                               | 支持                                                                           |
-| **BTS `page.onDestroy()`**         | Lynx SDK 3.2+                                                                    | 支持                                                                           |
-| **MTS `onDestroy()`**              | Lynx SDK 3.4+（3.2–3.3 安全降级为空操作 disposer，`isDestroyed()` 保持 `false`） | `0.29.0+`（更早版本采用相同降级）                                              |
-| **MTS `GlobalProps`**              | Lynx SDK 3.2+（支持实时 `getGlobalProps()` 与 `onGlobalPropsChanged`）           | `onGlobalPropsChanged` 派发更新（回调内消费 `nextProps`；getter 仅反映初始值） |
-| **MTS `requestNextFlush()`**       | Lynx SDK 3.2+（依赖全局 `requestAnimationFrame`）                                | 提供 `requestAnimationFrame` 的宿主                                            |
-| **BTS `page.onUpdateData()`**      | Element PAPI 产物直达（`pluginLynx()` 与现代 `.lynxml` 默认启用）                | BTS 直接投递                                                                   |
-| **BTS `setEventHandler()` 返回值** | 原生回调可读取同步返回值                                                         | 单向事件派发                                                                   |
+| 能力                               | 原生平台（Android / iOS / Harmony）                                               | Web（`@lynx-js/web-core`）                                                     |
+| ---------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| **Runtime 支持基线**               | Lynx SDK 3.2+（Element PAPI 产物）                                                | 支持                                                                           |
+| **BTS `page.onDestroy()`**         | Lynx SDK 3.2+                                                                     | 支持                                                                           |
+| **MTS `onDestroy()`**              | Lynx SDK 3.4+（3.2–3.3 安全降级为空操作 disposer，`isDestroyed()` 保持 `false`）  | `0.29.0+`（更早版本采用相同降级）                                              |
+| **MTS `GlobalProps`**              | Lynx SDK 3.2+（支持实时 `getGlobalProps()` 与 `onGlobalPropsChanged`）            | `onGlobalPropsChanged` 派发更新（回调内消费 `nextProps`；getter 仅反映初始值） |
+| **MTS `requestNextFlush()`**       | Lynx SDK 3.2+（`@lynx-js/lynx-runtime` 0.0.4+，依赖全局 `requestAnimationFrame`） | 提供 `requestAnimationFrame` 的宿主                                            |
+| **BTS `page.onUpdateData()`**      | Element PAPI 产物直达（`pluginLynx()` 与现代 `.lynxml` 默认启用）                 | BTS 直接投递                                                                   |
+| **BTS `setEventHandler()` 返回值** | 原生回调可读取同步返回值                                                          | 单向事件派发                                                                   |
 
 :::info 缺失不可模拟能力时快速失败
 无法在 JavaScript 中安全模拟的主动能力（如 `sendMessage` / `onMessage` 所需的对端上下文代理，或 `requestNextFlush()` 所需的 `requestAnimationFrame`）在宿主缺失时会直接抛错，不会静默失败。

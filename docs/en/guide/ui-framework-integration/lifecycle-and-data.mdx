@@ -52,7 +52,9 @@ To avoid racing between MTS clearing the tree and BTS emitting rebuilt patches, 
 1. **Protocol**: Add `{ op: 'reset' }` to `PatchOp` alongside `PatchBatch.generation`.
 2. **BTS `onReload`**: Unmount the previous root, increment `generation`, remount, and prepend `{ op: 'reset' }` ahead of the new round's initial ops.
 3. **MTS `onReload`**: Only forward `flushElementTree(options)`—do not clear the tree or independently increment `generation`.
-4. **MTS `onMessage` guard**: Drop stale batches with **`batch.generation < generation`** (do **not** use `!==`, which would drop the incoming higher-`generation` batch carrying `{ op: 'reset' }`). When applying `{ op: 'reset' }`, clear `root` and `nodes` and advance `generation = batch.generation`. This stays race-free regardless of which thread runs `onReload` first.
+4. **MTS `onMessage` guard**: Drop stale batches with **`batch.generation < generation`** (do **not** use `!==`, which would drop the incoming higher-`generation` batch carrying `{ op: 'reset' }`). When applying `{ op: 'reset' }`, clear `root` and `nodes` and advance `generation = batch.generation`.
+
+This baseline scheme guarantees that **once `{ op: 'reset' }` builds the new tree and advances `generation`, no stale patch from an earlier round can overwrite it**. Note that during the brief switchover window after the host fires `onReload` and before `{ op: 'reset' }` reaches MTS, an earlier in-flight patch (`0 < 0` is false) or a tap reusing the same `handlerId` on the old tree can still arrive (`@lynx-js/lynx-runtime`'s event dispatcher does not filter by framework reload generation). If you need immediate cut-off as soon as the host triggers a reload, tag event `handlerId`s with the generation as well or use MTS first-screen repainting below.
 
 **With the optional MTS first-screen optimization enabled**
 
@@ -141,6 +143,7 @@ export function subscribeGlobalEvent(
 - **Timing**: When host destruction begins, **`isDestroyed()` flips to `true` before any `onDestroy` callback runs**.
 - **Post-destroy behavior**: Subsequent registrations, `sendMessage`, and `flushElementTree` calls throw, while existing `Unsubscribe` disposers stay idempotent and already-captured `getInitData()` / `getGlobalProps()` remain readable.
 - **Cleanup pattern**: Guard async work (microtasks, timers, network callbacks) with `if (page.isDestroyed()) return;` before calling Runtime APIs, and collect subscription disposers in a `stops` array to release inside `onDestroy`.
+- **Host version scope**: BTS `page.onDestroy()` is supported on Lynx SDK 3.2+ and Web; MTS `onDestroy()` requires Lynx SDK 3.4+ or `@lynx-js/web-core` 0.29.0+ (on 3.2–3.3 it safely degrades to a no-op and `isDestroyed()` stays `false`—see the compatibility matrix in the next guide).
 
 ## Complete copy-ready adapters {#complete-adapters}
 

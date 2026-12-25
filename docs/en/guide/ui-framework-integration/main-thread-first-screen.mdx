@@ -145,25 +145,40 @@ In our minimal sync-button harness, `src/app.bts.ts` skips the initial `create` 
 
 ```ts title="src/app.bts.ts"
 import type { BackgroundApp } from './bts-adapter.js';
+import { createHostRenderer, type LogicalNode } from './renderer-host.js';
 
 export const backgroundApp: BackgroundApp = {
   mountRoot({ initData, onCommit }) {
-    // Adopt the tree painted on MTS (node 2 + handler 'h_sync')—no initial create/append.
-    let state: Record<string, unknown> = { ...initData };
+    const host = createHostRenderer(onCommit);
+    // Adopt node 2 and handler 'h_sync' painted on MTS—no initial create/append.
+    const action: LogicalNode = { id: 2 };
+    let hostData: Record<string, unknown> = { ...initData };
+    let syncPhase: 'idle' | 'syncing' | 'synced' = 'idle';
     let syncCount = 0;
     let active = true;
+
+    const computeLabel = (): string => {
+      if (syncPhase === 'syncing') return 'Syncing...';
+      if (syncPhase === 'synced') return `Synced (${syncCount})`;
+      return String(hostData.label ?? 'Tap to sync');
+    };
+
+    const renderLabel = (): void => {
+      host.setText(action, computeLabel());
+      host.commit();
+    };
 
     const handlers = new Map<string, () => void>([
       [
         'h_sync',
         () => {
-          onCommit([{ op: 'setText', id: 2, value: 'Syncing...' }]);
+          syncPhase = 'syncing';
+          renderLabel();
           setTimeout(() => {
             if (!active) return;
             syncCount += 1;
-            onCommit([
-              { op: 'setText', id: 2, value: `Synced (${syncCount})` },
-            ]);
+            syncPhase = 'synced';
+            renderLabel();
           }, 200);
         },
       ],
@@ -171,9 +186,13 @@ export const backgroundApp: BackgroundApp = {
 
     return {
       updateData(data, options) {
-        state = options.resetPageData ? { ...data } : { ...state, ...data };
-        const label = String(state.label ?? 'Tap to sync');
-        onCommit([{ op: 'setText', id: 2, value: label }]);
+        hostData = options.resetPageData
+          ? { ...data }
+          : { ...hostData, ...data };
+        if (options.resetPageData || 'label' in data) {
+          syncPhase = 'idle';
+        }
+        renderLabel();
       },
       updateGlobalProps() {},
       dispatchEvent(handlerId) {
@@ -187,6 +206,8 @@ export const backgroundApp: BackgroundApp = {
   },
 };
 ```
+
+> **Quick verification for first-screen adoption**: Temporarily wrap `mountBackgroundAdapter(backgroundApp)` in `src/entry.ts` with `setTimeout(..., 1000)` and reload to confirm three things—the button is visible before BTS boots, no duplicate button appears once BTS adopts it, and tapping still updates the text.
 
 > **How BTS adoption differs from Web SSR hydration**: Both skip creating initial nodes, but the execution model is different. On Lynx, MTS builds live native elements directly on-device (with event `handlerId`s already bound in `onRenderPage`). BTS runs on a separate isolated thread, never touches or walks native elements, and sends every subsequent change back to MTS as serialized patches.
 

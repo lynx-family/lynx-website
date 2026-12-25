@@ -145,25 +145,40 @@ if (__MAIN_THREAD__) {
 
 ```ts title="src/app.bts.ts"
 import type { BackgroundApp } from './bts-adapter.js';
+import { createHostRenderer, type LogicalNode } from './renderer-host.js';
 
 export const backgroundApp: BackgroundApp = {
   mountRoot({ initData, onCommit }) {
-    // 认领 MTS 已绘制的节点 2 与事件 'h_sync'——不再重复发送首屏 create / append。
-    let state: Record<string, unknown> = { ...initData };
+    const host = createHostRenderer(onCommit);
+    // 认领 MTS 已绘制的 2 号节点与事件 'h_sync'——不再重复发送首屏 create / append。
+    const action: LogicalNode = { id: 2 };
+    let hostData: Record<string, unknown> = { ...initData };
+    let syncPhase: 'idle' | 'syncing' | 'synced' = 'idle';
     let syncCount = 0;
     let active = true;
+
+    const computeLabel = (): string => {
+      if (syncPhase === 'syncing') return 'Syncing...';
+      if (syncPhase === 'synced') return `Synced (${syncCount})`;
+      return String(hostData.label ?? 'Tap to sync');
+    };
+
+    const renderLabel = (): void => {
+      host.setText(action, computeLabel());
+      host.commit();
+    };
 
     const handlers = new Map<string, () => void>([
       [
         'h_sync',
         () => {
-          onCommit([{ op: 'setText', id: 2, value: 'Syncing...' }]);
+          syncPhase = 'syncing';
+          renderLabel();
           setTimeout(() => {
             if (!active) return;
             syncCount += 1;
-            onCommit([
-              { op: 'setText', id: 2, value: `Synced (${syncCount})` },
-            ]);
+            syncPhase = 'synced';
+            renderLabel();
           }, 200);
         },
       ],
@@ -171,9 +186,13 @@ export const backgroundApp: BackgroundApp = {
 
     return {
       updateData(data, options) {
-        state = options.resetPageData ? { ...data } : { ...state, ...data };
-        const label = String(state.label ?? 'Tap to sync');
-        onCommit([{ op: 'setText', id: 2, value: label }]);
+        hostData = options.resetPageData
+          ? { ...data }
+          : { ...hostData, ...data };
+        if (options.resetPageData || 'label' in data) {
+          syncPhase = 'idle';
+        }
+        renderLabel();
       },
       updateGlobalProps() {},
       dispatchEvent(handlerId) {
@@ -187,6 +206,8 @@ export const backgroundApp: BackgroundApp = {
   },
 };
 ```
+
+> **快速自检首屏接管**：在 `src/entry.ts` 中临时给 `mountBackgroundAdapter(backgroundApp)` 套一层 `setTimeout(..., 1000)` 再刷新页面，可验证三件事——BTS 尚未启动时首屏按钮已经可见、1 秒后接管完成不出现重复元素、点击后仍能正常更新文案。
 
 > **BTS 接管与 Web SSR Hydration 的本质差异**：两者都会跳过初始节点创建，但执行模型完全不同。在 Lynx 上，MTS 是在端侧直接建出活的原生元素树（且已在 `onRenderPage` 阶段绑好事件 `handlerId`）；BTS 运行在另一条隔离线程里，全程不触碰也不遍历原生元素，后续所有变更都以序列化补丁发回 MTS。
 

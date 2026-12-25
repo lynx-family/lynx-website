@@ -36,9 +36,15 @@ Add `@lynx-js/lynx-runtime` as a runtime dependency of your adapter package, and
 { op: 'setText', id: 2, value: 'Syncing...' }
 ```
 
-What you send across threads depends on how your framework structures rendering. Compiler-driven frameworks can send dynamic binding values, and template-driven frameworks can send state directly. This guide sends render operations because that makes it straightforward to reuse an existing framework's custom renderer.
+What you send across threads depends on how your framework structures rendering. Choose based on the capabilities your framework already has:
 
-In this architecture, we start with the five operations needed to build a view tree, set text and classes, and bind events (`0` is the page root):
+| Existing framework capability         | What crosses threads   | What MTS does                     | Main trade-off                       |
+| ------------------------------------- | ---------------------- | --------------------------------- | ------------------------------------ |
+| **Mature custom renderer**            | Render operations      | Executes host operations          | Node mapping and op protocol         |
+| **Compiler identifying dynamic data** | Dynamic binding values | Runs pre-compiled update logic    | Compiler and template protocol       |
+| **Lightweight view logic on MTS**     | State or state deltas  | Computes and applies view updates | Main-thread budget and state syncing |
+
+This guide sends render operations because that makes it straightforward to reuse an existing framework's custom renderer. In this architecture, we start with the five operations needed to build a view tree, set text and classes, and bind events (`0` is the page root):
 
 ```ts title="src/protocol.ts"
 export const PATCH_MESSAGE = 'framework:patch';
@@ -248,32 +254,49 @@ export function mountBackgroundAdapter(app: BackgroundApp): void {
 }
 ```
 
-When connecting a real framework custom renderer (such as Vue's `createRenderer` or React's `HostConfig`) inside `mountRoot`, the key shift is having host callbacks **return lightweight logical nodes and queue patch ops** instead of returning DOM elements:
+When connecting a real framework custom renderer (such as Vue's `createRenderer`) inside `mountRoot`, the key shift is having host callbacks **return lightweight logical nodes and queue patch ops** instead of returning DOM elements. Let's wrap that in a minimal `src/renderer-host.ts` helper that our runnable example will call directly:
 
-```ts title="Conceptual BTS renderer host callbacks"
-interface LogicalNode {
+```ts title="src/renderer-host.ts"
+import type { PatchOp } from './protocol.js';
+
+export interface LogicalNode {
   id: number;
 }
 
-let nextId = 1;
-let ops: PatchOp[] = [];
+export function createHostRenderer(onCommit: (ops: PatchOp[]) => void) {
+  let nextId = 1;
+  let ops: PatchOp[] = [];
 
-function createElement(tag: string): LogicalNode {
-  const node: LogicalNode = { id: nextId++ };
-  ops.push({ op: 'create', id: node.id, tag });
-  return node;
-}
-
-function setElementText(node: LogicalNode, value: string): void {
-  ops.push({ op: 'setText', id: node.id, value });
-}
-
-function insert(child: LogicalNode, parent: LogicalNode): void {
-  ops.push({ op: 'append', parentId: parent.id, childId: child.id });
+  return {
+    root: { id: 0 } as LogicalNode,
+    createElement(tag: string): LogicalNode {
+      const node: LogicalNode = { id: nextId++ };
+      ops.push({ op: 'create', id: node.id, tag });
+      return node;
+    },
+    setClass(node: LogicalNode, value: string): void {
+      ops.push({ op: 'class', id: node.id, value });
+    },
+    setText(node: LogicalNode, value: string): void {
+      ops.push({ op: 'setText', id: node.id, value });
+    },
+    setEvent(node: LogicalNode, name: string, handlerId: string | null): void {
+      ops.push({ op: 'event', id: node.id, name, handlerId });
+    },
+    append(parent: LogicalNode, child: LogicalNode): void {
+      ops.push({ op: 'append', parentId: parent.id, childId: child.id });
+    },
+    commit(): void {
+      if (ops.length === 0) return;
+      const batch = ops;
+      ops = [];
+      onCommit(batch);
+    },
+  };
 }
 ```
 
-With this layer in place, your framework continues to hold node references, maintain component relationships, and run diffs on BTS—it operates on logical nodes while MTS owns the real `ElementRef` instances by `id`. At the end of a render tick (for example via a microtask), flush `ops` through `onCommit(ops)` and reset the queue. Production renderers extend this with parent/child links, anchored inserts (`insertBefore`), and unmount cleanup required by the framework's host contract.
+With this layer in place, your framework continues to hold node references, maintain component relationships, and run diffs on BTS—it operates on logical nodes while MTS owns the real `ElementRef` instances by `id`. Regardless of scheduler internals, your adapter must guarantee that **only committed renders emit cross-thread updates**: renderers that run host callbacks during commit (such as Vue's `createRenderer`) can queue ops directly and call `commit()` at the end of a tick, whereas frameworks with concurrent rendering (such as React's `HostConfig`, where `createInstance` runs during a render phase that may be discarded) need to separate logical node creation from commit so aborted renders never reach MTS. Production renderers extend this with parent/child links, anchored inserts (`insertBefore`), and unmount cleanup required by the framework's host contract.
 
 ### Configure dual-thread build and run the baseline harness {#step-6-build-and-run}
 
@@ -339,9 +362,21 @@ if (__MAIN_THREAD__) {
 }
 ```
 
-Rsbuild compiles `src/entry.ts` **twice**—once with `__MAIN_THREAD__ = true` and once with `__BACKGROUND__ = true`—pruning the inactive branch before resolving its imports. Import shared TypeScript types from `@lynx-js/lynx-runtime` (`"sideEffects": false`), runtime functions strictly from `/mts` or `/bts`, and stylesheets from MTS modules in `pluginLynx()` direct entries.
+Rsbuild compiles `src/entry.ts` **twice**—once with `__MAIN_THREAD__ = true` and once with `__BACKGROUND__ = true`—pruning the inactive branch. Keep one bundling rule in mind: **compile-time branch pruning removes dead calls in `entry.ts`, not unguarded top-level side effects inside statically imported modules**. Avoid initializing your renderer or running side effects at the top level of a thread-specific module; wrap initialization inside a function called under `__BACKGROUND__` / `__MAIN_THREAD__`:
 
-Now add `src/style.css` and a minimal BTS-driven `src/app.bts.ts` that emits the initial view tree on mount and updates text asynchronously when tapped:
+```ts title="Avoid unguarded top-level side effects in statically imported thread modules"
+// ❌ Runs on module evaluation and may leak into the opposite thread's bundle
+const renderer = createRenderer(hostOptions);
+
+// ✅ Keep initialization inside a function guarded by __BACKGROUND__ / __MAIN_THREAD__
+export function setupBackground() {
+  const renderer = createRenderer(hostOptions);
+}
+```
+
+Import shared TypeScript types from `@lynx-js/lynx-runtime` (`"sideEffects": false`), runtime functions strictly from `/mts` or `/bts`, and stylesheets from MTS modules in `pluginLynx()` direct entries.
+
+Now add `src/style.css` and a minimal BTS-driven `src/app.bts.ts` that calls `createHostRenderer` directly and derives the rendered label from both host data and local sync state (so unrelated host fields do not overwrite the sync status):
 
 ```css title="src/style.css"
 .card {
@@ -362,39 +397,52 @@ Now add `src/style.css` and a minimal BTS-driven `src/app.bts.ts` that emits the
 
 ```ts title="src/app.bts.ts"
 import type { BackgroundApp } from './bts-adapter.js';
+import { createHostRenderer } from './renderer-host.js';
 
 export const backgroundApp: BackgroundApp = {
   mountRoot({ initData, onCommit }) {
-    let state: Record<string, unknown> = { ...initData };
+    const host = createHostRenderer(onCommit);
+    let hostData: Record<string, unknown> = { ...initData };
+    let syncPhase: 'idle' | 'syncing' | 'synced' = 'idle';
     let syncCount = 0;
     let active = true;
 
-    const initialLabel = String(state.label ?? 'Tap to sync');
+    // Derive the button text from both host data and local sync state so unrelated host fields preserve it.
+    const computeLabel = (): string => {
+      if (syncPhase === 'syncing') return 'Syncing...';
+      if (syncPhase === 'synced') return `Synced (${syncCount})`;
+      return String(hostData.label ?? 'Tap to sync');
+    };
 
-    // Baseline (BTS-driven): emit the initial tree directly from BTS.
-    onCommit([
-      { op: 'create', id: 1, tag: 'view' },
-      { op: 'class', id: 1, value: 'card' },
-      { op: 'append', parentId: 0, childId: 1 },
-      { op: 'create', id: 2, tag: 'text' },
-      { op: 'class', id: 2, value: 'action' },
-      { op: 'setText', id: 2, value: initialLabel },
-      { op: 'event', id: 2, name: 'tap', handlerId: 'h_sync' },
-      { op: 'append', parentId: 1, childId: 2 },
-    ]);
+    // In a real integration, your framework's renderer issues these host calls.
+    const card = host.createElement('view');
+    host.setClass(card, 'card');
+    host.append(host.root, card);
+
+    const action = host.createElement('text');
+    host.setClass(action, 'action');
+    host.setText(action, computeLabel());
+    host.setEvent(action, 'tap', 'h_sync');
+    host.append(card, action);
+    host.commit();
+
+    const renderLabel = (): void => {
+      host.setText(action, computeLabel());
+      host.commit();
+    };
 
     const handlers = new Map<string, () => void>([
       [
         'h_sync',
         () => {
-          onCommit([{ op: 'setText', id: 2, value: 'Syncing...' }]);
+          syncPhase = 'syncing';
+          renderLabel();
           // Simulate off-main-thread async work (e.g. fetch or NativeModule call).
           setTimeout(() => {
             if (!active) return;
             syncCount += 1;
-            onCommit([
-              { op: 'setText', id: 2, value: `Synced (${syncCount})` },
-            ]);
+            syncPhase = 'synced';
+            renderLabel();
           }, 200);
         },
       ],
@@ -402,9 +450,14 @@ export const backgroundApp: BackgroundApp = {
 
     return {
       updateData(data, options) {
-        state = options.resetPageData ? { ...data } : { ...state, ...data };
-        const label = String(state.label ?? 'Tap to sync');
-        onCommit([{ op: 'setText', id: 2, value: label }]);
+        hostData = options.resetPageData
+          ? { ...data }
+          : { ...hostData, ...data };
+        // Reset local sync phase only on full reset or an explicit label update; unrelated fields keep current UI.
+        if (options.resetPageData || 'label' in data) {
+          syncPhase = 'idle';
+        }
+        renderLabel();
       },
       updateGlobalProps() {},
       dispatchEvent(handlerId) {
