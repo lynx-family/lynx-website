@@ -10,7 +10,7 @@ import { NextSteps } from '@lynx';
 
 如果业务对首屏速度敏感，可以引入一项**可选的首屏优化**：由 MTS 在 `onRenderPage` 中直接画出首屏元素树，再由 BTS 在启动完成后接管后续更新（ReactLynx 与 Vue Lynx 均采用这一思路）。如果你的框架更看重零编译器接入成本，停留在基础实现同样可行。
 
-## 1. 在主线程直接绘制首屏（`onRenderPage`）{#mts-first-screen}
+## 在主线程直接绘制首屏（`onRenderPage`）{#mts-first-screen}
 
 这一步我们给 `mountMainThreadAdapter` 传入一个 `MainThreadApp`，让 MTS 直接在 `onRenderPage` 中基于 `getInitData()` 建出首屏元素树，样式表也顺势从 `src/mts-adapter.ts` 移到应用层的 `src/app.mts.ts`。`onRenderPage` 返回时宿主会自动 Flush，不需要手动调用 `flushElementTree()`：
 
@@ -124,7 +124,7 @@ if (__MAIN_THREAD__) {
 }
 ```
 
-## 2. 在后台线程认领首屏树，避免重复创建节点 {#bts-adoption}
+## 在后台线程认领首屏树，避免重复创建节点 {#bts-adoption}
 
 由于前面我们选择在 BTS 运行完整的框架渲染器，当 MTS 提前绘制首屏后，就需要解决两端渲染结果的同步问题——否则框架在 BTS 首次执行渲染时仍然会调用 `createElement`、`insert` 等宿主回调，在屏幕上画出第二份重复元素。**如果你的框架始终由 MTS 持有视图、BTS 仅负责提供状态，则可以省去这一步。**
 
@@ -190,14 +190,14 @@ export const backgroundApp: BackgroundApp = {
 
 > **BTS 接管与 Web SSR Hydration 的本质差异**：两者都会跳过初始节点创建，但执行模型完全不同。在 Lynx 上，MTS 是在端侧直接建出活的原生元素树（且已在 `onRenderPage` 阶段绑好事件 `handlerId`）；BTS 运行在另一条隔离线程里，全程不触碰也不遍历原生元素，后续所有变更都以序列化补丁发回 MTS。
 
-## 3. 动态条件、列表与初始数据的双端对齐 {#tree-alignment}
+## 动态条件、列表与初始数据的双端对齐 {#tree-alignment}
 
 固定 ID `1` 和 `2` 足以跑通最小示例，但真实应用包含条件渲染、列表和嵌套组件。要复用 MTS 已经绘制好的首屏元素，需要解决两个对齐问题：
 
 1. **建立双端节点身份的对应关系**：两端需要明确每个逻辑节点对应 MTS 上的哪个原生元素。既可以通过编译期约定确定性 ID（与 `handlerId` 规则），也可以在运行时传递首屏树的信息并建立映射。为了简化示例，本指南采用前者。
 2. **保持双端初始数据归一化一致**：MTS 的 `getInitData()` 仅含宿主下发载荷，而 BTS 的 `page.getInitData()` 会将宿主数据叠加在模板静态默认值之上。如果框架使用了静态默认值，两端在计算条件分支和列表前需要采用一致的数据归一化规则。
 
-## 4. 从手拆两份文件到单份源码双层编译 {#dual-layer-compilation}
+## 从手拆两份文件到单份源码双层编译 {#dual-layer-compilation}
 
 上面的示例通过 `app.mts.ts` 和 `app.bts.ts` 手动拆开了首屏与交互逻辑，用来验证原型很直观；但在真实框架里，应用开发者通常希望只维护**一份组件源码**（如 SFC、JSX 或 DSL），由框架编译器自动产出双线程代码，从结构上保证节点身份和模板一致。
 

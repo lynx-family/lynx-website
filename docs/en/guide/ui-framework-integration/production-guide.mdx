@@ -8,7 +8,7 @@ import { NextSteps } from '@lynx';
 
 Your adapter now renders, updates, reloads, and tears down cleanly. Before shipping it to real apps, verify your implementation against four production dimensions: **correctness & isolation**, **performance & main-thread interactions**, **host SDK compatibility**, and **direct host API safety**.
 
-## 1. Correctness and isolation checklist {#verification-checklist}
+## Correctness and isolation checklist {#verification-checklist}
 
 Use the checklist below to verify core behaviors before shipping your framework adapter to real apps:
 
@@ -30,7 +30,7 @@ You can verify most of the checklist above headlessly in Node.js with Vitest or 
 - **Use a fresh host mock per test**: Because page destruction is irreversible on a host instance, replace your `globalThis.lynx` mock (or isolate each test in its own context) between tests rather than only resetting module imports.
 - **Test both threads together**: Wire an in-memory bridge between your MTS and BTS adapters to assert empty-diff `flushElementTree(options)` forwarding, `resetPageData: true`, stale `generation` rejection after `onReload`, multi-page isolation across two `bindPage()` instances, and post-`onDestroy` async safety.
 
-## 2. Performance and main-thread interactions {#performance-and-interactions}
+## Performance and main-thread interactions {#performance-and-interactions}
 
 Before shipping, check two performance questions:
 
@@ -105,7 +105,7 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 - For screen and device metrics, prefer `getSystemInfo()` (`/mts`) or `page.getSystemInfo()` (`/bts`) so live updates (such as `pixelRatio` changes) stay synchronized across platforms.
 - For custom Trace flame-graph spans, call `lynx.performance.profileStart` / `profileEnd` / `profileMark` directly. See [Evaluating Performance](/guide/performance/monitor-performance) and [Trace](/guide/devtool/trace).
 
-## 3. Host SDK, build, and PAPI compatibility {#host-compatibility}
+## Host SDK, build, and PAPI compatibility {#host-compatibility}
 
 Upgrading `@lynx-js/lynx-runtime` on npm does not add missing host capabilities to older Native SDKs or Web hosts. Before shipping, verify your target hosts against three separate version layers:
 
@@ -127,7 +127,7 @@ Upgrading `@lynx-js/lynx-runtime` on npm does not add missing host capabilities 
 Active capabilities that cannot be emulated safely in JavaScript (such as missing peer context proxies for `sendMessage` / `onMessage`, or missing `requestAnimationFrame` for `requestNextFlush()`) throw explicitly rather than failing silently.
 :::
 
-## 4. Direct host globals and 3 caveats {#direct-host-globals}
+## Direct host globals and 3 caveats {#direct-host-globals}
 
 Call standard host capabilities directly when `@lynx-js/lynx-runtime` does not wrap them:
 

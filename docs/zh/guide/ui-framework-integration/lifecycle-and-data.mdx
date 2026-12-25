@@ -14,7 +14,7 @@ import { NextSteps } from '@lynx';
 
 因为 Lynx 页面嵌在宿主里而非独立浏览器标签页，适配层需要稳妥承接下面五类宿主信号。
 
-## 1. 原地重载（`onReload`）与协议演进 {#in-place-reload}
+## 原地重载（`onReload`）与协议演进 {#in-place-reload}
 
 宿主可以在不销毁 JS 上下文的前提下用新数据原地重载页面。双线程都会收到 `onReload`，且此时 `getInitData()` 已切换为新一轮的干净基准。
 
@@ -93,7 +93,7 @@ const mountRoot = (mountGeneration: number) =>
 
 > **平台提示**：当前 Web `<lynx-view>` 的 `reload()` 会销毁并重建页面实例（走销毁流程而非原地 `onReload`），公开 `updateData()` 也未暴露 `resetPageData` 参数。请在原生宿主或专用宿主 mock 中验证 `resetPageData` 与原地 `onReload`。
 
-## 2. 宿主数据更新（`onUpdateData`）{#host-updates}
+## 宿主数据更新（`onUpdateData`）{#host-updates}
 
 宿主向已打开页面推送新数据时，Lynx 会通过 `onUpdateData` 分别通知**两个**线程。`@lynx-js/lynx-runtime` **不会**替框架维护最新业务状态，因此建议同时把 `data` 和 `options` 传入框架，方便区分增量合并与全量重置（`options.resetPageData`）：
 
@@ -109,14 +109,14 @@ const mountRoot = (mountGeneration: number) =>
 
 > 如果你的框架对接虚拟回收列表容器 [`<list>`](/api/elements/built-in/list)，列表子项或子树局部刷新请直接调用 `__FlushElementTree(listNode, listOptions)`（`flushElementTree` 仅针对页面根节点）。
 
-## 3. 环境上下文（`GlobalProps`）{#global-props}
+## 环境上下文（`GlobalProps`）{#global-props}
 
 宿主通过 `GlobalProps` 提供主题、安全区边距或语言等共享环境属性。框架状态层需明确区分它与 `getInitData()`：
 
 - **`getInitData()`** 会递归复制普通对象与数组（`Date`、TypedArray 等非纯对象保持引用），可以安全交给可变框架状态；触发 `onReload` 时，上一轮动态键会被新一轮基准替换。
 - **`getGlobalProps()`** 是**只读借用**（默认 `{}`），建议避免原地修改——如果框架会写入自己的根对象，可以先做一次浅拷贝 `{ ...getGlobalProps() }`。通过主线程 `onGlobalPropsChanged`（记得把 `options` 透传给 `flushElementTree(options)`）与后台线程 `page.onGlobalPropsChanged` 订阅后续变更，并直接在回调中消费 `nextProps`，避免在 MTS 侧依赖重新调用 `getGlobalProps()` 读取最新值。
 
-## 4. 可选：宿主全局事件（`page.onGlobalEvent`）{#global-events}
+## 可选：宿主全局事件（`page.onGlobalEvent`）{#global-events}
 
 如果框架对外提供全局事件订阅能力（如 `keyboardstatuschanged`、`exposure` / `disexposure` 或客户端 `sendGlobalEvent`），请封装 **`page.onGlobalEvent`** 而非裸调 `GlobalEventEmitter`：
 
@@ -135,7 +135,7 @@ export function subscribeGlobalEvent(
 
 `page.onGlobalEvent` 保证监听在 `LynxGroup` 中按页面隔离、同页组件共享单个宿主监听，并在页面销毁时自动全量解绑。若组件层需要该能力，可将绑定当前 `page` 的订阅函数传入 `mountRoot()`。
 
-## 5. 页面销毁与清理（`onDestroy` 与 `isDestroyed`）{#teardown}
+## 页面销毁与清理（`onDestroy` 与 `isDestroyed`）{#teardown}
 
 - **状态翻转时机**：宿主进入销毁时，**`isDestroyed()` 会先于任何 `onDestroy` 回调变为 `true`**。
 - **销毁后的 API 行为**：此后新增注册、`sendMessage` 与 `flushElementTree` 都会抛错；已有 `Unsubscribe` 注销函数保持幂等安全，已捕获的 `getInitData()` / `getGlobalProps()` 也仍可读取。

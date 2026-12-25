@@ -14,7 +14,7 @@ Following on from the 200 ms `setTimeout` inside `app.bts.ts`, consider a realis
 
 Because a Lynx page is embedded in a host rather than an isolated browser tab, your adapter needs to handle five host lifecycle signals cleanly.
 
-## 1. In-place reloads (`onReload`) and evolving the protocol {#in-place-reload}
+## In-place reloads (`onReload`) and evolving the protocol {#in-place-reload}
 
 A host can reload a page in place with fresh data without destroying the JS context. Both threads receive `onReload`, and `getInitData()` already switches to the new round's clean baseline.
 
@@ -93,7 +93,7 @@ You do not need a separate adapter architecture for the baseline path—just adj
 
 > **Platform note**: Current Web `<lynx-view>` `reload()` destroys and recreates the page instance (triggering teardown rather than in-place `onReload`), and its public `updateData()` does not expose `resetPageData`. Verify `resetPageData` and in-place `onReload` on Native hosts or dedicated host mocks.
 
-## 2. Host data updates (`onUpdateData`) {#host-updates}
+## Host data updates (`onUpdateData`) {#host-updates}
 
 When the host pushes new data to a live page, Lynx notifies **both** threads via `onUpdateData`. `@lynx-js/lynx-runtime` does **not** hold your framework's live state, so forward both `data` and `options` into your framework so it can distinguish incremental merges from full resets (`options.resetPageData`):
 
@@ -109,14 +109,14 @@ Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrd
 
 > For virtualized [`<list>`](/api/elements/built-in/list) recycling containers, use `__FlushElementTree(listNode, listOptions)` directly for local item or subtree flushes (`flushElementTree` targets the page root only).
 
-## 3. Environment context (`GlobalProps`) {#global-props}
+## Environment context (`GlobalProps`) {#global-props}
 
 Hosts supply shared environment state (theme, safe-area insets, locale) via `GlobalProps`. Distinguish it from `getInitData()` in your state layer:
 
 - **`getInitData()`** recursively copies plain objects and arrays (opaque values such as `Date` or typed arrays keep their reference) so you can safely pass it into mutable framework state; on `onReload`, dynamic keys from the previous round are replaced with the new baseline.
 - **`getGlobalProps()`** is a **read-only borrow** (default `{}`). Treat it as immutable and shallow-copy (`{ ...getGlobalProps() }`) if your framework writes to its own root object. Subscribe to updates via `onGlobalPropsChanged` on MTS (forwarding `options` to `flushElementTree(options)`) and `page.onGlobalPropsChanged` on BTS, and consume `nextProps` inside the callback rather than re-reading `getGlobalProps()` on MTS.
 
-## 4. Optional host global events (`page.onGlobalEvent`) {#global-events}
+## Optional host global events (`page.onGlobalEvent`) {#global-events}
 
 If your framework exposes subscriptions for host global events (such as `keyboardstatuschanged`, `exposure` / `disexposure`, or client `sendGlobalEvent`), wrap **`page.onGlobalEvent`** instead of raw `GlobalEventEmitter`:
 
@@ -135,7 +135,7 @@ export function subscribeGlobalEvent(
 
 `page.onGlobalEvent` keeps listeners isolated per page in `LynxGroup`, shares one host listener per event name across components on the same page, and detaches all listeners automatically when the page is destroyed. Pass a page-bound subscribe function into `mountRoot()` if your components need this capability.
 
-## 5. Page teardown (`onDestroy` and `isDestroyed`) {#teardown}
+## Page teardown (`onDestroy` and `isDestroyed`) {#teardown}
 
 - **Timing**: When host destruction begins, **`isDestroyed()` flips to `true` before any `onDestroy` callback runs**.
 - **Post-destroy behavior**: Subsequent registrations, `sendMessage`, and `flushElementTree` calls throw, while existing `Unsubscribe` disposers stay idempotent and already-captured `getInitData()` / `getGlobalProps()` remain readable.

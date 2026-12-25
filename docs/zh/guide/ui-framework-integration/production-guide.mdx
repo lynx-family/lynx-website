@@ -8,7 +8,7 @@ import { NextSteps } from '@lynx';
 
 至此，你的框架适配层已经走通了渲染、更新、重载与销毁的完整链路。正式交付给业务应用前，可以从四个维度逐项确认：**正确性与多页隔离**、**性能与主线程高频交互**、**宿主 SDK 兼容性**以及**直调宿主原语的平台细节**。
 
-## 1. 正确性与多页隔离检查清单 {#verification-checklist}
+## 正确性与多页隔离检查清单 {#verification-checklist}
 
 上线前可以参考下面这份检查清单，逐项确认核心场景是否符合预期：
 
@@ -30,7 +30,7 @@ import { NextSteps } from '@lynx';
 - **每个用例使用全新的宿主 mock**：由于页面销毁在宿主实例上不可逆，切换用例时请替换为全新的 `globalThis.lynx` mock（或在独立上下文中运行），不要仅重置模块导入。
 - **双线程联测核心契约**：在内存中桥接你的 MTS 与 BTS 适配层，直接断言空 Diff 的 `flushElementTree(options)` 透传、`resetPageData: true`、`onReload` 丢弃旧 `generation` 补丁、两个 `bindPage()` 实例的隔离性，以及 `onDestroy` 之后的异步安全退出。
 
-## 2. 性能与主线程高频交互 {#performance-and-interactions}
+## 性能与主线程高频交互 {#performance-and-interactions}
 
 交付前需重点确认两个性能问题：
 
@@ -105,7 +105,7 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 - 读取屏幕与设备指标时，优先使用 `/mts` 的 `getSystemInfo()` 或 `/bts` 的 `page.getSystemInfo()`，以保证 `pixelRatio` 等动态变化跨平台同步。
 - 若需记录自定义 Trace 火焰图区间，直接调用 `lynx.performance.profileStart` / `profileEnd` / `profileMark`。查看分析方式请参阅[评估性能](/guide/performance/monitor-performance)与 [Trace](/guide/devtool/trace)。
 
-## 3. 宿主 SDK、构建与 PAPI 兼容性 {#host-compatibility}
+## 宿主 SDK、构建与 PAPI 兼容性 {#host-compatibility}
 
 升级 npm 上的 `@lynx-js/lynx-runtime` 不会为旧版原生 SDK 或 Web 宿主补齐底层能力。交付前请对照目标宿主核对三层版本边界：
 
@@ -127,7 +127,7 @@ function commitFrameworkUpdate(timingFlag?: string): void {
 无法在 JavaScript 中安全模拟的主动能力（如 `sendMessage` / `onMessage` 所需的对端上下文代理，或 `requestNextFlush()` 所需的 `requestAnimationFrame`）在宿主缺失时会直接抛错，不会静默失败。
 :::
 
-## 4. 直调宿主原语与常见平台细节 {#direct-host-globals}
+## 直调宿主原语与常见平台细节 {#direct-host-globals}
 
 `@lynx-js/lynx-runtime` 未封装的通用宿主能力可直接调用：
 
