@@ -139,8 +139,13 @@ jobs:
       - name: API Partial Route Contract Check
         run: node --test scripts/build/api-partial-routes.test.mts
 
-      - name: Generated HTML Cleanup Test
-        run: node --test scripts/build/generated-html.test.mts
+      - name: Generated HTML Tests
+        run: >-
+          node --test
+          scripts/build/generated-html.test.mts
+          scripts/build/internal-anchors.test.mts
+          scripts/ci/check-page-headings.test.mjs
+          scripts/ci/check-published-pages.test.mjs
 
       - name: Documentation Version Binding Integration Test
         run: node --test packages/lynx-doc-transform/tests/version-bindings.integration.test.mjs
@@ -160,21 +165,30 @@ jobs:
           node --experimental-vm-modules --test scripts/since-rendering.test.mjs
 
       - name: Build
+        id: build
         env:
           LYNX_PAGE_ROUTES_FILE: ${{ runner.temp }}/page-routes.json
         run: pnpm run build
 
-      - name: Published Page Heading Check
-        run: |
-          node --test scripts/ci/check-page-headings.test.mjs
-          pnpm run check:page-headings "$RUNNER_TEMP/page-routes.json"
+      - name: Scan Published Pages
+        id: scan-pages
+        run: pnpm run check:published-pages "$RUNNER_TEMP/page-routes.json" --results "$RUNNER_TEMP/page-checks"
+
+      - name: Published Page Headings
+        run: node scripts/ci/report-page-check.mjs "$RUNNER_TEMP/page-checks/headings.json"
+
+      - name: Internal Anchors
+        if: ${{ !cancelled() && steps.scan-pages.outcome == 'success' }}
+        run: node scripts/ci/report-page-check.mjs "$RUNNER_TEMP/page-checks/anchors.json"
 
       - name: Prepared Alias Resolution Check
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           pnpm check:alias-resolution
           pnpm check:import-policy
 
       - name: API Redirect Fragment Check
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/ci/check-api-redirect-fragments.mjs
 
   # Validate published example aggregator metadata separately from site

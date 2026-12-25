@@ -6,7 +6,6 @@ import { defineConfig, type RspressPlugin } from '@rspress/core';
 import { transformerCompatibleMetaHighlight } from '@rspress/core/shiki-transformers';
 import { pluginAlgolia } from '@rspress/plugin-algolia';
 import { pluginRss } from '@rspress/plugin-rss';
-import type { Dirent } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { clientRedirects } from './client-redirects';
@@ -15,6 +14,7 @@ import {
   assertNoApiPartialRoutes,
 } from './scripts/build/api-partial-routes.mts';
 import {
+  collectHtmlFiles,
   normalizeGeneratedRoute,
   removeBrokenLanguageAlternates,
 } from './scripts/build/generated-html.mts';
@@ -215,7 +215,7 @@ export default defineConfig({
   markdown: {
     defaultWrapCode: false,
     link: {
-      // Preserve the pre-2.1 policy until existing anchors are repaired.
+      // CI checks rendered IDs, including components and the embedded Living Spec.
       checkAnchors: false,
       checkDeadLinks: {
         excludes: [
@@ -247,14 +247,18 @@ function pluginValidateAndSanitizeGeneratedHtml(): RspressPlugin {
       if (isProd && manifest) {
         await fs.writeFile(
           manifest,
-          JSON.stringify(
-            pages.map(({ routePath, _relativePath, lang, frontmatter }) => ({
-              routePath,
-              relativePath: _relativePath,
-              lang,
-              pageType: frontmatter.pageType || 'doc',
-            })),
-          ),
+          JSON.stringify({
+            siteUrl: PUBLISH_URL,
+            base: SITE_BASE,
+            routes: pages.map(
+              ({ routePath, _relativePath, lang, frontmatter }) => ({
+                routePath,
+                relativePath: _relativePath,
+                lang,
+                pageType: frontmatter.pageType || 'doc',
+              }),
+            ),
+          }),
         );
       }
     },
@@ -300,26 +304,6 @@ function pluginValidateAndSanitizeGeneratedHtml(): RspressPlugin {
       }
     },
   };
-}
-
-async function collectHtmlFiles(dir: string): Promise<string[]> {
-  let entries: Dirent[];
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
-
-  const nested = await Promise.all(
-    entries.map(async (entry) => {
-      const entryPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) return collectHtmlFiles(entryPath);
-      if (entry.isFile() && entry.name.endsWith('.html')) return [entryPath];
-      return [];
-    }),
-  );
-  return nested.flat();
 }
 
 function routeForHtmlFile(root: string, file: string) {

@@ -9,21 +9,29 @@ match and repair instructions to `report_resolution_hint`.
 
 ## Published page headings
 
-Run the production build once and check its HTML and Markdown exports:
+Run both published page checks locally against one production build:
 
 ```bash
 routes=$(mktemp)
 LYNX_PAGE_ROUTES_FILE="$routes" pnpm run build
-pnpm run check:page-headings "$routes"
+pnpm run check:published-pages "$routes"
 ```
 
-The optional manifest records the real Rspress routes, languages, source
-paths and page types, including pages excluded from search. Keep it
-outside the published site. Pass the build output directory as the checker's
-second argument if it differs from `doc_build`. Normal builds do not write a
-manifest unless requested.
+Use `pnpm run check:page-headings "$routes"` for just the H1 check.
+CI passes `--results "$RUNNER_TEMP/page-checks"` to `check:published-pages`
+to write `headings.json` and `anchors.json` from one scan. The **Published Page
+Headings** and **Internal Anchors** steps each run `report-page-check.mjs`
+with their own result file. Both report failures even if the first check fails.
+Without `--results`, the local command prints both reports and exits with a
+failure if either check fails.
 
-Only Markdown/MDX pages using `doc` (the default) or `doc-wide` are checked.
+The optional manifest contains `siteUrl`, `base` and `routes`. Each route records
+the Rspress path, language, source path and page type, including pages excluded
+from search. Keep the manifest outside the published site and regenerate it
+with the build being checked. Pass the output directory as the checker's second
+argument if it differs from `doc_build`. Ordinary builds skip the anchor check.
+
+The H1 check covers Markdown/MDX pages using `doc` (the default) or `doc-wide`.
 Home, custom, blank and 404 layouts, non-routed fragments and copied static assets
 are outside the document title contract. A document at an index URL is still checked.
 The checker accepts a nonempty title in page content, including an imported
@@ -34,6 +42,64 @@ Living Spec hosts (`/guide/spec`) and three existing empty placeholders:
 each placeholder exception when the page gains content or is retired. Empty
 or duplicate headings and missing output files still fail on these routes.
 Locale heading parity remains a separate source check.
+
+## Internal anchor check
+
+The published page check above reuses each parsed HTML document for anchor
+validation. It uses the build's HTML file traversal for other layouts, the
+Living Spec and copied HTML, including dot-prefixed files and directories.
+These pages have no H1 requirement. An empty or missing output directory fails
+the anchor check. Each normalized route must identify one HTML file. For
+example, `foo.html` and `foo/index.html` conflict under the
+[Rspress routing convention](https://rspress.rs/guide/basic/conventional-route).
+The check reports both paths and skips fragment and allowlist diagnostics
+until the conflict is fixed.
+
+Missing fragments fail CI once per
+source and destination (`source -> target#id`). The two temporary exceptions
+in [internal-anchor-allowlist.json](./internal-anchor-allowlist.json) match
+exact source routes, target routes and fragments in synchronized documentation.
+CI warns when an entry stops matching so Renovate can sync upstream fixes.
+Remove stale entries promptly to catch regressions at the same links.
+
+Run the fixtures with
+`node --test scripts/build/generated-html.test.mts scripts/build/internal-anchors.test.mts scripts/ci/check-page-headings.test.mjs scripts/ci/check-published-pages.test.mjs`.
+
+The check covers links between HTML pages emitted under the current site
+base, including same-page links. Relative links resolve from the emitted
+HTML filename. Clean URLs and explicit HTML links such as `/guide#intro`
+and `/guide.html#intro` share the same anchor inventory.
+
+Resolve relative links before normalizing the target route. For example,
+on a root deployment without a document base, the trailing slash in
+`/foo/` determines where the browser looks for `bar`.
+
+```text
+Generated HTML: foo/index.html
+    |
+    +-- Index the current page
+    |   normalizeGeneratedRoute('foo/index.html') -> /foo
+    |
+    +-- Resolve href="bar#id"
+        new URL('bar#id', pageUrl) -> /foo/bar#id
+        normalizeGeneratedRoute('/foo/bar') -> /foo/bar
+        Look up "id" in /foo/bar
+```
+
+Each path segment is encoded as in the Rspress sitemap. SVG links use
+`xlink:href` only when `href` is absent. The first HTML `<base href>` determines how
+relative links resolve. If it fails to resolve to an HTTP or HTTPS URL,
+the check uses the page URL. The deployment base determines which resolved
+URLs are in scope. The check uses rendered IDs and named anchors so
+nested headings and component output count. The English and Chinese spec
+viewers also accept IDs in the Living Spec document they embed. Rspress
+still checks Markdown page links. Its Markdown-only anchor check stays
+disabled because it cannot see all these targets.
+
+Other deployments, missing pages, and non-HTML resources are outside this
+check. Links and targets created only after hydration are unavailable to
+the build. Check the rendered source and destination before changing a
+link, and fix synchronized content in its owning repository.
 
 ## Asset References
 
