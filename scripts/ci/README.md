@@ -1,5 +1,12 @@
 # CI Checks
 
+## Runtime directory names
+
+Run `node scripts/ci/check-runtime-directory-names.mjs` from the repository
+root after staging new paths. CI checks every directory segment in tracked
+paths under `src/` and `theme/` against the [naming convention](../../src/README.md#ownership-and-naming)
+before installing dependencies. Filenames are unrestricted by this check.
+
 ## Lockfile consistency
 
 Run `bash scripts/ci/check-lockfile.sh` from the repository root to resolve

@@ -24,8 +24,8 @@ export type {
 } from './containers';
 export { PlatformTabs } from './platform-tabs';
 export type { PlatformTabProps, PlatformTabsProps } from './platform-tabs';
-export { NextSteps } from './NextSteps';
-export type { NextStepsProps, StepProps } from './NextSteps';
+export { NextSteps } from './next-steps';
+export type { NextStepsProps, StepProps } from './next-steps';
 export { ChoiceTabs } from './choice-tabs';
 export type { ChoiceTabProps, ChoiceTabsProps } from './choice-tabs';
 export { TutorialTabs, LearnTutorialTabs } from './tutorial-tabs';
@@ -134,8 +134,8 @@ export { ImageWall } from './ImageWall';
 export type { ImageWallItem, ImageWallProps } from './ImageWall';
 export { InlineIcon } from './InlineIcon';
 export type { InlineIconProps } from './InlineIcon';
-export { Mermaid } from './Mermaid';
-export type { MermaidProps } from './Mermaid';
+export { Mermaid } from './mermaid';
+export type { MermaidProps } from './mermaid';
 export { VideoList } from './VideoList';
 export { ThemedImage } from './ThemedImage';
 export type { ThemedImageProps } from './ThemedImage';
@@ -157,8 +157,8 @@ export type { BlogListProps } from './blog-list';
 
 export { CopyButton } from './copy-button';
 export type { CopyButtonProps } from './copy-button';
-export { EditThis } from './EditThis';
-export type { EditThisProps } from './EditThis';
+export { EditThis } from './edit-this';
+export type { EditThisProps } from './edit-this';
 
 // Callout (Note, Warning, Danger, Tip, Info)
 export { Callout, Danger, Details, Info, Note, Tip, Warning } from './Callout';
