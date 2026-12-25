@@ -110,25 +110,32 @@ flowchart TB
 
 ## 使用 Coding Agent 辅助接入 {#coding-agent}
 
-如果你希望借助 Coding Agent 搭建或迁移框架适配层，可以先为它配齐三类权威上下文，避免把浏览器 DOM / CSS 习惯直接套进 Lynx：
+完整迁移一个 UI 框架通常不适合指望单次 Prompt 一步到位，更稳妥的做法是**分轮推进**：先让 Agent 跑通最小 BTS 驱动原型，再逐步补齐宿主生命周期、可选首屏优化与检查清单单测。
 
-| 上下文类型                  | 建议提供给 Agent 的资料                                                                                                                                    |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **接入主线与双线程模型**    | 本系列指南的原始 Markdown（将页面 URL 末尾的 `.html` 换为 `.md`），或接入 [`llms.txt`](https://lynxjs.org/llms.txt) / [Lynx Docs MCP](/ai/lynx-docs-mcp)。 |
-| **版本匹配的 Runtime 契约** | 安装 `@lynx-js/lynx-runtime` 后，提供包内的 `@lynx-js/lynx-runtime/skill`（`skills/lynx-runtime/SKILL.md`）、`dist/*.d.ts` 与 `README.md`。                |
-| **公开元素与 CSS 能力边界** | 安装 [`lynx-api-docs`](/ai/skills/lynx-api-docs) Skill（`npx skills add lynx-community/skills -s lynx-api-docs`），让 Agent 先查 Lynx 支持的元素与样式。   |
+建议先在项目中安装 [`lynx-api-docs`](/ai/skills/lynx-api-docs) Skill，让 Agent 在写元素和样式映射前先查阅公开文档，避免把 Web 习惯带入 Lynx：
 
-开始实现时，建议用“先跑通基础闭环、再按检查清单验收”的方式约束 Agent，例如：
-
-```text
-请参考 Lynx UI 框架接入指南以及已安装的 @lynx-js/lynx-runtime（含 skills/lynx-runtime/SKILL.md 与 dist/*.d.ts），
-为 <你的框架> 实现一套基础的 BTS 驱动 Lynx 适配层：
-1. 先跑通构建与类型检查（tsc --noEmit 与 rsbuild build），确认主线程与后台产物职责隔离；
-2. 补齐 onUpdateData（含 resetPageData 与 options 透传）、原地 onReload 与 onDestroy 清理；
-3. 对照「从原型走向生产」的检查清单编写无设备单元测试（含 LynxGroup 多页隔离）并全部跑通。
+```bash
+npx skills add lynx-community/skills -s lynx-api-docs
 ```
 
-如果还需要让 Agent 直接操作运行中的页面、查看元素树、日志或截图，可配合 [`agent-lynx`](/ai/agent-lynx/) 与 [`lynx-devtool`](/ai/skills/lynx-devtool) Skill；更多工具见[面向 AI 的 Lynx](/ai/)。
+然后可以直接把下面的起步 Prompt 复制给 Coding Agent（将 `<你的框架>` 替换成实际框架即可）：
+
+```text
+请先阅读以下资料，为 <你的框架> 搭建一个最小可运行的 Lynx 适配原型（本轮只做基础的 BTS 驱动实现，暂不写编译器，也不做 MTS 首屏优化）：
+- 概览与双线程模型：https://lynxjs.org/zh/guide/ui-framework-integration/index.md
+- 基础实现与构建配置：https://lynxjs.org/zh/guide/ui-framework-integration/run-your-framework.md
+- 安装 @lynx-js/lynx-runtime 后读取本地文件：node_modules/@lynx-js/lynx-runtime/skills/lynx-runtime/SKILL.md、dist/*.d.ts、README.md
+- 公开元素与 CSS 能力边界（如已安装 lynx-api-docs Skill 则优先查阅）：https://lynxjs.org/llms.txt
+
+本轮目标：
+1. 复用现有框架的自定义渲染器在 BTS 侧收集 PatchOp，在 MTS 侧通过 Element PAPI 执行；
+2. 跑通最小交互示例（点击更新文本），确保 npx tsc --noEmit 与 npx rsbuild build 均通过；
+3. 核对主线程产物不含框架运行时、后台产物不含 Element PAPI，并列出下一步需要接入宿主生命周期的位置。
+```
+
+基础原型跑通后，再分轮把下面几篇文档交给 Agent 继续推进：读取 `https://lynxjs.org/zh/guide/ui-framework-integration/lifecycle-and-data.md` 补齐宿主更新、原地重载与销毁清理；读取 `https://lynxjs.org/zh/guide/ui-framework-integration/production-guide.md` 对照检查清单补齐无设备单测；需要优化首屏时再读取 `https://lynxjs.org/zh/guide/ui-framework-integration/main-thread-first-screen.md`。
+
+如果希望 Agent 直接检索官网文档或在真机/桌面端查看元素树、日志与截图，可以配合 [Lynx Docs MCP](/ai/lynx-docs-mcp)、[`agent-lynx`](/ai/agent-lynx/) 与 [`lynx-devtool`](/ai/skills/lynx-devtool) Skill；更多工具见[面向 AI 的 Lynx](/ai/)。
 
 <NextSteps.Root>
   <NextSteps.Step
