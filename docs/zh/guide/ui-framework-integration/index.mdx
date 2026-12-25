@@ -1,0 +1,162 @@
+---
+description: '理解前端 UI 框架如何在 Lynx 双线程上运转、哪些核心可以保留，以及需要适配的边界。'
+---
+
+import { Mermaid, NextSteps } from '@lynx';
+
+# 理解 Lynx 上的 UI 框架
+
+如果你正在维护 Vue、Solid、Svelte、Preact 这类前端 UI 框架或自研 UI DSL，对响应式系统、组件模型和 Reconciler 一定已经很熟悉。将框架接入 Lynx 时，核心架构大多可以保留，真正需要重新适配的是**渲染器之下的平台契约**。
+
+> 如果你是想用带原生路由的整包应用框架开发新 App，请参阅[使用应用框架构建](/guide/start/build-with-app-framework)（Sparkling / Lynxtron）。如果想看无框架的最小直调 Element PAPI 页面，可参考 [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla)。
+
+:::warning 预览版本（0.0.x）
+`@lynx-js/lynx-runtime` 目前处于正式 RFC 稳定前的早期预览阶段，公共 API 与行为在 `0.0.x` / `0.x` 版本间可能调整。请以实际安装版本的 `dist/*.d.ts` 与 `README.md` 为准。
+:::
+
+## 用一次点击看懂 Lynx 双线程渲染 {#how-an-update-runs}
+
+从所有 Web 框架作者都熟悉的一行按钮组件代码开始（本系列后续示例都会围绕这颗同步按钮展开）：
+
+```tsx
+<text bindtap={sync}>{label}</text>
+```
+
+在 Web 上，事件回调、组件状态和 DOM 节点跑在同一个 JavaScript 线程里——点击后 `sync` 更新 `label`，框架重渲染并直接修改 `HTMLElement`，浏览器下一帧自动重绘。
+
+在 Lynx 中，JavaScript 被拆分为**两个互相隔离的线程**，**不能共享 JS 对象和闭包**（参见 [JavaScript 环境](/guide/scripting-runtime/)）：
+
+- **主线程脚本（Main Thread Script，MTS）**：运行在 UI/排版线程的轻量 JS 引擎（PrimJS）上，通过 [Element PAPI](/api/engine/element-api) 持有原生元素树、绘制首屏并响应延迟敏感的交互。
+- **后台线程脚本（Background Thread Script，BTS）**：在主线程之外运行，托管组件实例、响应式状态、副作用、定时器、网络 I/O 与原生模块调用，不会拖慢界面渲染。
+
+当组件状态和事件回调留在后台线程，而真实原生元素只能由主线程操作时，这一次点击会沿着下面这条路径完成界面更新：
+
+<Mermaid title="一次点击在 Lynx 双线程间的完整流转">
+  {`
+sequenceDiagram
+  participant User as 用户
+  participant MTS as 主线程（MTS）
+  participant BTS as 后台线程（BTS）
+  User->>MTS: 点击 <text> 元素
+  MTS->>BTS: 通过 setEventHandler 路由 handlerId + event
+  BTS->>BTS: 执行 sync()、更新 label、计算渲染差异
+  BTS->>MTS: 发送更新（例如 setText(2, "Syncing...")）
+  MTS->>MTS: 更新对应原生元素并调用 flushElementTree()
+  MTS-->>User: 原生界面重绘
+`}
+</Mermaid>
+
+这条链路里，**Lynx 平台本身的要求**其实很精简：
+
+- **双线程隔离与消息传递**：MTS 与 BTS 无法共享对象或闭包，只能通过序列化消息与事件路由协作。
+- **主线程独占 Element PAPI 与显式提交**：只有 MTS 能操作原生视图；除首屏 `onRenderPage` 返回时由宿主自动提交外，后续内存中的修改必须调用 `flushElementTree()` 才会进入排版与绘制。
+
+至于**组件和状态放在哪条线程**、跨线程具体传递什么载荷（完整状态、编译期动态绑定值，还是渲染操作），以及如何索引元素，都由框架自己的架构决定。比如，极轻量的 UI 或卡片框架在目标宿主满足主线程事件闭包要求（原生 SDK 3.5+）时，甚至可以把整个视图与交互层都放在 MTS，只在调用 `NativeModules` 或网络 I/O 时借助 BTS——前提是严控主线程算力预算并接受 MTS 仅提供 Lynx API 子集。本指南会沿着**复用已有自定义渲染器在 BTS 驱动渲染**这条通用路径展开，并在关键设计分叉处说明其他可选思路。
+
+## 与浏览器不同的另外两个前提 {#why-adapt}
+
+除了双线程隔离，还有两处平台差异会直接影响适配层的设计：
+
+- **原生视图与预编码 Bundle，而非 HTML + DOM**：内置元素（`view`、`text`、`image`、`scroll-view`）通过专用 Element PAPI 构造器创建，节点变更先暂存在内存中，直到显式提交才进入排版绘制；引擎也不解析 HTML 或动态 `<script>`，而是直接加载单个预编码 `.lynx.bundle`（内含 MTS 脚本、BTS 脚本与预解析 CSS）。
+- **嵌在原生宿主中，而非独立浏览器标签页**：多个 Lynx 页面可以共用同一个后台 JS 上下文（`LynxGroup`）以节省内存，因此后台代码需要绑定到当前页面的专属句柄，避免依赖全局单例。同时，宿主会主动推送初始数据、增量或全量更新与 `GlobalProps`，并可能在**不销毁 JS 上下文的前提下原地重载页面**。
+
+## 框架已有能力如何映射到 Lynx {#framework-mapping}
+
+以本指南起步采用的**基础实现（将现有自定义渲染器留在 BTS）**为例，框架的响应式系统、组件实例和 Reconciler 都可以完整保留在 BTS 上，我们只需替换最外层的宿主渲染器边界：
+
+| 框架已有的能力   | 在 Lynx 上如何适配                                                          |
+| ---------------- | --------------------------------------------------------------------------- |
+| **创建宿主节点** | BTS 分配数字节点 ID，记录一条 `create` 补丁操作                             |
+| **保存节点引用** | BTS 保存轻量逻辑节点（`{ id }`），MTS 维护 `id -> ElementRef` 映射          |
+| **更新文本属性** | BTS 记录 `setText` / `class` / `style` / `attr` 补丁，MTS 调用 Element PAPI |
+| **注册事件回调** | BTS 将闭包存入事件表并生成 `handlerId`，MTS 通过 `__AddEvent` 绑定          |
+| **完成渲染提交** | BTS 用 `sendMessage` 批量发送 `PatchOp[]`，MTS 应用补丁并 Flush             |
+
+`@lynx-js/lynx-runtime` 把底层宿主接线（页面生命周期、数据、事件、跨线程通信、页面级 Flush 与性能管线）统一收拢在适配层之下：
+
+<Mermaid title="Lynx 上的 UI 框架适配层架构">
+  {`
+flowchart TB
+  App["业务应用组件"]
+  Core["你的框架核心"]
+  subgraph Adapter["你的 Lynx 适配层"]
+    BTS["BTS 适配层"]
+    MTS["MTS 适配层"]
+    HostOps["Element Host Ops"]
+  end
+  Runtime["@lynx-js/lynx-runtime"]
+  PAPI["Element PAPI"]
+  Engine["Lynx 引擎"]
+  App --> Core
+  Core --> BTS
+  Core -.->|"可选首屏渲染"| MTS
+  BTS --> Runtime
+  MTS --> Runtime
+  MTS --> HostOps
+  HostOps --> PAPI
+  Runtime --> Engine
+  PAPI --> Engine
+`}
+</Mermaid>
+
+## 本系列指南的演进路线 {#roadmap}
+
+接下来的四篇按问题逐层推进，每一篇都解决上一篇留下的真实问题：
+
+1. **[让你的框架运行在 Lynx 上](./run-your-framework)** — 构建基础实现：将现有自定义渲染器留在 BTS，通过补丁驱动 MTS 的 Element PAPI，配好最小双线程 Rsbuild 构建，跑通第一个可运行产物。
+2. **[在主线程渲染首屏](./main-thread-first-screen)** — 可选的首屏优化：如果希望消除等待 BTS 启动的首屏延迟，让 MTS 直接绘制首屏、由 BTS 认领已有树，并了解如何用双层编译自动产出双线程代码。
+3. **[接入宿主生命周期与数据](./lifecycle-and-data)** — 让跑通的适配层经得起真实宿主驱动：原地重载（`onReload` 与 `generation` 隔离旧补丁）、宿主数据更新（`resetPageData` 与透传 `flushElementTree(options)`）、`GlobalProps`、可选全局事件与 `onDestroy` 清理。
+4. **[从原型走向生产](./production-guide)** — 按可执行的交付验收清单核对正确性、`LynxGroup` 隔离、主线程高频交互（`requestNextFlush`）、Lynx SDK 3.2+ 兼容性、性能管线与直调宿主原语陷阱。
+
+## 使用 Coding Agent 辅助接入 {#coding-agent}
+
+你也可以让 Coding Agent 基于本系列指南和目标框架的源码，搭建一个可运行的 Lynx 适配原型。建议先从一个可交互的框架组件开始，再逐步扩展宿主生命周期、渲染能力与首屏优化。
+
+<details>
+<summary>展开查看可直接复制的起步 Prompt、后续步骤与配套 AI 工具</summary>
+
+建议先在项目中安装 [`lynx-api-docs`](/ai/skills/lynx-api-docs) Skill，方便 Agent 直接核实 Lynx 元素、事件、CSS 与布局能力：
+
+```bash
+npx skills add lynx-community/skills -s lynx-api-docs
+```
+
+然后可以把下面的起步 Prompt 复制给 Coding Agent（将 `<你的框架>` 替换成实际框架）：
+
+```text
+请为 <你的框架> 实现一个最小可运行的 Lynx 适配原型，让开发者能够使用该框架原有的组件和状态管理方式编写 Lynx 页面。
+
+参考资料：
+- 目标框架的源码、官方文档与已有的平台适配实现
+- Lynx 双线程模型：https://lynxjs.org/zh/guide/ui-framework-integration/index.md
+- 参考实现与构建配置：https://lynxjs.org/zh/guide/ui-framework-integration/run-your-framework.md
+- 安装 @lynx-js/lynx-runtime 后，阅读包内 skills/lynx-runtime/SKILL.md、README.md 和 dist/*.d.ts
+- 使用 lynx-api-docs Skill 核实元素、事件、CSS 和布局能力
+
+请先分析目标框架的渲染机制，优先复用其已有抽象；根据框架特点决定双线程分工与通信方式，简要说明选择理由后再实现。指南中的补丁协议和渲染架构仅供参考。本轮只实现最小渲染与交互能力，暂不追求完整功能覆盖或首屏优化。
+
+验收目标：
+1. 使用目标框架编写一个可交互组件，支持初始渲染、点击事件和响应式文本更新。
+2. 应用组件无需直接操作 Element PAPI 或手写跨线程消息。
+3. 不修改适配层，替换另一个使用相同基础能力的组件，验证它仍能正常渲染和更新。
+4. 通过类型检查和构建，检查双线程产物是否符合设计预期。
+5. 在可用的 Web 或原生宿主中验证交互，分别报告已验证结果、未验证项和当前能力边界。
+```
+
+最小原型跑通后，建议按下面三步继续分轮推进：
+
+- **接入宿主生命周期**：提供 `https://lynxjs.org/zh/guide/ui-framework-integration/lifecycle-and-data.md`，支持数据更新、原地重载与销毁清理。
+- **验证适配层**：提供 `https://lynxjs.org/zh/guide/ui-framework-integration/production-guide.md`，补齐组件、多页隔离与异步行为测试。
+- **优化首屏（可选）**：提供 `https://lynxjs.org/zh/guide/ui-framework-integration/main-thread-first-screen.md`，根据框架架构与性能需求决定是否引入。
+
+如果希望 Agent 直接检索官网文档或在真机/桌面端查看元素树、日志与截图，可以配合 [Lynx Docs MCP](/ai/lynx-docs-mcp)、[`agent-lynx`](/ai/agent-lynx/) 与 [`lynx-devtool`](/ai/skills/lynx-devtool) Skill；更多工具见[面向 AI 的 Lynx](/ai/)。
+
+</details>
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/ui-framework-integration/run-your-framework"
+    title="让你的框架运行在 Lynx 上"
+    description="实现 BTS 驱动渲染、Element PAPI 宿主操作与最小双线程构建。"
+  />
+</NextSteps.Root>

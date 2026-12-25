@@ -1,0 +1,499 @@
+---
+description: '在后台线程复用现有框架渲染器，通过补丁驱动主线程 Element PAPI，跑通第一个双线程产物。'
+---
+
+import { NextSteps } from '@lynx';
+import { PackageManagerTabs, Steps } from '@theme';
+
+# 让你的框架运行在 Lynx 上
+
+接入 Lynx 时，可以先不用急着写编译器——更务实的起点是先验证：**现有的 UI 框架能否在 Lynx 上正常渲染并响应交互。**
+
+最快落地的**基础实现**是 **BTS 驱动渲染**：把框架的响应式系统、组件实例与自定义渲染器（如 Vue `createRenderer` 或 React `HostConfig`）完整留在后台线程（BTS），将宿主操作记录为序列化补丁发给主线程（MTS）通过 [Element PAPI](/api/engine/element-api) 执行，再把元素事件路由回 BTS。
+
+<Steps>
+
+### 安装运行时与构建依赖 {#step-1-install}
+
+在框架适配包中添加运行时依赖 `@lynx-js/lynx-runtime`，以及构建和类型检查所需的 Rsbuild、`@lynx-js/rsbuild-plugin`、`@lynx-js/type-element-api` 和 `typescript`：
+
+<PackageManagerTabs command="add @lynx-js/lynx-runtime" />
+
+<PackageManagerTabs command="add -D @rsbuild/core @lynx-js/rsbuild-plugin @lynx-js/type-element-api typescript" />
+
+### 定义最小补丁协议 {#step-2-patch-protocol}
+
+`@lynx-js/lynx-runtime` 只提供原始消息通道（`sendMessage` / `onMessage`），并不规定跨线程载荷的格式。同样是点击同步按钮触发一次 UI 更新，跨线程可以有不同的表达方式：
+
+```ts
+// 传递状态
+{ label: 'Syncing...' }
+
+// 传递绑定值
+{ binding: 0, value: 'Syncing...' }
+
+// 传递渲染操作
+{ op: 'setText', id: 2, value: 'Syncing...' }
+```
+
+跨线程传输什么，取决于你的框架如何组织渲染。可以按框架已有的能力做取舍：
+
+| 目标框架已有能力                     | 跨线程传递什么                          | MTS 承担什么                               | 主要代价                                                          |
+| ------------------------------------ | --------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------- |
+| **成熟的自定义渲染器**               | 渲染操作                                | 执行宿主操作                               | 节点映射、操作协议                                                |
+| **编译器能识别动态绑定**             | 动态绑定值                              | 执行预编译更新逻辑                         | 编译器与模板协议                                                  |
+| **可在 MTS 执行轻量视图**            | 状态或状态增量                          | 计算并更新视图                             | 主线程预算、状态同步                                              |
+| **极轻量 UI / 卡片 DSL（SDK 3.5+）** | 无需 UI 补丁（仅按需传 I/O / 原生结果） | 持有组件、状态与 `__AddEventListener` 交互 | 主线程算力预算、MTS 仅含 API 子集、需 `enableEventHandleRefactor` |
+
+本指南选择传递渲染操作，因为这种方式便于复用已有框架的自定义渲染器。在这套渲染架构中，我们先定义建树、更新文本/类名与绑定事件所需的 5 种操作（`0` 代表页面根节点）：
+
+```ts title="src/protocol.ts"
+export const PATCH_MESSAGE = 'framework:patch';
+
+export type PatchOp =
+  | { op: 'create'; id: number; tag: string }
+  | { op: 'setText'; id: number; value: string }
+  | { op: 'append'; parentId: number; childId: number }
+  | { op: 'class'; id: number; value: string }
+  | { op: 'event'; id: number; name: string; handlerId: string | null };
+```
+
+> 完整 Reconciler 可按需扩展内联样式 `style`（[`__SetInlineStyles`](/api/engine/element-api/__SetInlineStyles)）、属性 `attr`（`__SetAttribute`）、锚点插入（`__InsertElementBefore`），以及按**后序遍历**（先删子节点再删父节点，防止 `nodes` 泄漏已脱离的后代引用）发出的子树 `remove`。
+
+### 将最小宿主操作映射到 Element PAPI {#step-3-host-ops}
+
+主线程通过 Element PAPI 创建并修改原生视图。与浏览器的 `document.createElement(tag)` 不同，**内置 Lynx 元素（`view`、`text`、`image`、`scroll-view`）必须调用各自的专用构造器**，其余标签则通过 `__CreateElement(tag, pageId)` 创建。每个子元素创建时都需要传入所属组件的唯一 ID（在这个起步模型中统一使用根页面 `pageId`）：
+
+```ts title="src/host-ops.ts"
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+export interface HostPage {
+  root: ElementRef;
+  pageId: number;
+}
+
+export function createPageRoot(): HostPage {
+  const root = __CreatePage('0', 0);
+  return { root, pageId: __GetElementUniqueID(root) };
+}
+
+export function createElement(tag: string, pageId: number): ElementRef {
+  switch (tag) {
+    case 'view':
+      return __CreateView(pageId);
+    case 'text':
+      return __CreateText(pageId);
+    case 'image':
+      return __CreateImage(pageId);
+    case 'scroll-view':
+      return __CreateScrollView(pageId);
+    default:
+      return __CreateElement(tag, pageId);
+  }
+}
+
+export function setText(textEl: ElementRef, value: string): void {
+  __ReplaceElements(textEl, [__CreateRawText(value)], __GetChildren(textEl));
+}
+
+export function setClass(el: ElementRef, className: string): void {
+  __SetClasses(el, className);
+}
+
+export function appendChild(parent: ElementRef, child: ElementRef): void {
+  __AppendElement(parent, child);
+}
+
+export function clearChildren(parent: ElementRef): void {
+  for (const child of __GetChildren(parent)) {
+    __RemoveElement(parent, child);
+  }
+}
+
+// 将元素事件路由到后台线程的 `page.setEventHandler(...)`。
+// 冒泡事件用 `'bindEvent'`，需要阻止冒泡时改用 `'catchEvent'`。
+export function bindBackgroundEvent(
+  el: ElementRef,
+  eventName: string,
+  handlerId: string | null,
+): void {
+  // Element PAPI 类型声明要求用 `undefined`（而非 `null`）解绑事件。
+  __AddEvent(el, 'bindEvent', eventName, handlerId ?? undefined);
+}
+```
+
+将浏览器渲染器调用翻译为 Element PAPI 时，可以先对齐下面三条基础约定：
+
+- **标签与文本**：使用 `<view>`、`<text>`、`<image>`、`<scroll-view>`（对应常见的容器与文本标签），可见文本需要通过 `__CreateRawText` 放进 `<text>` 内（参见[组合元素](/guide/ui/elements-components)）。
+- **样式与布局**：Lynx 会在构建期预解析静态 CSS 并编码进 `.lynx.bundle`。使用 `pluginLynx()` 直接入口时，在 MTS 入口引入样式表，再通过 `setClass` 或 `__SetInlineStyles` 控制样式；使用 Flexbox 属性时记得显式声明 `display: flex`（参见[布局](/guide/ui/layout/)）。
+- **事件命名**：点击事件名为 `'tap'`（而非 `'click'`）；`'bindEvent'` 会冒泡，`'catchEvent'` 会阻止冒泡（参见[事件处理](/guide/interaction/event-handling)）。
+
+> 起步阶段把组件实例留在 BTS、让原生元素统一挂在根 `pageId` 下是最轻量的做法；如果后续确实需要引擎级原生 CSS 作用域隔离，再按需引入 [`__CreateComponent`](/api/engine/element-api/__CreateComponent) 与 [`__SetCSSId`](/api/engine/element-api/__SetCSSId)。
+
+### 实现主线程补丁执行器 {#step-4-mts-adapter}
+
+在基础实现中，MTS 只需维护 `nodeId -> ElementRef` 映射表，消费后台发来的补丁并在每批应用后调用 `flushElementTree()`。因为首屏由 BTS 驱动，`onRenderPage` 暂时留空：
+
+```ts title="src/mts-adapter.ts"
+import {
+  flushElementTree,
+  onMessage,
+  onRenderPage,
+} from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import {
+  appendChild,
+  bindBackgroundEvent,
+  createElement,
+  createPageRoot,
+  setClass,
+  setText,
+} from './host-ops.js';
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+import './style.css';
+
+export function mountMainThreadAdapter(): void {
+  const { root, pageId } = createPageRoot();
+  const nodes = new Map<number, ElementRef>([[0, root]]);
+
+  function applyOps(ops: PatchOp[]): void {
+    for (const item of ops) {
+      switch (item.op) {
+        case 'create':
+          nodes.set(item.id, createElement(item.tag, pageId));
+          break;
+        case 'setText': {
+          const el = nodes.get(item.id);
+          if (el) setText(el, item.value);
+          break;
+        }
+        case 'append': {
+          const parent = nodes.get(item.parentId);
+          const child = nodes.get(item.childId);
+          if (parent && child) appendChild(parent, child);
+          break;
+        }
+        case 'class': {
+          const el = nodes.get(item.id);
+          if (el) setClass(el, item.value);
+          break;
+        }
+        case 'event': {
+          const el = nodes.get(item.id);
+          if (el) bindBackgroundEvent(el, item.name, item.handlerId);
+          break;
+        }
+      }
+    }
+  }
+
+  // 基础实现：首屏元素树由 BTS 启动后通过补丁发出。
+  onRenderPage(() => {});
+
+  onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
+    if (!Array.isArray(ops) || ops.length === 0) return;
+    applyOps(ops);
+    flushElementTree();
+  });
+}
+```
+
+> 建议在启动期同步注册 `onRenderPage` 与 `onMessage`，避免同时直接赋值 `globalThis.renderPage` 或裸调页面级 `__FlushElementTree()`。另外，`setText` 适用于不含受管子节点的 `<text>` 叶子节点。
+
+### 实现后台线程适配层并接入渲染器 {#step-5-bts-adapter}
+
+在 BTS 启动阶段**同步**调用 `bindPage()`，确保多个页面共享同一后台 JS 上下文（`LynxGroup`）时仍严格按页面隔离；把框架 Commit 产出的补丁推给 MTS，并将元素事件接入框架事件表：
+
+```ts title="src/bts-adapter.ts"
+import type { BTSUpdateOptions } from '@lynx-js/lynx-runtime';
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface FrameworkRoot {
+  updateData(
+    data: Readonly<Record<string, unknown>>,
+    options: Readonly<BTSUpdateOptions>,
+  ): void;
+  updateGlobalProps(globalProps: Readonly<Record<string, unknown>>): void;
+  dispatchEvent(
+    handlerId: string,
+    event: unknown,
+    componentId?: string,
+  ): unknown;
+  unmount(): void;
+}
+
+export interface BackgroundApp {
+  mountRoot(options: {
+    initData: Record<string, unknown>;
+    globalProps: Readonly<Record<string, unknown>>;
+    onCommit: (ops: PatchOp[]) => void;
+  }): FrameworkRoot;
+}
+
+export function mountBackgroundAdapter(app: BackgroundApp): void {
+  // 在启动期同步捕获当前页面句柄，确保 LynxGroup 多页共享上下文时严格隔离。
+  const page = bindPage();
+
+  const root = app.mountRoot({
+    initData: page.getInitData(),
+    globalProps: page.getGlobalProps(),
+    onCommit: (ops) => {
+      if (page.isDestroyed()) return;
+      page.sendMessage<PatchOp[]>(PATCH_MESSAGE, ops);
+    },
+  });
+
+  // 将通过 __AddEvent 绑定的元素事件转发给框架事件注册表。
+  page.setEventHandler((handlerId, event, componentId) => {
+    return root.dispatchEvent(handlerId, event, componentId);
+  });
+}
+```
+
+在 `mountRoot` 中接入真实框架的自定义渲染器（如 Vue `createRenderer`）时，最关键的一步是把原本返回 DOM 节点的宿主回调改写成**返回逻辑节点并记录补丁**。下面我们把它封装成最小辅助文件 `src/renderer-host.ts`，稍后可运行示例会直接调用它：
+
+```ts title="src/renderer-host.ts"
+import type { PatchOp } from './protocol.js';
+
+export interface LogicalNode {
+  id: number;
+}
+
+export function createHostRenderer(onCommit: (ops: PatchOp[]) => void) {
+  let nextId = 1;
+  let ops: PatchOp[] = [];
+
+  return {
+    root: { id: 0 } as LogicalNode,
+    createElement(tag: string): LogicalNode {
+      const node: LogicalNode = { id: nextId++ };
+      ops.push({ op: 'create', id: node.id, tag });
+      return node;
+    },
+    setClass(node: LogicalNode, value: string): void {
+      ops.push({ op: 'class', id: node.id, value });
+    },
+    setText(node: LogicalNode, value: string): void {
+      ops.push({ op: 'setText', id: node.id, value });
+    },
+    setEvent(node: LogicalNode, name: string, handlerId: string | null): void {
+      ops.push({ op: 'event', id: node.id, name, handlerId });
+    },
+    append(parent: LogicalNode, child: LogicalNode): void {
+      ops.push({ op: 'append', parentId: parent.id, childId: child.id });
+    },
+    commit(): void {
+      if (ops.length === 0) return;
+      const batch = ops;
+      ops = [];
+      onCommit(batch);
+    },
+  };
+}
+```
+
+这样，框架在 BTS 上仍然可以正常持有节点引用、维护组件关系并执行 Diff——它操作的是轻量的**逻辑节点**，对应的真实 `ElementRef` 由 MTS 按 `id` 托管。无论具体框架内部如何调度，适配层都需要保证**只有已经提交的渲染结果才能产生对外可见的跨线程更新**：在 Commit 阶段执行宿主操作的渲染器（如 Vue `createRenderer`）可以直接按上述方式收集并在本轮提交结束时调用 `commit()`；支持可中断渲染的框架（例如 React `HostConfig`，其 `createInstance` 发生在可被放弃的 render 阶段）则需要区分逻辑节点创建与宿主提交，避免未提交的中间态流入 MTS。真实框架渲染器还会按自身契约补充父子指针、锚点插入（`insertBefore`）与卸载清理等操作。
+
+### 配置最小双线程构建并运行基础示例 {#step-6-build-and-run}
+
+在 `rsbuild.config.ts` 中启用 `pluginLynx()`，添加最小 `tsconfig.json`（Rsbuild 会据此启用 TypeScript 的 `.js` → `.ts` 扩展名映射），并在 `src/env.d.ts` 中声明线程宏和 Rsbuild / Element PAPI 类型：
+
+```ts title="rsbuild.config.ts"
+import { pluginLynx } from '@lynx-js/rsbuild-plugin';
+import { defineConfig } from '@rsbuild/core';
+
+export default defineConfig({
+  source: {
+    entry: {
+      main: './src/entry.ts',
+    },
+    // 转译 node_modules 中的 ES2020+ 语法，以兼容主线程 PrimJS 引擎。
+    include: [/[\\/]node_modules[\\/]@lynx-js[\\/]lynx-runtime[\\/]/],
+  },
+  plugins: [pluginLynx()],
+  performance: {
+    // 每条线程须产出单个自包含 JS 文件，引入第三方框架依赖时避免被拆出额外 vendor chunk。
+    chunkSplit: {
+      strategy: 'all-in-one',
+    },
+  },
+  environments: {
+    lynx: {},
+    web: {},
+  },
+});
+```
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "rsbuild.config.ts"]
+}
+```
+
+```ts title="src/env.d.ts"
+/// <reference types="@rsbuild/core/types" />
+/// <reference types="@lynx-js/type-element-api" />
+
+declare const __MAIN_THREAD__: boolean;
+declare const __BACKGROUND__: boolean;
+```
+
+```ts title="src/entry.ts"
+import { backgroundApp } from './app.bts.js';
+import { mountBackgroundAdapter } from './bts-adapter.js';
+import { mountMainThreadAdapter } from './mts-adapter.js';
+
+if (__MAIN_THREAD__) {
+  mountMainThreadAdapter();
+} else if (__BACKGROUND__) {
+  mountBackgroundAdapter(backgroundApp);
+}
+```
+
+Rsbuild 会将 `src/entry.ts` 编译**两次**——一次令 `__MAIN_THREAD__ = true`，一次令 `__BACKGROUND__ = true`——并剔除未命中的分支。需要注意：**编译期宏剔除只会移除未执行的分支调用，不会移除静态导入模块顶层未经保护的副作用**。因此不要在线程专属文件顶层直接初始化渲染器或执行副作用，而应把初始化放进受线程宏保护的调用路径内：
+
+```ts title="避免在静态导入的线程模块顶层执行副作用"
+// ❌ 模块求值时就会执行，可能泄漏进另一线程的产物
+const renderer = createRenderer(hostOptions);
+
+// ✅ 把初始化放进受 __BACKGROUND__ / __MAIN_THREAD__ 保护的调用路径内
+export function setupBackground() {
+  const renderer = createRenderer(hostOptions);
+}
+```
+
+共享 TypeScript 类型可统一从根入口 `@lynx-js/lynx-runtime` 导入（`"sideEffects": false`），运行时函数按线程从 `/mts` 或 `/bts` 导入；在 `pluginLynx()` 直接入口中，把样式表放在 MTS 模块引入可以避免后台产物夹带无用 CSS。
+
+现在补上 `src/style.css` 和由 BTS 驱动首屏的最小 `src/app.bts.ts`——它直接调用前面定义的 `createHostRenderer`，并由宿主数据与局部同步状态共同派生最终文案（无关宿主字段更新不会覆盖用户已看到的同步结果）：
+
+```css title="src/style.css"
+.card {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+  align-items: center;
+}
+
+.action {
+  padding: 12px 24px;
+  border-radius: 8px;
+  background-color: #1677ff;
+  color: #ffffff;
+}
+```
+
+```ts title="src/app.bts.ts"
+import type { BackgroundApp } from './bts-adapter.js';
+import { createHostRenderer } from './renderer-host.js';
+
+export const backgroundApp: BackgroundApp = {
+  mountRoot({ initData, onCommit }) {
+    const host = createHostRenderer(onCommit);
+    let hostData: Record<string, unknown> = { ...initData };
+    let syncPhase: 'idle' | 'syncing' | 'synced' = 'idle';
+    let syncCount = 0;
+    let active = true;
+
+    // 统一由宿主数据与局部交互状态派生文案，避免无关宿主字段重置当前显示。
+    const computeLabel = (): string => {
+      if (syncPhase === 'syncing') return 'Syncing...';
+      if (syncPhase === 'synced') return `Synced (${syncCount})`;
+      return String(hostData.label ?? 'Tap to sync');
+    };
+
+    // 以下调用在真实项目中由目标框架的渲染器自动产生。
+    const card = host.createElement('view');
+    host.setClass(card, 'card');
+    host.append(host.root, card);
+
+    const action = host.createElement('text');
+    host.setClass(action, 'action');
+    host.setText(action, computeLabel());
+    host.setEvent(action, 'tap', 'h_sync');
+    host.append(card, action);
+    host.commit();
+
+    const renderLabel = (): void => {
+      host.setText(action, computeLabel());
+      host.commit();
+    };
+
+    const handlers = new Map<string, () => void>([
+      [
+        'h_sync',
+        () => {
+          syncPhase = 'syncing';
+          renderLabel();
+          // 模拟后台线程上的异步任务（如 fetch 或原生模块调用）。
+          setTimeout(() => {
+            if (!active) return;
+            syncCount += 1;
+            syncPhase = 'synced';
+            renderLabel();
+          }, 200);
+        },
+      ],
+    ]);
+
+    return {
+      updateData(data, options) {
+        hostData = options.resetPageData
+          ? { ...data }
+          : { ...hostData, ...data };
+        // 仅在全量重置或宿主显式更新 label 时恢复默认态；无关字段更新保持当前同步态。
+        if (options.resetPageData || 'label' in data) {
+          syncPhase = 'idle';
+        }
+        renderLabel();
+      },
+      updateGlobalProps() {},
+      dispatchEvent(handlerId) {
+        return handlers.get(handlerId)?.();
+      },
+      unmount() {
+        active = false;
+        handlers.clear();
+      },
+    };
+  },
+};
+```
+
+:::info 启动发送时机：sendMessage 不做启动缓冲
+`sendMessage` 不会缓存对端注册 `onMessage` 之前发出的消息，这是 Lynx 跨线程通道的基础约束。采用 BTS 驱动首屏时，必须确保 MTS 在启动期同步完成了 `onMessage` 注册；如果你的框架运行在 BTS 可能早于 MTS 就绪的宿主上，可以在协议中补一次轻量就绪握手，或者采用下一篇的可选首屏优化，由 MTS 直接绘制首屏。
+:::
+
+先运行 `npx tsc --noEmit` 做类型检查，再运行 `npx rsbuild dev`（可添加 [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) 生成扫码预览二维码）或 `npx rsbuild build` 产出 `dist/main.lynx.bundle` 与 `dist/main.web.bundle`。如需直接核对每条线程打入了哪些代码，可以运行 `DEBUG=lynx npx rsbuild build`，查看 `dist/.lynx/[name]/` 下保留的 `main-thread.js` 与 `background.js`。在 [Lynx Explorer](/guide/start/quick-start) 或 Web `<lynx-view>` 中加载并点击按钮：页面会先显示 `Syncing...`，200 ms 后更新为 `Synced (1)`。改动代码重建后请手动刷新宿主页面。
+
+</Steps>
+
+## 跨线程通信规则 {#messaging-rules}
+
+- **直传载荷**：`onMessage(type, (data) => ...)` 直接收到 `data`（而非 `{ type, data }`）。
+- **单向无回执**：`sendMessage` 返回 `void`，不保证不同 `type` 之间的跨通道顺序，也不会缓冲接收端注册前的消息。建议按同一通道串行发送补丁批次，并在启动期同步完成 `onMessage` 注册。
+
+## 接下来的问题：消除首屏等待 {#next-problem}
+
+到这里，你的框架已经不需要自研编译器就能在 Lynx 上正常渲染和响应交互了。不过，首屏内容仍然要等后台线程启动、框架初始化并把首批补丁发到主线程后才能显示。下一篇我们把首屏绘制移到主线程，再看看 BTS 如何认领已经建好的原生元素树。
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/ui-framework-integration/main-thread-first-screen"
+    title="在主线程渲染首屏"
+    description="直接在 MTS 绘制首屏、从 BTS 认领元素树，并了解双层编译如何自动拆分双线程产物。"
+  />
+</NextSteps.Root>

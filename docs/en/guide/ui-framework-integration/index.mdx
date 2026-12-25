@@ -1,0 +1,162 @@
+---
+description: 'How UI frameworks run across Lynx threads, what stays in your framework core, and what to adapt.'
+---
+
+import { Mermaid, NextSteps } from '@lynx';
+
+# Understanding UI Frameworks on Lynx
+
+If you maintain a frontend UI framework (such as Vue, Solid, Svelte, or Preact) or a custom UI domain-specific language (DSL), most of your reactive state, component model, and reconciler can stay as they are. What changes on Lynx is the **platform contract underneath your renderer**.
+
+> Looking to scaffold a new mobile or desktop app with native navigation instead? See [Build with an App Framework](/guide/start/build-with-app-framework) (Sparkling / Lynxtron). For a minimal direct Element PAPI app without a framework, see [`examples/vanilla`](https://github.com/lynx-family/lynx-stack/tree/main/examples/vanilla).
+
+:::warning Preview (0.0.x)
+`@lynx-js/lynx-runtime` is currently in early preview ahead of formal RFC stabilization. Public APIs and behavior may change in `0.0.x` / `0.x` releases—check the installed package's `dist/*.d.ts` and `README.md` for version-specific details.
+:::
+
+## Trace one click across Lynx's two threads {#how-an-update-runs}
+
+Start from a single sync button familiar to any Web framework author (the rest of this guide follows this same button end to end):
+
+```tsx
+<text bindtap={sync}>{label}</text>
+```
+
+On the Web, the event callback, component state, and DOM node live on the same JavaScript thread—tapping calls `sync`, updates `label`, re-renders and mutates an `HTMLElement` directly, and the browser repaints on the next frame.
+
+On Lynx, JavaScript is split across **two isolated threads** that **cannot share JS objects or closures** (see [JavaScript Runtime](/guide/scripting-runtime/)):
+
+- **Main Thread Script (MTS)** runs on a lightweight JS engine (PrimJS) on the UI/layout thread. It owns the native element tree via [Element PAPI](/api/engine/element-api), paints the first screen, and handles latency-sensitive interactions.
+- **Background Thread Script (BTS)** runs off the main thread for component instances, reactive state, effects, timers, network I/O, and native module calls without dropping frames.
+
+Because your framework's state and callbacks live on BTS while real native elements can only be mutated on MTS, that single tap travels across threads like this:
+
+<Mermaid title="One Tap-Driven Update Across Lynx Threads">
+  {`
+sequenceDiagram
+  participant User
+  participant MTS as Main Thread (MTS)
+  participant BTS as Background Thread (BTS)
+  User->>MTS: Taps <text> element
+  MTS->>BTS: Routes handlerId + event via setEventHandler
+  BTS->>BTS: Runs sync(), updates label, diffs tree
+  BTS->>MTS: Sends update (e.g. setText(2, "Syncing..."))
+  MTS->>MTS: Updates native element and calls flushElementTree()
+  MTS-->>User: Native view repaints
+`}
+</Mermaid>
+
+Only two parts of that trace are **hard Lynx platform requirements**:
+
+- **Two isolated threads communicating via messages**: MTS and BTS cannot share objects or closures; they coordinate through serialized messages and event routing.
+- **MTS-only Element PAPI with explicit commits**: Only MTS can mutate native views; aside from the initial `onRenderPage` pass (which the host flushes automatically on return), subsequent in-memory mutations must be committed with `flushElementTree()` before layout and paint.
+
+**Which thread owns components and state**, what crosses threads (full state, compiled dynamic bindings, or render operations), and how elements are addressed are all framework design choices. For instance, an ultra-lightweight UI or card framework targeting hosts with main-thread event closures (Native SDK 3.5+) can even run its entire view and interaction layer on MTS and use BTS only for `NativeModules` or network I/O—trading off strict main-thread compute budgets and MTS's narrower API subset to avoid cross-thread UI syncing altogether. This guide follows one broadly reusable path—keeping an existing custom renderer on BTS—and calls out alternative choices at each key fork.
+
+## Two more differences from a browser environment {#why-adapt}
+
+Beyond the two-thread split, two more platform differences shape how your adapter is structured:
+
+- **Native views and pre-encoded bundles instead of HTML + DOM**: Built-in elements (`view`, `text`, `image`, `scroll-view`) use dedicated Element PAPI constructors, mutations stay buffered in memory until explicitly flushed, and the engine loads a single pre-encoded `.lynx.bundle` containing separate MTS/BTS scripts plus pre-parsed CSS.
+- **Embedded in a native host instead of an isolated browser tab**: Multiple pages can share one background JS context (`LynxGroup`) to save memory, so background code binds to a page-scoped handle rather than globals. The host also pushes initial data, incremental or full-reset updates, and `GlobalProps`, and may **reload a page in place** without destroying the JS context.
+
+## What stays in your framework vs. what you adapt {#framework-mapping}
+
+In the **baseline implementation** used in this guide (keeping an existing custom renderer on BTS), your reactivity system, component tree, and reconciler stay intact on BTS—we only replace the host-renderer boundary:
+
+| Existing framework capability | How your Lynx adapter implements it                                                |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| **Create a host node**        | BTS allocates a numeric node ID and queues a `create` patch op                     |
+| **Store node references**     | BTS keeps lightweight logical nodes (`{ id }`); MTS maps `id -> ElementRef`        |
+| **Update text and props**     | BTS queues `setText` / `class` / `style` / `attr` ops; MTS runs Element PAPI       |
+| **Register event listeners**  | BTS stores the closure under a `handlerId`; MTS binds `handlerId` via `__AddEvent` |
+| **Commit a render batch**     | BTS sends the queued `PatchOp[]` via `sendMessage`; MTS applies ops and flushes    |
+
+`@lynx-js/lynx-runtime` standardizes the low-level host wiring (page lifecycle, data, events, messaging, page-level flush, and performance pipelines) underneath your adapter:
+
+<Mermaid title="UI Framework Adapter Architecture on Lynx">
+  {`
+flowchart TB
+  App["App Components"]
+  Core["Your Framework Core"]
+  subgraph Adapter["Your Lynx Adapter"]
+    BTS["BTS Adapter"]
+    MTS["MTS Adapter"]
+    HostOps["Element Host Ops"]
+  end
+  Runtime["@lynx-js/lynx-runtime"]
+  PAPI["Element PAPI"]
+  Engine["Lynx Engine"]
+  App --> Core
+  Core --> BTS
+  Core -.->|"optional first screen"| MTS
+  BTS --> Runtime
+  MTS --> Runtime
+  MTS --> HostOps
+  HostOps --> PAPI
+  Runtime --> Engine
+  PAPI --> Engine
+`}
+</Mermaid>
+
+## How this guide progresses {#roadmap}
+
+Each guide solves the real problem left by the previous one:
+
+1. **[Run Your Framework on Lynx](./run-your-framework)** — Build the baseline implementation: keep your existing custom renderer on BTS, bridge host ops to MTS over Element PAPI, configure a minimal dual-thread Rsbuild setup, and run your first working bundle.
+2. **[Render the First Screen on the Main Thread](./main-thread-first-screen)** — Optional first-screen optimization: eliminate waiting for BTS boot by painting the first screen directly on MTS, adopt that tree from BTS without duplicate nodes, and see how single-source dual-layer compilation automates both threads.
+3. **[Integrate Host Lifecycle and Data](./lifecycle-and-data)** — Make your adapter hold up under real native hosts: in-place reloads (`onReload` and stale patch isolation via `generation`), host updates (`resetPageData` and `flushElementTree(options)`), `GlobalProps`, optional global events, and `onDestroy` teardown.
+4. **[From Prototype to Production](./production-guide)** — Verify your adapter with a concrete delivery checklist covering correctness, `LynxGroup` isolation, main-thread interactions (`requestNextFlush`), Lynx SDK 3.2+ compatibility, performance pipelines, and direct host API caveats.
+
+## Build your adapter with a Coding Agent {#coding-agent}
+
+You can also have a coding agent build a runnable Lynx adapter prototype from this guide and your target framework's source code. Start with one interactive framework component, then expand into host lifecycle support, broader rendering capabilities, and optional first-screen optimization.
+
+<details>
+<summary>Expand for a copy-paste starter prompt, next steps, and AI tooling</summary>
+
+Start by installing the [`lynx-api-docs`](/ai/skills/lynx-api-docs) skill so your agent can verify Lynx elements, events, CSS, and layout support directly:
+
+```bash
+npx skills add lynx-community/skills -s lynx-api-docs
+```
+
+Then paste this starter prompt into your coding agent (replacing `<your framework>`):
+
+```text
+Build a minimal runnable Lynx adapter prototype for <your framework> so app authors can write Lynx pages using the framework's own components and state management.
+
+References:
+- Target framework source code, official docs, and existing platform adapters
+- Lynx dual-thread model: https://lynxjs.org/guide/ui-framework-integration/index.md
+- Reference implementation & build setup: https://lynxjs.org/guide/ui-framework-integration/run-your-framework.md
+- After installing @lynx-js/lynx-runtime, read its bundled skills/lynx-runtime/SKILL.md, README.md, and dist/*.d.ts
+- Use the lynx-api-docs skill to verify built-in elements, events, CSS, and layout support
+
+First analyze the target framework's rendering model and prefer reusing its existing abstractions. Decide how to split work and communicate across threads based on the framework's design, briefly explain your choice, and then implement it. Treat the patch protocol and architecture in the guide as one reference rather than a requirement. Scope this round to minimal rendering and interaction only—skip full feature coverage and first-screen optimization for now.
+
+Acceptance criteria:
+1. Build an interactive component using the target framework with initial render, tap events, and reactive text updates.
+2. Application component code does not call Element PAPI directly or hand-write cross-thread messages.
+3. Without modifying the adapter, swap in a second component using the same basic primitives and verify it still renders and updates.
+4. Pass type-checking and build, and inspect the dual-thread outputs to confirm they match your design.
+5. Verify interaction in an available Web or Native host, and report verified results, unverified items, and current capability boundaries separately.
+```
+
+Once the minimal prototype works, continue in focused follow-up rounds:
+
+- **Integrate host lifecycle**: Pass `https://lynxjs.org/guide/ui-framework-integration/lifecycle-and-data.md` to add host data updates, in-place reloads, and teardown.
+- **Verify the adapter**: Pass `https://lynxjs.org/guide/ui-framework-integration/production-guide.md` to add component, multi-page isolation, and async behavior tests.
+- **Optimize first screen (optional)**: Pass `https://lynxjs.org/guide/ui-framework-integration/main-thread-first-screen.md` if your framework architecture and startup latency targets benefit from MTS first-screen rendering.
+
+To let your agent search Lynx docs or inspect live pages, logs, and screenshots on a device or desktop host, pair it with [Lynx Docs MCP](/ai/lynx-docs-mcp), [`agent-lynx`](/ai/agent-lynx/), and the [`lynx-devtool`](/ai/skills/lynx-devtool) skill (see [Lynx for AI](/ai/)).
+
+</details>
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/ui-framework-integration/run-your-framework"
+    title="Run Your Framework on Lynx"
+    description="Wire a BTS-driven renderer, Element PAPI host ops, and a minimal dual-thread build."
+  />
+</NextSteps.Root>
