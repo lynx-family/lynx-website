@@ -13,15 +13,20 @@ const script = fileURLToPath(
 test('checks tracked runtime directories independently of file names and extensions', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'runtime-names-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  execFileSync('git', ['init', '-q'], { cwd });
+  // Git hooks can redirect even a temporary repository to the caller's index.
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (/^GIT_/i.test(key)) delete env[key];
+  }
+  const options = { cwd, env, encoding: 'utf8' };
+  execFileSync('git', ['init', '-q'], options);
   function add(file) {
     const path = join(cwd, file);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, '');
-    execFileSync('git', ['add', '-f', '--', file], { cwd });
+    execFileSync('git', ['add', '-f', '--', file], options);
   }
-  const check = () =>
-    spawnSync(process.execPath, [script], { cwd, encoding: 'utf8' });
+  const check = () => spawnSync(process.execPath, [script], options);
 
   add('src/components/tabs-v2/Tab.tsx');
   add('theme/steps/Step.module.scss');
