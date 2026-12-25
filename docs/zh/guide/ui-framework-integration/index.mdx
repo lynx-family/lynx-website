@@ -108,9 +108,27 @@ flowchart TB
 3. **[接入宿主生命周期与数据](./lifecycle-and-data)** — 让跑通的适配层经得起真实宿主驱动：原地重载（`onReload` 与 `generation` 隔离旧补丁）、宿主数据更新（`resetPageData` 与透传 `flushElementTree(options)`）、`GlobalProps`、可选全局事件与 `onDestroy` 清理。
 4. **[从原型走向生产](./production-guide)** — 按可执行的交付验收清单核对正确性、`LynxGroup` 隔离、主线程高频交互（`requestNextFlush`）、Lynx SDK 3.2+ 兼容性、性能管线与直调宿主原语陷阱。
 
-:::tip 使用 Coding Agent 辅助接入
-`@lynx-js/lynx-runtime` 内置了版本匹配的 Agent Skill，路径为 `@lynx-js/lynx-runtime/skill`（`skills/lynx-runtime/SKILL.md`）。搭建或迁移适配层时，可将其连同安装包内的 `dist/*.d.ts` 一并提供给 Coding Agent。
-:::
+## 使用 Coding Agent 辅助接入 {#coding-agent}
+
+如果你希望借助 Coding Agent 搭建或迁移框架适配层，可以先为它配齐三类权威上下文，避免把浏览器 DOM / CSS 习惯直接套进 Lynx：
+
+| 上下文类型                  | 建议提供给 Agent 的资料                                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **接入主线与双线程模型**    | 本系列指南的原始 Markdown（将页面 URL 末尾的 `.html` 换为 `.md`），或接入 [`llms.txt`](https://lynxjs.org/llms.txt) / [Lynx Docs MCP](/ai/lynx-docs-mcp)。 |
+| **版本匹配的 Runtime 契约** | 安装 `@lynx-js/lynx-runtime` 后，提供包内的 `@lynx-js/lynx-runtime/skill`（`skills/lynx-runtime/SKILL.md`）、`dist/*.d.ts` 与 `README.md`。                |
+| **公开元素与 CSS 能力边界** | 安装 [`lynx-api-docs`](/ai/skills/lynx-api-docs) Skill（`npx skills add lynx-community/skills -s lynx-api-docs`），让 Agent 先查 Lynx 支持的元素与样式。   |
+
+开始实现时，建议用“先跑通基础闭环、再按检查清单验收”的方式约束 Agent，例如：
+
+```text
+请参考 Lynx UI 框架接入指南以及已安装的 @lynx-js/lynx-runtime（含 skills/lynx-runtime/SKILL.md 与 dist/*.d.ts），
+为 <你的框架> 实现一套基础的 BTS 驱动 Lynx 适配层：
+1. 先跑通构建与类型检查（tsc --noEmit 与 rsbuild build），确认主线程与后台产物职责隔离；
+2. 补齐 onUpdateData（含 resetPageData 与 options 透传）、原地 onReload 与 onDestroy 清理；
+3. 对照「从原型走向生产」的检查清单编写无设备单元测试（含 LynxGroup 多页隔离）并全部跑通。
+```
+
+如果还需要让 Agent 直接操作运行中的页面、查看元素树、日志或截图，可配合 [`agent-lynx`](/ai/agent-lynx/) 与 [`lynx-devtool`](/ai/skills/lynx-devtool) Skill；更多工具见[面向 AI 的 Lynx](/ai/)。
 
 <NextSteps.Root>
   <NextSteps.Step

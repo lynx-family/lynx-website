@@ -108,9 +108,27 @@ Each guide solves the real problem left by the previous one:
 3. **[Integrate Host Lifecycle and Data](./lifecycle-and-data)** — Make your adapter hold up under real native hosts: in-place reloads (`onReload` and stale patch isolation via `generation`), host updates (`resetPageData` and `flushElementTree(options)`), `GlobalProps`, optional global events, and `onDestroy` teardown.
 4. **[From Prototype to Production](./production-guide)** — Verify your adapter with a concrete delivery checklist covering correctness, `LynxGroup` isolation, main-thread interactions (`requestNextFlush`), Lynx SDK 3.2+ compatibility, performance pipelines, and direct host API caveats.
 
-:::tip Using a coding agent to build your adapter
-`@lynx-js/lynx-runtime` ships a version-matched Agent Skill at `@lynx-js/lynx-runtime/skill` (`skills/lynx-runtime/SKILL.md`). You can point your coding agent to that skill alongside the installed package's `dist/*.d.ts` while building or migrating your adapter.
-:::
+## Build your adapter with a Coding Agent {#coding-agent}
+
+If you are using a coding agent to build or port your framework adapter, give it three authoritative context sources up front so it does not carry Web DOM/CSS assumptions over to Lynx:
+
+| Context needed                        | What to provide to your agent                                                                                                                                        |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Integration flow & thread model**   | This guide as raw Markdown (replace `.html` with `.md` on any page URL), or connect [`llms.txt`](https://lynxjs.org/llms.txt) / [Lynx Docs MCP](/ai/lynx-docs-mcp).  |
+| **Version-matched Runtime contract**  | After installing `@lynx-js/lynx-runtime`, point the agent to `@lynx-js/lynx-runtime/skill` (`skills/lynx-runtime/SKILL.md`), `dist/*.d.ts`, and `README.md`.         |
+| **Built-in elements & CSS reference** | Install the [`lynx-api-docs`](/ai/skills/lynx-api-docs) skill (`npx skills add lynx-community/skills -s lynx-api-docs`) so the agent checks Lynx APIs before coding. |
+
+Give the agent a clear staged goal and verification gate—for example:
+
+```text
+Using the Lynx UI Framework Integration guide and the installed @lynx-js/lynx-runtime package
+(skills/lynx-runtime/SKILL.md and dist/*.d.ts), build a baseline BTS-driven Lynx adapter for <your framework>:
+1. Pass tsc --noEmit and rsbuild build, verifying clean main-thread vs. background bundle separation.
+2. Wire onUpdateData (including resetPageData and host options forwarding), in-place onReload, and onDestroy cleanup.
+3. Add headless unit tests covering the From Prototype to Production checklist (including LynxGroup multi-page isolation) and verify they pass.
+```
+
+To let your agent inspect live pages, read console logs, or capture screenshots on a connected device or desktop host, pair it with [`agent-lynx`](/ai/agent-lynx/) and the [`lynx-devtool`](/ai/skills/lynx-devtool) skill. See [Lynx for AI](/ai/) for the full tooling overview.
 
 <NextSteps.Root>
   <NextSteps.Step
