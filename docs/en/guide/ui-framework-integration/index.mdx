@@ -51,7 +51,7 @@ Only two parts of that trace are **hard Lynx platform requirements**:
 - **Two isolated threads communicating via messages**: MTS and BTS cannot share objects or closures; they coordinate through serialized messages and event routing.
 - **MTS-only Element PAPI with explicit commits**: Only MTS can mutate native views; aside from the initial `onRenderPage` pass (which the host flushes automatically on return), subsequent in-memory mutations must be committed with `flushElementTree()` before layout and paint.
 
-What you send across threads (full state, compiled dynamic bindings, or render operations) and how you address elements are framework design choices. This guide follows one concrete path—reusing an existing custom renderer on BTS—and calls out alternative choices at each key fork.
+**Which thread owns components and state**, what crosses threads (full state, compiled dynamic bindings, or render operations), and how elements are addressed are all framework design choices. For instance, an ultra-lightweight UI or card framework targeting hosts with main-thread event closures (Native SDK 3.5+) can even run its entire view and interaction layer on MTS and use BTS only for `NativeModules` or network I/O—trading off strict main-thread compute budgets and MTS's narrower API subset to avoid cross-thread UI syncing altogether. This guide follows one broadly reusable path—keeping an existing custom renderer on BTS—and calls out alternative choices at each key fork.
 
 ## Two more differences from a browser environment {#why-adapt}
 

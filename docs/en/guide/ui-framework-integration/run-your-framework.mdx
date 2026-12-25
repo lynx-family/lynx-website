@@ -38,11 +38,12 @@ Add `@lynx-js/lynx-runtime` as a runtime dependency of your adapter package, and
 
 What you send across threads depends on how your framework structures rendering. Choose based on the capabilities your framework already has:
 
-| Existing framework capability         | What crosses threads   | What MTS does                     | Main trade-off                       |
-| ------------------------------------- | ---------------------- | --------------------------------- | ------------------------------------ |
-| **Mature custom renderer**            | Render operations      | Executes host operations          | Node mapping and op protocol         |
-| **Compiler identifying dynamic data** | Dynamic binding values | Runs pre-compiled update logic    | Compiler and template protocol       |
-| **Lightweight view logic on MTS**     | State or state deltas  | Computes and applies view updates | Main-thread budget and state syncing |
+| Existing framework capability                  | What crosses threads                                   | What MTS does                                       | Main trade-off                                                                   |
+| ---------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Mature custom renderer**                     | Render operations                                      | Executes host operations                            | Node mapping and op protocol                                                     |
+| **Compiler identifying dynamic data**          | Dynamic binding values                                 | Runs pre-compiled update logic                      | Compiler and template protocol                                                   |
+| **Lightweight view logic on MTS**              | State or state deltas                                  | Computes and applies view updates                   | Main-thread budget and state syncing                                             |
+| **Ultra-lightweight UI / card DSL (SDK 3.5+)** | No UI patches (only I/O or native results when needed) | Owns components, state, and `__AddEventListener` UI | Main-thread compute budget, MTS API subset, requires `enableEventHandleRefactor` |
 
 This guide sends render operations because that makes it straightforward to reuse an existing framework's custom renderer. In this architecture, we start with the five operations needed to build a view tree, set text and classes, and bind events (`0` is the page root):
 
