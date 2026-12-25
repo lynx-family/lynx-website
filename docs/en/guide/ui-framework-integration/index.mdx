@@ -110,33 +110,44 @@ Each guide solves the real problem left by the previous one:
 
 ## Build your adapter with a Coding Agent {#coding-agent}
 
-Porting a full UI framework rarely succeeds in a single prompt. A more reliable workflow is **iterating in focused rounds**: first let your agent analyze your framework's architecture and build a minimal runnable prototype, then layer in host lifecycle support, optional first-screen optimization, and verification tests.
+You can also have a coding agent build a runnable Lynx adapter prototype from this guide and your target framework's source code. Start with one interactive framework component, then expand into host lifecycle support, broader rendering capabilities, and optional first-screen optimization.
 
 <details>
-<summary>Expand for a copy-paste starter prompt and AI tooling</summary>
+<summary>Expand for a copy-paste starter prompt, next steps, and AI tooling</summary>
 
-Start by installing the [`lynx-api-docs`](/ai/skills/lynx-api-docs) skill so your agent checks Lynx elements and CSS support instead of carrying over Web assumptions:
+Start by installing the [`lynx-api-docs`](/ai/skills/lynx-api-docs) skill so your agent can verify Lynx elements, events, CSS, and layout support directly:
 
 ```bash
 npx skills add lynx-community/skills -s lynx-api-docs
 ```
 
-Then paste this starter prompt directly into your coding agent (replacing `<your framework>`):
+Then paste this starter prompt into your coding agent (replacing `<your framework>`):
 
 ```text
-Read the references below and build a minimal runnable Lynx adapter prototype for <your framework> (focus on a minimal working loop in this round—skip full compilers and MTS first-screen optimization for now):
-- Overview & dual-thread model: https://lynxjs.org/guide/ui-framework-integration/index.md
-- Reference implementation & build: https://lynxjs.org/guide/ui-framework-integration/run-your-framework.md
-- Installed package (after adding @lynx-js/lynx-runtime): node_modules/@lynx-js/lynx-runtime/skills/lynx-runtime/SKILL.md, dist/*.d.ts, README.md
-- Public elements & CSS support (prefer the installed lynx-api-docs skill if available): https://lynxjs.org/llms.txt
+Build a minimal runnable Lynx adapter prototype for <your framework> so app authors can write Lynx pages using the framework's own components and state management.
 
-Goal for this round:
-1. Analyze the framework's existing rendering model and choose an appropriate dual-thread architecture (prefer reusing the framework's existing abstractions; if it exposes a custom renderer API, you can follow the guide's BTS-driven approach). Briefly explain the choice, then build a minimal prototype.
-2. Run a minimal interactive example (tap to update text) with both `npx tsc --noEmit` and `npx rsbuild build` passing.
-3. Verify clean responsibility separation between main-thread and background bundles, then summarize what needs to be wired next for host lifecycle support.
+References:
+- Target framework source code, official docs, and existing platform adapters
+- Lynx dual-thread model: https://lynxjs.org/guide/ui-framework-integration/index.md
+- Reference implementation & build setup: https://lynxjs.org/guide/ui-framework-integration/run-your-framework.md
+- After installing @lynx-js/lynx-runtime, read its bundled skills/lynx-runtime/SKILL.md, README.md, and dist/*.d.ts
+- Use the lynx-api-docs skill to verify built-in elements, events, CSS, and layout support
+
+First analyze the target framework's rendering model and prefer reusing its existing abstractions. Decide how to split work and communicate across threads based on the framework's design, briefly explain your choice, and then implement it. Treat the patch protocol and architecture in the guide as one reference rather than a requirement. Scope this round to minimal rendering and interaction only—skip full feature coverage and first-screen optimization for now.
+
+Acceptance criteria:
+1. Build an interactive component using the target framework with initial render, tap events, and reactive text updates.
+2. Application component code does not call Element PAPI directly or hand-write cross-thread messages.
+3. Without modifying the adapter, swap in a second component using the same basic primitives and verify it still renders and updates.
+4. Pass type-checking and build, and inspect the dual-thread outputs to confirm they match your design.
+5. Verify interaction in an available Web or Native host, and report verified results, unverified items, and current capability boundaries separately.
 ```
 
-Once that prototype works, continue in separate rounds: pass `https://lynxjs.org/guide/ui-framework-integration/lifecycle-and-data.md` to wire host updates, in-place reload, and teardown; pass `https://lynxjs.org/guide/ui-framework-integration/production-guide.md` to add headless unit tests covering the delivery checklist; and pass `https://lynxjs.org/guide/ui-framework-integration/main-thread-first-screen.md` when you are ready for MTS first-screen optimization.
+Once the minimal prototype works, continue in focused follow-up rounds:
+
+- **Integrate host lifecycle**: Pass `https://lynxjs.org/guide/ui-framework-integration/lifecycle-and-data.md` to add host data updates, in-place reloads, and teardown.
+- **Verify the adapter**: Pass `https://lynxjs.org/guide/ui-framework-integration/production-guide.md` to add component, multi-page isolation, and async behavior tests.
+- **Optimize first screen (optional)**: Pass `https://lynxjs.org/guide/ui-framework-integration/main-thread-first-screen.md` if your framework architecture and startup latency targets benefit from MTS first-screen rendering.
 
 To let your agent search Lynx docs or inspect live pages, logs, and screenshots on a device or desktop host, pair it with [Lynx Docs MCP](/ai/lynx-docs-mcp), [`agent-lynx`](/ai/agent-lynx/), and the [`lynx-devtool`](/ai/skills/lynx-devtool) skill (see [Lynx for AI](/ai/)).
 

@@ -110,12 +110,12 @@ flowchart TB
 
 ## 使用 Coding Agent 辅助接入 {#coding-agent}
 
-完整迁移一个 UI 框架通常不适合指望单次 Prompt 一步到位，更稳妥的做法是**分轮推进**：先让 Agent 分析你的框架架构并跑通最小原型，再分轮补齐宿主生命周期、可选首屏优化与检查清单单测。
+你也可以让 Coding Agent 基于本系列指南和目标框架的源码，搭建一个可运行的 Lynx 适配原型。建议先从一个可交互的框架组件开始，再逐步扩展宿主生命周期、渲染能力与首屏优化。
 
 <details>
-<summary>展开查看可直接复制的起步 Prompt 与配套 AI 工具</summary>
+<summary>展开查看可直接复制的起步 Prompt、后续步骤与配套 AI 工具</summary>
 
-建议先在项目中安装 [`lynx-api-docs`](/ai/skills/lynx-api-docs) Skill，让 Agent 在写元素和样式映射前先查阅公开文档，避免把 Web 习惯带入 Lynx：
+建议先在项目中安装 [`lynx-api-docs`](/ai/skills/lynx-api-docs) Skill，方便 Agent 直接核实 Lynx 元素、事件、CSS 与布局能力：
 
 ```bash
 npx skills add lynx-community/skills -s lynx-api-docs
@@ -124,19 +124,30 @@ npx skills add lynx-community/skills -s lynx-api-docs
 然后可以把下面的起步 Prompt 复制给 Coding Agent（将 `<你的框架>` 替换成实际框架）：
 
 ```text
-请先阅读以下资料，为 <你的框架> 搭建一个最小可运行的 Lynx 适配原型（本轮聚焦最小闭环，暂不写完整编译器，也不急着做 MTS 首屏优化）：
-- 概览与双线程模型：https://lynxjs.org/zh/guide/ui-framework-integration/index.md
-- 参考实现与构建配置：https://lynxjs.org/zh/guide/ui-framework-integration/run-your-framework.md
-- 安装 @lynx-js/lynx-runtime 后读取本地文件：node_modules/@lynx-js/lynx-runtime/skills/lynx-runtime/SKILL.md、dist/*.d.ts、README.md
-- 公开元素与 CSS 能力边界（如已安装 lynx-api-docs Skill 则优先查阅）：https://lynxjs.org/llms.txt
+请为 <你的框架> 实现一个最小可运行的 Lynx 适配原型，让开发者能够使用该框架原有的组件和状态管理方式编写 Lynx 页面。
 
-本轮目标：
-1. 先分析该框架现有的渲染机制，选择合适的双线程架构（优先复用框架已有的抽象；如果框架提供自定义渲染器接口，可参考指南中的 BTS 驱动方案），简要说明选择理由后实现最小原型；
-2. 跑通最小交互示例（点击更新文本），确保 npx tsc --noEmit 与 npx rsbuild build 均通过；
-3. 核对主线程与后台产物的职责隔离，并列出下一步需要接入宿主生命周期的位置。
+参考资料：
+- 目标框架的源码、官方文档与已有的平台适配实现
+- Lynx 双线程模型：https://lynxjs.org/zh/guide/ui-framework-integration/index.md
+- 参考实现与构建配置：https://lynxjs.org/zh/guide/ui-framework-integration/run-your-framework.md
+- 安装 @lynx-js/lynx-runtime 后，阅读包内 skills/lynx-runtime/SKILL.md、README.md 和 dist/*.d.ts
+- 使用 lynx-api-docs Skill 核实元素、事件、CSS 和布局能力
+
+请先分析目标框架的渲染机制，优先复用其已有抽象；根据框架特点决定双线程分工与通信方式，简要说明选择理由后再实现。指南中的补丁协议和渲染架构仅供参考。本轮只实现最小渲染与交互能力，暂不追求完整功能覆盖或首屏优化。
+
+验收目标：
+1. 使用目标框架编写一个可交互组件，支持初始渲染、点击事件和响应式文本更新。
+2. 应用组件无需直接操作 Element PAPI 或手写跨线程消息。
+3. 不修改适配层，替换另一个使用相同基础能力的组件，验证它仍能正常渲染和更新。
+4. 通过类型检查和构建，检查双线程产物是否符合设计预期。
+5. 在可用的 Web 或原生宿主中验证交互，分别报告已验证结果、未验证项和当前能力边界。
 ```
 
-最小原型跑通后，再分轮把下面几篇文档交给 Agent 继续推进：读取 `https://lynxjs.org/zh/guide/ui-framework-integration/lifecycle-and-data.md` 补齐宿主更新、原地重载与销毁清理；读取 `https://lynxjs.org/zh/guide/ui-framework-integration/production-guide.md` 对照检查清单补齐无设备单测；需要优化首屏时再读取 `https://lynxjs.org/zh/guide/ui-framework-integration/main-thread-first-screen.md`。
+最小原型跑通后，建议按下面三步继续分轮推进：
+
+- **接入宿主生命周期**：提供 `https://lynxjs.org/zh/guide/ui-framework-integration/lifecycle-and-data.md`，支持数据更新、原地重载与销毁清理。
+- **验证适配层**：提供 `https://lynxjs.org/zh/guide/ui-framework-integration/production-guide.md`，补齐组件、多页隔离与异步行为测试。
+- **优化首屏（可选）**：提供 `https://lynxjs.org/zh/guide/ui-framework-integration/main-thread-first-screen.md`，根据框架架构与性能需求决定是否引入。
 
 如果希望 Agent 直接检索官网文档或在真机/桌面端查看元素树、日志与截图，可以配合 [Lynx Docs MCP](/ai/lynx-docs-mcp)、[`agent-lynx`](/ai/agent-lynx/) 与 [`lynx-devtool`](/ai/skills/lynx-devtool) Skill；更多工具见[面向 AI 的 Lynx](/ai/)。
 
