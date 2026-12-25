@@ -49,7 +49,7 @@ sequenceDiagram
 Only two parts of that trace are **hard Lynx platform requirements**:
 
 - **Two isolated threads communicating via messages**: MTS and BTS cannot share objects or closures; they coordinate through serialized messages and event routing.
-- **MTS-only Element PAPI with explicit commits**: Only MTS can mutate native views, and in-memory mutations must be committed with `flushElementTree()` before layout and paint.
+- **MTS-only Element PAPI with explicit commits**: Only MTS can mutate native views; aside from the initial `onRenderPage` pass (which the host flushes automatically on return), subsequent in-memory mutations must be committed with `flushElementTree()` before layout and paint.
 
 What you send across threads (full state, compiled dynamic bindings, or render operations) and how you address elements are framework design choices. This guide follows one concrete path—reusing an existing custom renderer on BTS—and calls out alternative choices at each key fork.
 
@@ -110,7 +110,10 @@ Each guide solves the real problem left by the previous one:
 
 ## Build your adapter with a Coding Agent {#coding-agent}
 
-Porting a full UI framework rarely succeeds in a single prompt. A more reliable workflow is **iterating in focused rounds**: first get a minimal BTS-driven prototype building and running, then layer in host lifecycle support, optional first-screen optimization, and verification tests.
+Porting a full UI framework rarely succeeds in a single prompt. A more reliable workflow is **iterating in focused rounds**: first let your agent analyze your framework's architecture and build a minimal runnable prototype, then layer in host lifecycle support, optional first-screen optimization, and verification tests.
+
+<details>
+<summary>Expand for a copy-paste starter prompt and AI tooling</summary>
 
 Start by installing the [`lynx-api-docs`](/ai/skills/lynx-api-docs) skill so your agent checks Lynx elements and CSS support instead of carrying over Web assumptions:
 
@@ -121,21 +124,23 @@ npx skills add lynx-community/skills -s lynx-api-docs
 Then paste this starter prompt directly into your coding agent (replacing `<your framework>`):
 
 ```text
-Read the references below and build a minimal runnable Lynx adapter prototype for <your framework> (focus only on the baseline BTS-driven implementation in this round—skip custom compilers and MTS first-screen optimization for now):
+Read the references below and build a minimal runnable Lynx adapter prototype for <your framework> (focus on a minimal working loop in this round—skip full compilers and MTS first-screen optimization for now):
 - Overview & dual-thread model: https://lynxjs.org/guide/ui-framework-integration/index.md
-- Baseline implementation & build: https://lynxjs.org/guide/ui-framework-integration/run-your-framework.md
+- Reference implementation & build: https://lynxjs.org/guide/ui-framework-integration/run-your-framework.md
 - Installed package (after adding @lynx-js/lynx-runtime): node_modules/@lynx-js/lynx-runtime/skills/lynx-runtime/SKILL.md, dist/*.d.ts, README.md
 - Public elements & CSS support (prefer the installed lynx-api-docs skill if available): https://lynxjs.org/llms.txt
 
 Goal for this round:
-1. Reuse the framework's custom renderer on BTS to collect PatchOps and apply them on MTS via Element PAPI.
+1. Analyze the framework's existing rendering model and choose an appropriate dual-thread architecture (prefer reusing the framework's existing abstractions; if it exposes a custom renderer API, you can follow the guide's BTS-driven approach). Briefly explain the choice, then build a minimal prototype.
 2. Run a minimal interactive example (tap to update text) with both `npx tsc --noEmit` and `npx rsbuild build` passing.
-3. Verify that the main-thread bundle excludes the framework runtime and the background bundle excludes Element PAPI, then summarize what needs to be wired next for host lifecycle support.
+3. Verify clean responsibility separation between main-thread and background bundles, then summarize what needs to be wired next for host lifecycle support.
 ```
 
-Once that baseline prototype works, continue in separate rounds: pass `https://lynxjs.org/guide/ui-framework-integration/lifecycle-and-data.md` to wire host updates, in-place reload, and teardown; pass `https://lynxjs.org/guide/ui-framework-integration/production-guide.md` to add headless unit tests covering the delivery checklist; and pass `https://lynxjs.org/guide/ui-framework-integration/main-thread-first-screen.md` when you are ready for MTS first-screen optimization.
+Once that prototype works, continue in separate rounds: pass `https://lynxjs.org/guide/ui-framework-integration/lifecycle-and-data.md` to wire host updates, in-place reload, and teardown; pass `https://lynxjs.org/guide/ui-framework-integration/production-guide.md` to add headless unit tests covering the delivery checklist; and pass `https://lynxjs.org/guide/ui-framework-integration/main-thread-first-screen.md` when you are ready for MTS first-screen optimization.
 
 To let your agent search Lynx docs or inspect live pages, logs, and screenshots on a device or desktop host, pair it with [Lynx Docs MCP](/ai/lynx-docs-mcp), [`agent-lynx`](/ai/agent-lynx/), and the [`lynx-devtool`](/ai/skills/lynx-devtool) skill (see [Lynx for AI](/ai/)).
+
+</details>
 
 <NextSteps.Root>
   <NextSteps.Step

@@ -22,12 +22,9 @@ A host can reload a page in place with fresh data without destroying the JS cont
 Because `onReload` keeps the JS context alive, `onDestroy` does **not** run. Unmount the previous framework root on BTS and clear old nodes on MTS before remounting so timers, effects, and listeners do not accumulate across reloads.
 :::
 
-Whenever BTS sends asynchronous updates to MTS—whether state, bindings, or render operations—an in-place reload needs a way to keep stale updates from mutating the new page. In this guide's rendering architecture, the reload details depend on which thread owns the first screen:
+Whenever BTS sends asynchronous updates to MTS—whether state, bindings, or render operations—an in-place reload faces the same core issue: setting `active = false` during `root.unmount()` stops future timers from calling `onCommit`, **but cannot retract a message already in flight across threads**. Because Product B reuses node ID `2` and `page.isDestroyed()` stays `false`, an in-flight `setText(id: 2, 'Synced (1)')` from Product A can still overwrite Product B.
 
-- **Baseline (BTS-driven first screen)**: Clearing the element tree independently inside MTS `onReload` can race with the rebuilt patch batch sent from BTS, so BTS should keep single ownership of tree resets.
-- **With MTS first-screen optimization**: Setting `active = false` during `root.unmount()` stops future timers from calling `onCommit`, **but cannot retract a message already in flight across threads**. Because Product B reuses node ID `2` and `page.isDestroyed()` stays `false`, an in-flight `setText(id: 2, 'Synced (1)')` from Product A can still overwrite Product B.
-
-The code examples below follow the **MTS first-screen optimization**, evolving `src/protocol.ts` from a bare `PatchOp[]` to a generation-tagged `PatchBatch`:
+To distinguish which page round an update belongs to, evolve `src/protocol.ts` from a bare `PatchOp[]` to a generation-tagged `PatchBatch`:
 
 ```ts title="src/protocol.ts"
 export const PATCH_MESSAGE = 'framework:patch';
@@ -46,10 +43,23 @@ export interface PatchBatch {
 }
 ```
 
-Both threads start at `generation = 0` and increment `generation += 1` inside `onReload`. Each BTS root captures its `mountGeneration` in `onCommit`, and MTS drops any incoming `batch.generation !== generation`:
+From here, reload ownership and the MTS generation check depend on whether you enabled the optional MTS first-screen optimization:
 
-```ts title="Highlight: generation guard in src/mts-adapter.ts & src/bts-adapter.ts"
-// MTS: ignore stale batches and increment generation on reload
+**Staying on the baseline (BTS-driven) path (if you skipped the previous guide)**
+
+To avoid racing between MTS clearing the tree and BTS emitting rebuilt patches, keep **tree reset and generation advancement single-owned on BTS**:
+
+1. **Protocol**: Add `{ op: 'reset' }` to `PatchOp` alongside `PatchBatch.generation`.
+2. **BTS `onReload`**: Unmount the previous root, increment `generation`, remount, and prepend `{ op: 'reset' }` ahead of the new round's initial ops.
+3. **MTS `onReload`**: Only forward `flushElementTree(options)`—do not clear the tree or independently increment `generation`.
+4. **MTS `onMessage` guard**: Drop stale batches with **`batch.generation < generation`** (do **not** use `!==`, which would drop the incoming higher-`generation` batch carrying `{ op: 'reset' }`). When applying `{ op: 'reset' }`, clear `root` and `nodes` and advance `generation = batch.generation`. This stays race-free regardless of which thread runs `onReload` first.
+
+**With the optional MTS first-screen optimization enabled**
+
+When MTS owns drawing the initial tree on reload (calling `app.renderInitialOps(getInitData())` from [Render the First Screen on the Main Thread](./main-thread-first-screen)), both threads start at `generation = 0` and increment `generation += 1` inside `onReload`. Each BTS root captures its `mountGeneration` in `onCommit`, and MTS drops stale batches using strict `batch.generation !== generation`:
+
+```ts title="Highlight: generation guard with MTS first-screen optimization (src/mts-adapter.ts & src/bts-adapter.ts)"
+// MTS: ignore stale batches, increment generation on reload, and repaint first screen
 onMessage<PatchBatch>(PATCH_MESSAGE, (batch) => {
   if (!batch || batch.generation !== generation || batch.ops.length === 0)
     return;
@@ -81,15 +91,6 @@ const mountRoot = (mountGeneration: number) =>
     },
   });
 ```
-
-:::tip Staying on the baseline (BTS-driven) path?
-You do not need a separate adapter architecture for the baseline path—just adjust three details relative to the code above:
-
-1. **Protocol**: Add `{ op: 'reset' }` to `PatchOp` (while keeping `PatchBatch.generation`).
-2. **Reload ownership**: Keep MTS `onReload` limited to forwarding `flushElementTree(options)` without clearing the tree or incrementing `generation` on its own; let BTS `onReload` unmount the previous root, increment `generation`, and remount.
-3. **Rebuild order**: Have the remounted BTS root prepend `{ op: 'reset' }` ahead of its fresh initial ops under the new `generation`. When MTS applies `{ op: 'reset' }`, it clears `root` and `nodes`, advances its `generation` to `batch.generation`, and drops any subsequent batch with `batch.generation < generation`—staying race-free regardless of which thread runs `onReload` first.
-
-:::
 
 > **Platform note**: Current Web `<lynx-view>` `reload()` destroys and recreates the page instance (triggering teardown rather than in-place `onReload`), and its public `updateData()` does not expose `resetPageData`. Verify `resetPageData` and in-place `onReload` on Native hosts or dedicated host mocks.
 
@@ -143,10 +144,10 @@ export function subscribeGlobalEvent(
 
 ## Complete copy-ready adapters {#complete-adapters}
 
-Expand below for the complete `src/mts-adapter.ts` and `src/bts-adapter.ts` combining MTS first-screen rendering, `PatchBatch` generation guards, host updates, `GlobalProps`, in-place reloads, and teardown on both threads:
+Expand below for the complete `src/mts-adapter.ts` and `src/bts-adapter.ts` **with the optional MTS first-screen optimization enabled** (combining `PatchBatch` generation guards, host updates, `GlobalProps`, in-place reloads, and teardown on both threads; baseline BTS-driven adapters follow the `onReload` and `< generation` adjustments described above):
 
 <details>
-<summary>Complete <code>src/mts-adapter.ts</code> and <code>src/bts-adapter.ts</code></summary>
+<summary>Complete <code>src/mts-adapter.ts</code> and <code>src/bts-adapter.ts</code> (with optional MTS first-screen optimization)</summary>
 
 ```ts title="src/mts-adapter.ts"
 import type { MTSUpdateOptions } from '@lynx-js/lynx-runtime';

@@ -49,7 +49,7 @@ sequenceDiagram
 这条链路里，**Lynx 平台本身的要求**其实很精简：
 
 - **双线程隔离与消息传递**：MTS 与 BTS 无法共享对象或闭包，只能通过序列化消息与事件路由协作。
-- **主线程独占 Element PAPI 与显式提交**：只有 MTS 能操作原生视图，且内存中的修改必须调用 `flushElementTree()` 才会提交排版与绘制。
+- **主线程独占 Element PAPI 与显式提交**：只有 MTS 能操作原生视图；除首屏 `onRenderPage` 返回时由宿主自动提交外，后续内存中的修改必须调用 `flushElementTree()` 才会进入排版与绘制。
 
 至于跨线程具体传递什么载荷（完整状态、编译期动态绑定值，还是渲染操作），以及如何索引元素，都由框架自己的架构决定。本指南会沿着**复用已有自定义渲染器**这条路径展开，并在关键设计分叉处说明其他可选思路。
 
@@ -110,7 +110,10 @@ flowchart TB
 
 ## 使用 Coding Agent 辅助接入 {#coding-agent}
 
-完整迁移一个 UI 框架通常不适合指望单次 Prompt 一步到位，更稳妥的做法是**分轮推进**：先让 Agent 跑通最小 BTS 驱动原型，再逐步补齐宿主生命周期、可选首屏优化与检查清单单测。
+完整迁移一个 UI 框架通常不适合指望单次 Prompt 一步到位，更稳妥的做法是**分轮推进**：先让 Agent 分析你的框架架构并跑通最小原型，再分轮补齐宿主生命周期、可选首屏优化与检查清单单测。
+
+<details>
+<summary>展开查看可直接复制的起步 Prompt 与配套 AI 工具</summary>
 
 建议先在项目中安装 [`lynx-api-docs`](/ai/skills/lynx-api-docs) Skill，让 Agent 在写元素和样式映射前先查阅公开文档，避免把 Web 习惯带入 Lynx：
 
@@ -118,24 +121,26 @@ flowchart TB
 npx skills add lynx-community/skills -s lynx-api-docs
 ```
 
-然后可以直接把下面的起步 Prompt 复制给 Coding Agent（将 `<你的框架>` 替换成实际框架即可）：
+然后可以把下面的起步 Prompt 复制给 Coding Agent（将 `<你的框架>` 替换成实际框架）：
 
 ```text
-请先阅读以下资料，为 <你的框架> 搭建一个最小可运行的 Lynx 适配原型（本轮只做基础的 BTS 驱动实现，暂不写编译器，也不做 MTS 首屏优化）：
+请先阅读以下资料，为 <你的框架> 搭建一个最小可运行的 Lynx 适配原型（本轮聚焦最小闭环，暂不写完整编译器，也不急着做 MTS 首屏优化）：
 - 概览与双线程模型：https://lynxjs.org/zh/guide/ui-framework-integration/index.md
-- 基础实现与构建配置：https://lynxjs.org/zh/guide/ui-framework-integration/run-your-framework.md
+- 参考实现与构建配置：https://lynxjs.org/zh/guide/ui-framework-integration/run-your-framework.md
 - 安装 @lynx-js/lynx-runtime 后读取本地文件：node_modules/@lynx-js/lynx-runtime/skills/lynx-runtime/SKILL.md、dist/*.d.ts、README.md
 - 公开元素与 CSS 能力边界（如已安装 lynx-api-docs Skill 则优先查阅）：https://lynxjs.org/llms.txt
 
 本轮目标：
-1. 复用现有框架的自定义渲染器在 BTS 侧收集 PatchOp，在 MTS 侧通过 Element PAPI 执行；
+1. 先分析该框架现有的渲染机制，选择合适的双线程架构（优先复用框架已有的抽象；如果框架提供自定义渲染器接口，可参考指南中的 BTS 驱动方案），简要说明选择理由后实现最小原型；
 2. 跑通最小交互示例（点击更新文本），确保 npx tsc --noEmit 与 npx rsbuild build 均通过；
-3. 核对主线程产物不含框架运行时、后台产物不含 Element PAPI，并列出下一步需要接入宿主生命周期的位置。
+3. 核对主线程与后台产物的职责隔离，并列出下一步需要接入宿主生命周期的位置。
 ```
 
-基础原型跑通后，再分轮把下面几篇文档交给 Agent 继续推进：读取 `https://lynxjs.org/zh/guide/ui-framework-integration/lifecycle-and-data.md` 补齐宿主更新、原地重载与销毁清理；读取 `https://lynxjs.org/zh/guide/ui-framework-integration/production-guide.md` 对照检查清单补齐无设备单测；需要优化首屏时再读取 `https://lynxjs.org/zh/guide/ui-framework-integration/main-thread-first-screen.md`。
+最小原型跑通后，再分轮把下面几篇文档交给 Agent 继续推进：读取 `https://lynxjs.org/zh/guide/ui-framework-integration/lifecycle-and-data.md` 补齐宿主更新、原地重载与销毁清理；读取 `https://lynxjs.org/zh/guide/ui-framework-integration/production-guide.md` 对照检查清单补齐无设备单测；需要优化首屏时再读取 `https://lynxjs.org/zh/guide/ui-framework-integration/main-thread-first-screen.md`。
 
 如果希望 Agent 直接检索官网文档或在真机/桌面端查看元素树、日志与截图，可以配合 [Lynx Docs MCP](/ai/lynx-docs-mcp)、[`agent-lynx`](/ai/agent-lynx/) 与 [`lynx-devtool`](/ai/skills/lynx-devtool) Skill；更多工具见[面向 AI 的 Lynx](/ai/)。
+
+</details>
 
 <NextSteps.Root>
   <NextSteps.Step
