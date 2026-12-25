@@ -292,6 +292,12 @@ export default defineConfig({
     include: [/[\\/]node_modules[\\/]@lynx-js[\\/]lynx-runtime[\\/]/],
   },
   plugins: [pluginLynx()],
+  performance: {
+    // Each thread must emit one self-contained JS asset—keep framework dependencies in the entry chunk.
+    chunkSplit: {
+      strategy: 'all-in-one',
+    },
+  },
   environments: {
     lynx: {},
     web: {},
@@ -417,7 +423,7 @@ export const backgroundApp: BackgroundApp = {
 `sendMessage` does not buffer messages emitted before the peer registers `onMessage`—this is a Lynx messaging constraint. When BTS drives the initial tree, MTS must register `onMessage` synchronously during startup. If your framework targets hosts where BTS can emit before MTS finishes bootstrapping, add a lightweight ready handshake in your protocol—or use the optional MTS first-screen optimization in the next guide.
 :::
 
-Run `npx tsc --noEmit` to type-check, then `npx rsbuild dev` (add [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) for a scannable QR code) or `npx rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`. Open the bundle in [Lynx Explorer](/guide/start/quick-start) or `<lynx-view>` on Web, then tap the button: it displays `Syncing...` and updates to `Synced (1)` once the background timer finishes. Reload the host page manually after editing code.
+Run `npx tsc --noEmit` to type-check, then `npx rsbuild dev` (add [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) for a scannable QR code) or `npx rsbuild build` to emit `dist/main.lynx.bundle` and `dist/main.web.bundle`. To inspect what landed in each thread directly, run `DEBUG=lynx npx rsbuild build` to retain `main-thread.js` and `background.js` under `dist/.lynx/[name]/`. Open the bundle in [Lynx Explorer](/guide/start/quick-start) or `<lynx-view>` on Web, then tap the button: it displays `Syncing...` and updates to `Synced (1)` once the background timer finishes. Reload the host page manually after editing code.
 
 </Steps>
 

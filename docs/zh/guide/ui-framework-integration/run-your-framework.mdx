@@ -292,6 +292,12 @@ export default defineConfig({
     include: [/[\\/]node_modules[\\/]@lynx-js[\\/]lynx-runtime[\\/]/],
   },
   plugins: [pluginLynx()],
+  performance: {
+    // 每条线程须产出单个自包含 JS 文件，引入第三方框架依赖时避免被拆出额外 vendor chunk。
+    chunkSplit: {
+      strategy: 'all-in-one',
+    },
+  },
   environments: {
     lynx: {},
     web: {},
@@ -417,7 +423,7 @@ export const backgroundApp: BackgroundApp = {
 `sendMessage` 不会缓存对端注册 `onMessage` 之前发出的消息，这是 Lynx 跨线程通道的基础约束。采用 BTS 驱动首屏时，必须确保 MTS 在启动期同步完成了 `onMessage` 注册；如果你的框架运行在 BTS 可能早于 MTS 就绪的宿主上，可以在协议中补一次轻量就绪握手，或者采用下一篇的可选首屏优化，由 MTS 直接绘制首屏。
 :::
 
-先运行 `npx tsc --noEmit` 做类型检查，再运行 `npx rsbuild dev`（可添加 [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) 生成扫码预览二维码）或 `npx rsbuild build` 产出 `dist/main.lynx.bundle` 与 `dist/main.web.bundle`。在 [Lynx Explorer](/guide/start/quick-start) 或 Web `<lynx-view>` 中加载并点击按钮：页面会先显示 `Syncing...`，200 ms 后更新为 `Synced (1)`。改动代码重建后请手动刷新宿主页面。
+先运行 `npx tsc --noEmit` 做类型检查，再运行 `npx rsbuild dev`（可添加 [`pluginQRCode()`](/api/packages/qrcode-rsbuild-plugin) 生成扫码预览二维码）或 `npx rsbuild build` 产出 `dist/main.lynx.bundle` 与 `dist/main.web.bundle`。如需直接核对每条线程打入了哪些代码，可以运行 `DEBUG=lynx npx rsbuild build`，查看 `dist/.lynx/[name]/` 下保留的 `main-thread.js` 与 `background.js`。在 [Lynx Explorer](/guide/start/quick-start) 或 Web `<lynx-view>` 中加载并点击按钮：页面会先显示 `Syncing...`，200 ms 后更新为 `Synced (1)`。改动代码重建后请手动刷新宿主页面。
 
 </Steps>
 
