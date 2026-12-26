@@ -1,4 +1,4 @@
-import { Head, removeBase, useLocation, usePage } from '@rspress/core/runtime';
+import { Head, useLocation, usePage } from '@rspress/core/runtime';
 import { Layout as BaseLayout } from '@rspress/core/theme-original';
 import { useEffect } from 'react';
 import { Footer } from '@/components/home-comps';
@@ -61,8 +61,7 @@ export default function Layout({
   const { page } = usePage();
   const subsite = subsiteOf(pathname);
   const isApiReference = isGeneratedApiPage(page.pagePath);
-  const normalizedPath = removeBase(pathname);
-  const pathNoLang = normalizedPath.replace(/^\/zh\//, '/');
+  const pathNoLang = pathname.replace(/^\/zh\//, '/');
   const isStatusRoute = /^\/api\/status\/?$/.test(pathNoLang);
 
   useEffect(() => {

@@ -125,6 +125,20 @@ utility class being emitted.
   boundaries using `getDerivedStateFromError` or `componentDidCatch`. Preserve
   existing error handling when modernizing components.
 
+## Theme route paths
+
+Rspress configures the router with the build mount as its basename. At
+`/next/zh/api/status`, `useLocation().pathname` is already `/zh/api/status`.
+Keep that path intact when applying the host's canonical or blog prefix.
+
+Algolia search hits contain absolute URLs. The Rspress Algolia plugin
+first strips the origin, leaving a path such as `/next/zh/api/status`,
+then calls `removeBase` to get `/zh/api/status`.
+
+Rspress's built-in search uses the indexed `routePath` for each result,
+optionally adding a heading anchor. That path already excludes the build
+mount, so do not call `removeBase` on it.
+
 ## Guide version indicator
 
 While the development site is separate, its Guide trigger reads `next`.
@@ -166,6 +180,11 @@ Run both gates for changes under `src/` or `theme/`:
 pnpm run typecheck
 pnpm run lint:react
 ```
+
+The [route fixture](../scripts/build/theme-route-metadata.test.mjs) checks
+`useLocation().pathname` during static rendering and after hydration. To run
+both locally, set `CHROME_BIN` to a Chrome executable and run
+`node --test scripts/build/theme-route-metadata.test.mjs`. CI runs both.
 
 `typecheck` uses the root `tsconfig.json` and checks the complete site program,
 including `src`, `theme`, `docs`, `rspress.config.ts`, and TypeScript tests

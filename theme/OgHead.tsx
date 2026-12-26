@@ -12,7 +12,6 @@
 import {
   Head,
   cleanUrlByConfig,
-  removeBase,
   useLang,
   useLocation,
   usePage,
@@ -37,10 +36,9 @@ export default function OgHead() {
   const { page } = usePage();
   const { site } = useSite();
 
-  const pathNoBase = removeBase(pathname);
-  const selection = selectOg(pathNoBase, lang);
+  const selection = selectOg(pathname, lang);
   const image = ogAbsolute(selection.imagePath);
-  const canonical = ogAbsolute(`${OG_BASE}${cleanUrlByConfig(pathNoBase)}`);
+  const canonical = ogAbsolute(`${OG_BASE}${cleanUrlByConfig(pathname)}`);
   const isBlog = selection.kind === 'blog';
 
   const frontmatter = (page.frontmatter ?? {}) as Record<string, unknown>;
