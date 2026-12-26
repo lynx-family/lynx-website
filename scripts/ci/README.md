@@ -62,10 +62,10 @@ example, `foo.html` and `foo/index.html` conflict under the
 The check reports both paths and skips fragment and allowlist diagnostics
 until the conflict is fixed.
 
-Missing fragments fail CI once per
-source and destination (`source -> target#id`). The two temporary exceptions
-in [internal-anchor-allowlist.json](./internal-anchor-allowlist.json) match
-exact source routes, target routes and fragments in synchronized documentation.
+Missing fragments fail CI once per source and destination (`source -> target#id`).
+Keep [internal-anchor-allowlist.json](./internal-anchor-allowlist.json) as
+`{}` when there are no exceptions. Each temporary entry maps an exact
+`source -> target#id` in synchronized documentation to the reason for the exception.
 CI warns when an entry stops matching so Renovate can sync upstream fixes.
 Remove stale entries promptly to catch regressions at the same links.
 
