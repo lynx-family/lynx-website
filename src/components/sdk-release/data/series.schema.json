@@ -1,0 +1,337 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": { "type": "number", "const": 2 },
+    "series": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
+    "snapshots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "patch": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+          "development": { "$ref": "#/$defs/__schema0" },
+          "releaseUrl": { "$ref": "#/$defs/__schema1" },
+          "components": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/__schema0" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "name": { "$ref": "#/$defs/__schema0" },
+                "family": {
+                  "type": "string",
+                  "enum": ["sdk", "independent", "external"]
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "runtime",
+                    "service",
+                    "devtool",
+                    "element",
+                    "tool",
+                    "engine",
+                    "library"
+                  ]
+                }
+              },
+              "required": ["name", "family", "category"],
+              "additionalProperties": false
+            }
+          },
+          "packages": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/__schema0" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "componentId": { "$ref": "#/$defs/__schema0" },
+                "platform": { "$ref": "#/$defs/__schema2" },
+                "registry": {
+                  "type": "string",
+                  "enum": [
+                    "mavenCentral",
+                    "googleMaven",
+                    "cocoaPodsSpecs",
+                    "cocoaPodsTrunk",
+                    "ohpm",
+                    "rubyGems",
+                    "npm"
+                  ]
+                },
+                "coordinate": { "$ref": "#/$defs/__schema0" },
+                "publications": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "version": { "$ref": "#/$defs/__schema0" },
+                      "track": {
+                        "type": "string",
+                        "enum": ["formal", "development", "independent"]
+                      },
+                      "source": { "$ref": "#/$defs/__schema1" },
+                      "provides": {
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "bundled"
+                                },
+                                "componentId": { "$ref": "#/$defs/__schema0" },
+                                "source": { "$ref": "#/$defs/__schema1" }
+                              },
+                              "required": ["kind", "componentId", "source"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "podSubspec"
+                                },
+                                "name": { "$ref": "#/$defs/__schema0" },
+                                "componentId": { "$ref": "#/$defs/__schema0" },
+                                "source": { "$ref": "#/$defs/__schema1" }
+                              },
+                              "required": ["kind", "name", "source"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": ["version", "track", "source"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "componentId",
+                "platform",
+                "registry",
+                "coordinate",
+                "publications"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "relationships": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "platforms": { "$ref": "#/$defs/__schema3" },
+                    "source": { "$ref": "#/$defs/__schema1" },
+                    "kind": { "type": "string", "const": "pairsWith" },
+                    "from": { "$ref": "#/$defs/__schema4" },
+                    "to": {
+                      "anyOf": [
+                        { "$ref": "#/$defs/__schema4" },
+                        { "$ref": "#/$defs/__schema5" }
+                      ]
+                    },
+                    "requirement": { "$ref": "#/$defs/__schema6" }
+                  },
+                  "required": [
+                    "platforms",
+                    "source",
+                    "kind",
+                    "from",
+                    "to",
+                    "requirement"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "platforms": { "$ref": "#/$defs/__schema3" },
+                    "source": { "$ref": "#/$defs/__schema1" },
+                    "kind": { "type": "string", "const": "requires" },
+                    "from": { "$ref": "#/$defs/__schema7" },
+                    "to": { "$ref": "#/$defs/__schema5" },
+                    "requirement": {
+                      "anyOf": [
+                        { "$ref": "#/$defs/__schema6" },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "op": { "type": "string", "const": "gte" },
+                            "version": { "$ref": "#/$defs/__schema0" }
+                          },
+                          "required": ["op", "version"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "op": { "type": "string", "const": "sameAsSource" }
+                          },
+                          "required": ["op"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "platforms",
+                    "source",
+                    "kind",
+                    "from",
+                    "to",
+                    "requirement"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "platforms": { "$ref": "#/$defs/__schema3" },
+                    "source": { "$ref": "#/$defs/__schema1" },
+                    "kind": { "type": "string", "const": "doesNotDeclare" },
+                    "from": { "$ref": "#/$defs/__schema7" },
+                    "to": { "$ref": "#/$defs/__schema5" }
+                  },
+                  "required": ["platforms", "source", "kind", "from", "to"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "platforms": { "$ref": "#/$defs/__schema3" },
+                    "source": { "$ref": "#/$defs/__schema1" },
+                    "kind": { "type": "string", "const": "hostProvides" },
+                    "from": { "$ref": "#/$defs/__schema7" },
+                    "to": { "$ref": "#/$defs/__schema5" },
+                    "example": {
+                      "type": "object",
+                      "properties": {
+                        "version": { "$ref": "#/$defs/__schema0" },
+                        "source": { "$ref": "#/$defs/__schema1" }
+                      },
+                      "required": ["version", "source"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "platforms",
+                    "source",
+                    "kind",
+                    "from",
+                    "to",
+                    "example"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "platforms": { "$ref": "#/$defs/__schema3" },
+                    "source": { "$ref": "#/$defs/__schema1" },
+                    "kind": { "type": "string", "const": "exampleUses" },
+                    "from": {
+                      "type": "object",
+                      "properties": {
+                        "examplePath": {
+                          "pattern": "^(?!\\/|.*(?:^|\\/)\\.\\.(?:\\/|$)|\\w+:)[^\\\\]+$",
+                          "$ref": "#/$defs/__schema0"
+                        }
+                      },
+                      "required": ["examplePath"],
+                      "additionalProperties": false
+                    },
+                    "to": { "$ref": "#/$defs/__schema5" },
+                    "requirement": { "$ref": "#/$defs/__schema6" }
+                  },
+                  "required": [
+                    "platforms",
+                    "source",
+                    "kind",
+                    "from",
+                    "to",
+                    "requirement"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "submissions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "packageId": { "$ref": "#/$defs/__schema0" },
+                "version": { "$ref": "#/$defs/__schema0" },
+                "source": { "$ref": "#/$defs/__schema1" }
+              },
+              "required": ["packageId", "version", "source"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "patch",
+          "releaseUrl",
+          "components",
+          "packages",
+          "relationships",
+          "submissions"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["schemaVersion", "series", "snapshots"],
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": { "type": "string", "minLength": 1 },
+    "__schema1": { "type": "string", "format": "uri" },
+    "__schema2": { "type": "string", "enum": ["Android", "iOS", "HarmonyOS"] },
+    "__schema3": {
+      "minItems": 1,
+      "type": "array",
+      "items": { "$ref": "#/$defs/__schema2" }
+    },
+    "__schema4": {
+      "type": "object",
+      "properties": { "componentId": { "$ref": "#/$defs/__schema0" } },
+      "required": ["componentId"],
+      "additionalProperties": false
+    },
+    "__schema5": {
+      "type": "object",
+      "properties": { "packageId": { "$ref": "#/$defs/__schema0" } },
+      "required": ["packageId"],
+      "additionalProperties": false
+    },
+    "__schema6": {
+      "type": "object",
+      "properties": {
+        "op": { "type": "string", "const": "eq" },
+        "version": { "$ref": "#/$defs/__schema0" }
+      },
+      "required": ["op", "version"],
+      "additionalProperties": false
+    },
+    "__schema7": {
+      "type": "object",
+      "properties": {
+        "packageId": { "$ref": "#/$defs/__schema0" },
+        "version": { "$ref": "#/$defs/__schema0" },
+        "subspec": { "$ref": "#/$defs/__schema0" }
+      },
+      "required": ["packageId", "version"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -48,6 +48,7 @@ export function VersionIndicator({ isGuide }: VersionIndicatorProps) {
     .replace(/\/$/, '');
   if (
     route === '/versions' ||
+    route === '/releases' ||
     route === '/blog' ||
     route.startsWith('/blog/')
   ) {
