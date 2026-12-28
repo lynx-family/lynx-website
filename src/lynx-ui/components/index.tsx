@@ -14,7 +14,6 @@ export {
 export { ClassRenderPropPreamble } from './class-render-prop-preamble';
 export { ChineseApiHeadings } from './localized-api-headings';
 export { DuoLayoutIllustration } from './duo-layout-illustration';
-export { SheetRecordingPreviews } from './sheet-recording-previews';
 
 export { Go } from '@/components/go/Go';
 
