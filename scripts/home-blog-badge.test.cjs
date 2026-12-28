@@ -57,12 +57,15 @@ function setup(t, lang, pages, pageType = 'home', crossVersion = false) {
     },
   };
   const runtime = {
+    withBase: () => (crossVersion ? '/4.2/' : '/next/'),
     useLang: () => lang,
     usePages: () => ({ pages }),
     usePage: () => ({ page: { pageType } }),
     useNavigate: () => (link) => destinations.push(link),
   };
+  const routing = load('src/lib/blog-routing.ts', {});
   const blogPages = load('src/hooks/use-blog-pages.ts', {
+    '../lib/blog-routing': routing,
     '@rspress/core/runtime': runtime,
   });
   const latest = load('src/hooks/use-latest-blog.ts', {
@@ -78,16 +81,20 @@ function setup(t, lang, pages, pageType = 'home', crossVersion = false) {
     BLOG_BASE: '/next',
     BLOG_IS_CROSS_VERSION: crossVersion,
   };
-  const utils = load('src/lib/utils.ts', {
-    clsx: {},
-    'tailwind-merge': {},
-    '@route-config': routes,
+  const links = load('src/lib/blog-links.ts', {
+    '@rspress/core/runtime': runtime,
+    '@route-config': {
+      siteRouting: {
+        ...routes,
+        SITE_ROLE: crossVersion ? 'archive' : 'development',
+      },
+    },
+    './blog-routing': routing,
   });
   const canonical = load('src/hooks/use-canonical-latest-blog.ts', {
     react,
     '@rspress/core/runtime': runtime,
-    '@route-config': routes,
-    '../lib/utils': utils,
+    '../lib/blog-links': links,
     './use-latest-blog': latest,
   });
   const { useBlogBtnDom } = load(
@@ -98,7 +105,6 @@ function setup(t, lang, pages, pageType = 'home', crossVersion = false) {
       // Pinned cross-version cases exercise the real canonical routing.
       // Unpinned RSS fetching is outside this fixture's scope.
       '@/hooks/use-canonical-latest-blog': canonical,
-      '@route-config': routes,
     },
     {
       window: { location: { assign: (link) => pageLoads.push(link) } },

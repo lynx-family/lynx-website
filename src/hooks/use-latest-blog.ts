@@ -16,7 +16,19 @@ export type LatestBlogConfig = {
   externalText?: string;
 };
 
+/**
+ * How the badge chooses its content, in order of precedence:
+ * - `external`: `externalLink` supplies the URL, even if `filename` is also set.
+ * - `pinned-post`: `filename` selects one visible post in the current language.
+ *   If it is missing or hidden, the badge has no link and stays pinned.
+ * - `latest`: with neither option set, select the newest visible post by date
+ *   in the current language.
+ */
+export type BlogSelection = 'external' | 'pinned-post' | 'latest';
+
 export type LatestBlogResult = {
+  /** Requested selection, even when no matching post is available. */
+  selection: BlogSelection;
   /**
    * The blog item (null if using external link or not found)
    */
@@ -35,23 +47,13 @@ export type LatestBlogResult = {
   isExternal: boolean;
 };
 
-/**
- * Hook to get the latest blog post or a specific blog post for display in badges/banners.
- *
- * Supports three scenarios:
- * 1. Get the latest blog post (default)
- * 2. Specify a non-latest blog by filename
- * 3. Use an external link for arbitrary events
- *
- * @param config Optional configuration for customizing which blog to show
- * @returns The blog item with text and link for display
- */
+/** Resolve the requested selection using this build's page data. */
 export const useLatestBlog = (config?: LatestBlogConfig): LatestBlogResult => {
   const blogPages = useBlogPages();
 
-  // Scenario 3: External link
   if (config?.externalLink) {
     return {
+      selection: 'external',
       blog: null,
       text: config.externalText || null,
       link: config.externalLink,
@@ -59,43 +61,18 @@ export const useLatestBlog = (config?: LatestBlogConfig): LatestBlogResult => {
     };
   }
 
-  // Scenario 2: Specific blog by filename
-  if (config?.filename) {
-    const specificBlog = blogPages.find(
-      (blog) => blog.filename === config.filename,
-    );
-    if (specificBlog) {
-      return {
-        blog: specificBlog,
-        text: specificBlog.badgeText || specificBlog.title || null,
-        link: specificBlog.link || null,
-        isExternal: false,
-      };
-    }
-
-    return {
-      blog: null,
-      text: null,
-      link: null,
-      isExternal: false,
-    };
-  }
-
-  // Scenario 1: Latest blog (default)
-  const latestBlog = blogPages[0] || null;
-  if (latestBlog) {
-    return {
-      blog: latestBlog,
-      text: latestBlog.badgeText || latestBlog.title || null,
-      link: latestBlog.link || null,
-      isExternal: false,
-    };
-  }
+  const filename = config?.filename;
+  const selection = filename ? 'pinned-post' : 'latest';
+  const blog =
+    (selection === 'pinned-post'
+      ? blogPages.find((post) => post.filename === filename)
+      : blogPages[0]) ?? null;
 
   return {
-    blog: null,
-    text: null,
-    link: null,
+    selection,
+    blog,
+    text: blog?.badgeText || blog?.title || null,
+    link: blog?.path ?? null,
     isExternal: false,
   };
 };

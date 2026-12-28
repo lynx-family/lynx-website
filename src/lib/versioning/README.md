@@ -19,3 +19,31 @@ origin, query, or fragment. Only `blogHome` can be overridden; the current
 version must always have its own home. The host configures its Rspress mount,
 OG URLs and subsite catalog separately. Serving `next` at `/next/` while its
 declared home is `/` leaves its role `mainline`.
+
+## Blog destinations
+
+Leave `blogHome` unset on both Mainline builds. With a declared home of
+`/`, a reader at `/next/zh/` opens `/next/zh/blog/` and sees the latest
+visible Chinese post in that build. The root build can still be serving
+an older revision. Neither needs to read the other's feed.
+
+An explicit `{ blogHome: '/' }` on the same mounted build sends the Blog
+entry to `/zh/blog/` and the default latest badge to the root Chinese feed.
+If that feed is unavailable, the generic badge opens the root list. A
+direct visit to `/next/zh/blog/` still shows local cards. Their links,
+**All Posts**, pinned posts and fixed article links stay on `/next/`.
+
+The resolver records an explicit choice as `siteRouting.BLOG_HOME_EXPLICIT`
+only when supplied. Pass the resolved object through the host adapter intact.
+The two existing blog fields alone can be identical in both cases.
+[Blog routing](../blog-routing.ts) compares destinations with the actual
+mount for navigation. Native cards need the public href, while Router links
+take the mount-relative route. Stable and archive builds continue to use
+their configured blog for both entries and posts, including local pins.
+
+Language switches stay on the current build, including archive pages.
+For example, switching languages on `/4.2/blog/post` opens
+`/4.2/zh/blog/post` even when **All Posts** opens `/next/blog/`.
+The theme leaves alternate links to Rspress. For native anchors and feed
+requests, use [`getBlogLinks()`](../blog-links.ts) to select `entry` or
+`posts` without applying a mount in the component.

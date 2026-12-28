@@ -26,7 +26,7 @@ import {
   MeteorsBackground,
   ShowCase,
 } from '@/components/home-comps';
-import { BLOG_BASE, BLOG_IS_CROSS_VERSION } from '@route-config';
+import { remoteBlogHref } from '@/lib/blog-links';
 import OgHead from './OgHead';
 import RspeedyMigrationNotice from './RspeedyMigrationNotice';
 import { subsiteOf } from './api-subsites';
@@ -275,49 +275,28 @@ const Link = forwardRef<HTMLAnchorElement, BaseLinkProps>((props, ref) => {
   const safeRestProps = restProps as BaseLinkRestProps;
   const lang = useLang();
   const { pathname, search } = useLocation();
-  const getLangPrefix = (value: string) => (value === 'en' ? '' : `/${value}`);
   let normalizedHref = href;
 
-  if (
-    href &&
-    safeRestProps.rel === 'alternate' &&
-    safeRestProps.lang === lang
-  ) {
+  const alternate = safeRestProps.rel === 'alternate';
+  if (href && alternate && safeRestProps.lang === lang) {
     normalizedHref = `${pathname}${search}`;
   }
 
-  if (normalizedHref?.startsWith(`${getLangPrefix(lang)}/blog`)) {
-    const blogHref = `${BLOG_BASE}${normalizedHref}`;
-    const blogClassName = className ? `rp-link ${className}` : 'rp-link';
-
-    // On a release build the blog sits under another version's base, outside
-    // this app: `BaseLink` would re-apply its own base to the href and then
-    // intercept the click into a route that doesn't exist here. A plain
-    // anchor does the page load that actually gets there.
-    if (BLOG_IS_CROSS_VERSION) {
-      return (
-        <a
-          href={blogHref}
-          className={blogClassName}
-          ref={ref}
-          style={style}
-          {...(safeRestProps as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
-        >
-          {children}
-        </a>
-      );
-    }
-
+  // The href alone can't tell a translation link from ordinary blog navigation.
+  // Rspress marks translations with rel="alternate"; keep them on the current mount.
+  const blogHref =
+    !alternate && normalizedHref && remoteBlogHref(normalizedHref);
+  if (blogHref) {
     return (
-      <BaseLink
+      <a
         href={blogHref}
-        className={blogClassName}
+        className={className ? `rp-link ${className}` : 'rp-link'}
         ref={ref}
-        style={style as any}
-        {...safeRestProps}
+        style={style}
+        {...(safeRestProps as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
       >
         {children}
-      </BaseLink>
+      </a>
     );
   }
   return (

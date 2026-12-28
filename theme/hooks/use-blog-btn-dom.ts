@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { useLang, useNavigate, usePage } from '@rspress/core/runtime';
 import { useCanonicalLatestBlog } from '@/hooks/use-canonical-latest-blog';
 import type { LatestBlogConfig } from '@/hooks/use-latest-blog';
-import { BLOG_IS_CROSS_VERSION } from '@route-config';
 
 type ConfigKey = '/' | '/react/' | '/lynxtron/' | '/ui/';
 
@@ -78,6 +77,7 @@ const useBlogBtnDom = (src: string) => {
     text: blogText,
     link: blogLink,
     isExternal,
+    remote,
   } = useCanonicalLatestBlog(config[configKey].latestBlogConfig);
 
   const handleInteraction = useCallback(() => {
@@ -85,14 +85,13 @@ const useBlogBtnDom = (src: string) => {
 
     if (isExternal) {
       window.open(blogLink, '_blank');
-    } else if (BLOG_IS_CROSS_VERSION) {
-      // The blog lives under another version's base, outside this app's
-      // router — `navigate` would resolve it against the wrong base.
+    } else if (remote) {
+      // The destination already includes another mount's public prefix.
       window.location.assign(blogLink);
     } else {
       navigate(blogLink);
     }
-  }, [navigate, blogLink, isExternal]);
+  }, [navigate, blogLink, isExternal, remote]);
 
   // Determine the display text
   const displayText = useMemo(() => {

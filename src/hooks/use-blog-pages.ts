@@ -1,10 +1,12 @@
+import { blogRouteKind } from '../lib/blog-routing';
 import { useLang, usePages } from '@rspress/core/runtime';
 
 export type BlogItem = {
   title?: string;
   description?: string;
   date?: Date;
-  link?: string;
+  /** Rspress article route, including the locale but not the build mount. */
+  path: string;
   authors?: string[];
   /**
    * Custom text to display in badge or banner.
@@ -32,8 +34,7 @@ export const useBlogPages = (): BlogItem[] => {
     .filter((page) => page.lang === lang)
     .filter(
       (page) =>
-        page.routePath.includes('/blog/') &&
-        !page.routePath.endsWith('/blog/') &&
+        blogRouteKind(page.routePath) === 'post' &&
         page.frontmatter?.blog_hidden !== true,
     )
     .sort((a, b) => {
@@ -58,7 +59,7 @@ export const useBlogPages = (): BlogItem[] => {
       return {
         date: itemDate,
         description,
-        link: routePath,
+        path: routePath,
         title: title,
         authors: authors as string[] | undefined,
         badgeText: badge_text as string | undefined,

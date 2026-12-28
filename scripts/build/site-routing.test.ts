@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  blogRouteKind,
+  legacyBlogHref,
+  resolveBlogRouting,
+} from '../../src/lib/blog-routing';
+import {
   resolveSiteRouting,
   type SiteRoutingMetadata,
 } from '../../src/lib/versioning';
@@ -45,7 +50,12 @@ test('site identity and blog destination follow the selected homes', () => {
 test('a host can move blog links and feeds together without changing identity', () => {
   const host = { current_version: '4.3', versions };
   const original = resolveSiteRouting(host);
-  const rootBlog = { ...original, BLOG_BASE: '', BLOG_IS_CROSS_VERSION: false };
+  const rootBlog = {
+    ...original,
+    BLOG_HOME_EXPLICIT: true,
+    BLOG_BASE: '',
+    BLOG_IS_CROSS_VERSION: false,
+  };
   // A host may pass its wider options object. Derived fields still come from metadata.
   const hostOptions = {
     blogHome: '/',
@@ -62,6 +72,7 @@ test('a host can move blog links and feeds together without changing identity', 
     resolveSiteRouting(withoutDeveloping, { blogHome: '/news/' }),
     {
       ...original,
+      BLOG_HOME_EXPLICIT: true,
       BLOG_BASE: '/news',
       BLOG_IS_CROSS_VERSION: true,
     },
@@ -119,4 +130,59 @@ test('rejects malformed selected paths from metadata or an override', () => {
         /blogHome/,
       );
   }
+});
+
+test('blog destinations compare the configured home with the actual mount', () => {
+  const mainline = {
+    current_version: 'next',
+    versions: [{ ...versions[0], docs_link: '/' }],
+  };
+  const archive = { current_version: '4.2', versions };
+  const stable = { current_version: '4.3', versions };
+  const development = { current_version: 'next', versions };
+  for (const [site, mount, blogHome, entry, posts] of [
+    [mainline, '/', undefined, '', ''],
+    [mainline, '/next/', undefined, '/next', '/next'],
+    [mainline, '/next/', '/', '', '/next'],
+    [mainline, '/next/', '/next/', '/next', '/next'],
+    [mainline, '/other/', '/news/', '/news', '/other'],
+    [stable, '/', undefined, '/next', '/next'],
+    [archive, '/4.2/', undefined, '/next', '/next'],
+    [archive, '/4.2/', '/', '', ''],
+    [development, '/next/', undefined, '/next', '/next'],
+  ] as const) {
+    const routing = resolveSiteRouting(site, { blogHome });
+    assert.deepEqual(resolveBlogRouting(routing, mount), {
+      entry: { prefix: entry, remote: entry + '/' !== mount },
+      posts: { prefix: posts, remote: posts + '/' !== mount },
+    });
+  }
+});
+
+test('only localized blog routes select an index or a post', () => {
+  for (const prefix of ['', '/zh']) {
+    for (const suffix of ['', '/', '/index', '/index.html?ref=x#top']) {
+      assert.equal(blogRouteKind(prefix + '/blog' + suffix), 'index');
+    }
+    assert.equal(
+      blogRouteKind(prefix + '/blog/announcements/new?x=1#intro'),
+      'post',
+    );
+    for (const path of [
+      '/blogger',
+      '/guide/blog/new',
+      '/next/blog/new',
+      '/guide?to=/blog/',
+    ]) {
+      assert.equal(blogRouteKind(prefix + path), undefined);
+    }
+  }
+});
+
+test('legacy blog links only apply the destination to unmounted paths', () => {
+  assert.equal(legacyBlogHref('/next', 'zh/blog/post'), '/next/zh/blog/post');
+  assert.equal(legacyBlogHref('/next', '/next/blog/post'), '/next/blog/post');
+  assert.equal(legacyBlogHref('', '/4.2/blog/post'), '/4.2/blog/post');
+  const external = 'https://example.org/blog/post';
+  assert.equal(legacyBlogHref('/next', external), external);
 });
