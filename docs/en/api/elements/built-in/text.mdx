@@ -683,6 +683,28 @@ const handleTouchStart = (e) => {
 };
 ```
 
+### Desktop mouse selection
+
+Starting from Lynx 4.3, Clay on macOS and Windows provides built-in desktop mouse selection gestures when `text-selection={true}` is set and `custom-text-selection` is left disabled (`flatten={false}` is not required by Clay itself, though you should keep it when sharing markup with the Android native renderer):
+
+```tsx
+<text text-selection={true} style={{ width: '180px' }}>
+  A paragraph can wrap onto several visual lines.{'\n'}
+  This is a separate paragraph.
+</text>
+```
+
+| Mouse action | Result |
+| --- | --- |
+| Single click | Clear the existing selection. |
+| Double click | Select the word under the pointer. |
+| Triple click | Select the paragraph under the pointer. |
+| Hold the primary button and drag | Extend the selection from its anchor. |
+
+Paragraph selection follows hard paragraph boundaries (`\n`, `\r\n`, `U+2028`, `U+2029`) rather than stopping at a visual line wrap. Built-in word and drag selection handles bidirectional dragging, mixed CJK/Latin text, emoji surrogate pairs, and nested inline `<text>` runs, and supports `Cmd/Ctrl + C` to copy and `Cmd/Ctrl + A` to select all within the focused `<text>`.
+
+If a selectable `<text>` is placed inside a `<scroll-view>` or `<list>` on a page compiled with a target SDK earlier than 4.3 (where `enableMouseDragScroll` defaults to `true`), set `enableMouseDragScroll: false` in `pluginLynxConfig` so mouse dragging does not scroll the container instead of selecting text. With `custom-text-selection={true}`, implement selection gestures through the selection APIs above rather than relying on this built-in behavior.
+
 ## Compatibility
 
 ### `<text>`

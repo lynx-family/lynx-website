@@ -1,0 +1,78 @@
+---
+api: lynx-native-api/lynx-view/update-screen-metrics
+---
+
+import { APISummary, APITable } from '@lynx';
+
+# updateScreenMetrics
+
+<APISummary />
+
+iOS SDK 4.3 的这些 API 更新单个 LynxView 的逻辑 screen metrics。screen metrics 描述屏幕相对单位所使用的屏幕尺寸及逻辑设备像素比；viewport 则独立描述 LynxView 可用的布局空间。
+
+## 语法
+
+```objc
+- (void)updateScreenMetricsWithWidth:(CGFloat)width
+                             height:(CGFloat)height
+                              scale:(CGFloat)scale;
+
+- (void)updateScreenMetrics:(LynxScreenMetrics *)screenMetrics;
+```
+
+这些 API 必须在主线程调用。screen 宽高使用平台逻辑单位，即 iOS 上的 point，不是物理像素数。`scale` 是逻辑设备像素比。
+
+| 形式 | 参数规则 |
+| --- | --- |
+| width/height/scale 更新 | 每个非正数保留当前值；任意参数不是有限数时，拒绝整个更新。 |
+| 完整快照 | 快照必须包含有限且大于 0 的宽、高和 scale；无效快照被拒绝。 |
+
+已有的两个参数宽高 API 保留当前 scale。screen metrics 更新与 viewport 更新、请求布局是不同操作；可用布局空间变化时，应使用 [updateViewport](./update-viewport.mdx)。
+
+## 示例
+
+```objc
+#import <Lynx/LynxScreenMetrics.h>
+
+// 主线程调用，保留当前逻辑 scale。
+[self.lynxView updateScreenMetricsWithWidth:360 height:800 scale:0];
+
+// 用一个不可变快照替换全部值。
+LynxScreenMetrics *metrics =
+    [[LynxScreenMetrics alloc] initWithScreenSize:CGSizeMake(360, 800)
+                                          scale:2];
+[self.lynxView updateScreenMetrics:metrics];
+```
+
+请根据宿主的尺寸策略选择逻辑 screen metrics。卡片 viewport 可以小于逻辑 screen；只有希望改变单位换算基准时，才应将逻辑 screen 宽度设为相应视图的 bounds。
+
+## 初始化与窗口变化
+
+`LynxViewBuilder.screenSize` 和 `screenScale` 可以覆盖从 LynxViewGroup 继承的值，有效 Builder 值优先。SDK 4.3 使用每个 view 自己的 metrics；配置某个 view 不表示要更新进程内所有 view。
+
+替换 metrics 时应创建新的 `LynxScreenMetrics` 快照。其可变 setter 已废弃，修改先前共享的快照不是更新机制。
+
+如果宿主明确将所属窗口作为逻辑 screen，可以在主线程布局回调中分别更新 screen metrics 和 viewport：
+
+```objc
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews];
+  UIWindow *window = self.lynxView.window;
+  CGSize viewport = self.lynxView.bounds.size;
+  if (window == nil || viewport.width <= 0 || viewport.height <= 0) {
+    return;
+  }
+  CGSize logicalScreen = window.bounds.size;
+  [self.lynxView updateScreenMetricsWithWidth:logicalScreen.width
+                                      height:logicalScreen.height
+                                       scale:window.screen.scale];
+  [self.lynxView updateViewportWithPreferredLayoutWidth:viewport.width
+                               preferredLayoutHeight:viewport.height];
+}
+```
+
+此示例假设宿主已经设置好 view 的布局模式和 preferred size。采用固定设计 screen 的宿主，应保持该 screen 策略，同时更新 viewport。请覆盖尺寸不同的两个 view、窗口缩放、旋转和 scale 变化；测试页面中同时放置使用 `rpx` 等屏幕相对单位的内容和依赖 viewport 的布局。
+
+## 兼容性
+
+<APITable />

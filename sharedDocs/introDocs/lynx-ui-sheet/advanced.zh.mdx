@@ -13,6 +13,8 @@ import { Go } from '@lynx-ui';
 
 如果读者回到顶部时容易误收起面板，试试 `scrollHandoff="edge-collapse"`。正文滚回顶部后，读者需要抬手再拉。若只希望上滑展开、通过手柄收起，可用 `"expand-only"`。设为 `false` 可让滚动区域独立滚动，手柄仍可拖动面板。
 
+启用下拉关闭后，`dismissThreshold` 决定慢速拖拽时需要越过最小吸附点多远，松手才会关闭 Sheet。沿关闭方向快速甩动时，还未越过这条线也可能关闭面板。
+
 ### 保持一个操作始终可见
 
 点击 **Choose a payment method** 后滚动列表。面板展开或收起时，底部的 **Continue** 按钮一直可见。
@@ -39,7 +41,7 @@ import { Go } from '@lynx-ui';
 
 ### 让面板跟随宿主区域
 
-将宿主提供的区域宽高和偏移传给 `SheetPositioner`，单位为逻辑像素。百分比吸附点会基于该区域计算，尺寸变化时会保留当前吸附索引。遮罩与定位容器并列时覆盖整个 `SheetView`，放在定位容器内时只覆盖该区域。
+将宿主提供的区域宽高和偏移传给 `SheetPositioner`，单位为逻辑像素。百分比吸附点会基于该区域计算，尺寸变化时会保留当前吸附索引。省略某个轴的尺寸时，定位容器会测量布局尺寸。因此，通过 `style` 或 `className` 设置的宽度也会影响该轴上的百分比吸附点。遮罩与定位容器并列时覆盖整个 `SheetView`，放在定位容器内时只覆盖该区域。
 
 如果正文需要避开局部视口内的安全边缘，再用 `SheetBody` 包住正文，把局部边距传给 `viewportInsets`。将手柄留在 `SheetBody` 外部，让它继续跟随面板移动。下面的 `ArticleScroll` 沿用前一节的手势 Hook。
 
@@ -79,7 +81,7 @@ import { Go } from '@lynx-ui';
 
 ### 需要时再让浮动面板展开到全宽
 
-如果展开后的窗口太宽，可以先用 `useSheetSurface` 让阅读面板以较窄的浮动外观打开。把返回值传给 `SheetNestedScrollContent` 的 `surface`。底部间距在吸附尺寸之外。
+如果展开后的窗口太宽，可以先用 `useSheetSurface` 让阅读面板以较窄的浮动外观打开。把返回值传给 `SheetNestedScrollContent` 的 `surface`。底部间距在吸附尺寸之外。水平框架设置适用于顶部和底部 Sheet。侧边抽屉的宽度由吸附点控制。
 
 ```tsx
 const surface = useSheetSurface({
@@ -90,7 +92,7 @@ const surface = useSheetSurface({
 
 如果读者到达 `'100%'` 吸附点时需要切换到全宽，在 `main-thread:onSnapStart` 中选择目标外观，再通过 `surface.controllerRef` 调用 `setFrame` 和 `setCornerRadius`。`setFrame` 会全量替换约束；插值计算可用控制器的 `getViewportSize()` 读取局部视口。
 
-当 `animated` 为 `false` 时，立即应用目标外观。播放外观动画时，中间帧传入 `{ animating: true }`，最终帧省略它以提交底部间距的布局。通过 `main-thread:onDragStart` 在用户接手时停止动画，并通过 `main-thread:onPresenceChange` 在入场时重置、退场时停止。主线程回调使用 `'main thread'` 指令。
+当 `animated` 为 `false` 时，立即应用目标外观。播放外观动画时，中间帧传入 `{ animating: true }`，最终帧省略它。如果 Sheet 仍在移向吸附点，底部间距会在吸附动画结束时更新。通过 `main-thread:onDragStart` 在用户接手时停止动画，并通过 `main-thread:onPresenceChange` 在入场时重置、退场时停止。主线程回调使用 `'main thread'` 指令。
 
 在阅读面板中点击 **Fullscreen**，再点 **45%** 回到浮动宽度。面板加宽时，正文仍留在顶部和右侧参考线以内。
 

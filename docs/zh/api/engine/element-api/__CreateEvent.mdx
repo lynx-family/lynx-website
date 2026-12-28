@@ -1,0 +1,53 @@
+---
+api: elements/element-api/event-papi.__CreateEvent
+---
+
+import { APISummary, APITable } from '@lynx';
+
+# `__CreateEvent`
+
+<APISummary />
+
+## 用途
+
+创建事件引用，供 [`__DispatchEvent`](./__DispatchEvent.mdx) 分发。
+
+## 语法
+
+```ts
+__CreateEvent(
+  type: ElementEventType,
+  name: string,
+  options: ElementEventOptions,
+  detail: Record<string, unknown>,
+): ElementEventRef;
+```
+
+- `type` 指定事件类别。框架自定义事件使用 `ElementEventType.CUSTOM`（`8`）。
+- `name` 是分发时用于匹配监听器的事件名。
+- `options` 接收 `capture`、`bubbles`、`cancelable` 和 `composed`，省略时各项默认为 `false`。对于自定义事件，可用 `capture` 和 `bubbles` 开启对应的分发阶段。
+- `detail` 是事件数据对象。没有数据字段时传入 `{}`。
+
+## 示例
+
+```ts
+__AddEventListener(
+  node,
+  'itemready',
+  (event) => {
+    console.log(event.itemId);
+  },
+  {},
+);
+const event = __CreateEvent(
+  8,
+  'itemready',
+  { bubbles: true },
+  { itemId: '42' },
+);
+__DispatchEvent(node, event);
+```
+
+## 兼容性
+
+<APITable />

@@ -5,8 +5,6 @@ overview: true
 overviewHeaders: [2]
 ---
 
-# LynxEnv
-
 `LynxEnv` 是 Desktop public API 的进程级环境入口，负责暴露 SDK 信息、DevTool 开关、LogBox 开关，以及 Native Module / Extension Module 的注册能力。
 
 ## Desktop (C++)

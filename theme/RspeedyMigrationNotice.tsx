@@ -1,4 +1,4 @@
-import { removeBase, useLang, useLocation } from '@rspress/core/runtime';
+import { useLang, useLocation } from '@rspress/core/runtime';
 import { useI18n } from '@/hooks/use-i18n';
 
 import { Callout } from '@rspress/core/theme-original';
@@ -14,7 +14,7 @@ export default function RspeedyMigrationNotice() {
   const lang = useLang();
   const { pathname } = useLocation();
 
-  const route = removeBase(pathname)
+  const route = pathname
     .replace(/^\/zh(?=\/)/, '')
     .replace(/\.html$/, '')
     .replace(/\/$/, '');

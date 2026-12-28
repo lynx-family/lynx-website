@@ -6,6 +6,7 @@ export const lynxUiIntros: Record<string, string> = {
   "lynx-ui-button": "A headless Button component for ReactLynx. It provides press state tracking (`active`) and render props for custom styling.",
   "lynx-ui-checkbox": "A headless Checkbox component for ReactLynx. It supports controlled/uncontrolled checked state and indeterminate mode.",
   "lynx-ui-common": "Common utilities, hooks, and types shared across `@lynx-js/lynx-ui` components.",
+  "lynx-ui-composition": "[简体中文](README_zh.md)",
   "lynx-ui-deferred-component": "Deferred rendering for ReactLynx. `DeferredComponent` mounts a child after the first layout or a configurable frame delay, with optional placeholder content.",
   "lynx-ui-dialog": "A headless Dialog (modal) component for ReactLynx. It provides backdrop overlay, open/close state management, and enter/exit animations via Presence.",
   "lynx-ui-draggable": "A headless Draggable component for ReactLynx. It provides drag-and-drop primitives via main-thread execution.",
@@ -29,6 +30,7 @@ export const lynxUiIntros: Record<string, string> = {
   "lynx-ui-switch": "A headless Switch (toggle) component for ReactLynx. It provides unstyled primitives for toggle states.",
   "lynx-ui-tab-group": "Composable primitives for building tab navigation with lynx-ui. The package provides `TabsRoot`, `TabsBar`, `TabsItem`, `TabsIndicator`, and an optional swipeable `TabsPanel`.",
   "lynx-ui-toast": "A Toast component for ReactLynx. It displays lightweight transient feedback messages.",
+  "lynx-ui-tooltip": "Tooltip displays a short hint next to a control. Use it through the main `@lynx-js/lynx-ui` package.",
   "lynx-ui-view-pager": "A page-snapped horizontal content navigator for ReactLynx with optional off-screen lazy rendering."
 };
 
@@ -37,6 +39,7 @@ export const lynxUiIntrosZh: Record<string, string> = {
   "lynx-ui-button": "一个适用于 ReactLynx 的无样式按钮组件，提供按压态（`active`）追踪和用于自定义样式的 render props。",
   "lynx-ui-checkbox": "一个适用于 ReactLynx 的无样式复选框组件，支持受控/非受控选中态和半选态。",
   "lynx-ui-common": "`@lynx-js/lynx-ui` 组件共享的通用工具、Hooks 和类型定义。",
+  "lynx-ui-composition": "[English](README.md)",
   "lynx-ui-deferred-component": "适用于 ReactLynx 的延迟渲染组件。`DeferredComponent` 在首次布局后或等待指定帧数后挂载子节点，并支持自定义占位内容。",
   "lynx-ui-dialog": "一个适用于 ReactLynx 的无样式对话框组件，提供遮罩渲染、开关状态管理以及进出场动画基础能力。",
   "lynx-ui-draggable": "一个适用于 ReactLynx 的无样式拖拽组件，通过主线程执行提供拖拽基础能力。",
@@ -60,5 +63,6 @@ export const lynxUiIntrosZh: Record<string, string> = {
   "lynx-ui-switch": "一个适用于 ReactLynx 的无样式开关组件，提供切换状态基础能力。",
   "lynx-ui-tab-group": "用于通过 lynx-ui 构建标签导航的可组合 Tab 原语。此软件包提供 `TabsRoot`、`TabsBar`、`TabsItem`、`TabsIndicator`，以及可选的可滑动 `TabsPanel`。",
   "lynx-ui-toast": "一个适用于 ReactLynx 的轻提示组件，用于展示轻量、短暂的反馈消息。",
+  "lynx-ui-tooltip": "Tooltip 用于在控件旁显示简短提示。建议从主包 `@lynx-js/lynx-ui` 导入组件。",
   "lynx-ui-view-pager": "适用于 ReactLynx 的分页横向内容导航组件，支持屏外页面懒加载。"
 };

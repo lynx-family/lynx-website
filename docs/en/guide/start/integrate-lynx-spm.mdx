@@ -1,0 +1,69 @@
+---
+description: 'Install the Lynx iOS SDK with Swift Package Manager'
+---
+
+import { Details, NextSteps } from '@lynx';
+
+{/* cspell:ignore xcodeproj */}
+
+# Install Lynx with Swift Package Manager
+
+Starting with Lynx 4.3.0, you can use [Swift Package Manager](https://docs.swift.org/latest/documentation/packagemanagerdocs/) (SPM) to install the Lynx iOS SDK as an alternative to CocoaPods.
+
+This guide covers step 1 of [Integrate with Existing Apps](/guide/start/integrate-with-existing-apps?platform=ios).
+
+## Install the SDK
+
+**Requirements:** iOS 12.0+, Swift tools 5.9+ (Xcode 15+).
+
+1. **Add the package:** In Xcode, open **File > Add Package Dependencies**, enter the URL below, then choose **Exact Version** and enter the Lynx version you want to use (`4.3.0` or later).
+
+   ```text
+   https://github.com/lynx-family/lynx-spm.git
+   ```
+
+2. **Select package products:** Add `Lynx-Framework` (which includes PrimJS) to your app target.
+
+   Depending on your app’s needs, you can also add these products:
+   - `LynxService` provides default implementations of the native Image, Log, and HTTP services.
+   - `XElement` provides additional native UI elements.
+
+3. **Set the linker flag:** In the application target’s **Build Settings > Other Linker Flags**, keep `$(inherited)` and add `-ObjC` for Debug and Release.
+
+:::warning `-ObjC` is required
+
+Without this flag, the app may build but crash at runtime because Objective-C categories were not linked.
+
+:::
+
+<Details title="Add a product manually">
+
+Select the project in the Project Navigator, open **TARGETS > application target > General > Frameworks, Libraries, and Embedded Content**, click **+**, then select the product and click **Add**.
+
+</Details>
+
+<Details title="Additional runtime settings">
+
+- **Runpath Search Paths:** Add `@executable_path/Frameworks` for Debug and Release if missing. Keep existing values and `$(inherited)`.
+- **Always Embed Swift Standard Libraries:** Objective-C apps can set this to **YES**. If disabled, test on the oldest supported iOS version.
+
+</Details>
+
+## Example projects and artifacts
+
+- **Examples:** [Swift and Objective-C SPM projects](https://github.com/lynx-family/integrating-lynx-demo-projects/tree/main/ios). Open the Xcode project in `HelloLynxSwiftSPM` or `HelloLynxObjcSPM` and set the package version to `4.3.0`. Both target iOS 17.4 and use files from the adjacent CocoaPods examples.
+- **Artifacts:** [Package manifest](https://github.com/lynx-family/lynx-spm/blob/4.3.0/Package.swift) · [Prebuilt XCFramework downloads](https://github.com/lynx-family/lynx/releases). SDK resources are in `Lynx_LynxPackageSupport.bundle`.
+
+## Next steps
+
+SPM bundles the SDK resources automatically, so you don’t need to copy `LynxResources.bundle` manually. Add your app’s `main.lynx.bundle` in step 3 of the iOS integration guide.
+
+<NextSteps.Root>
+
+<NextSteps.Step
+  href="/guide/start/integrate-with-existing-apps?platform=ios#2-lynx-environment-initialization"
+  title="Continue with the iOS integration guide"
+  description="Initialize the Lynx environment in step 2, then render your first LynxView in step 3."
+/>
+
+</NextSteps.Root>

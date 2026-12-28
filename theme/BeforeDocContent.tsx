@@ -1,4 +1,5 @@
 import RspeedyMigrationNotice from './RspeedyMigrationNotice';
+import PageSdkSince from './versioning/PageSdkSince';
 
 /**
  * Shared HTML content for Layout.beforeDocContent, exported by theme/index.tsx.
@@ -40,5 +41,10 @@ import RspeedyMigrationNotice from './RspeedyMigrationNotice';
  * ```
  */
 export default function BeforeDocContent() {
-  return <RspeedyMigrationNotice />;
+  return (
+    <>
+      <RspeedyMigrationNotice />
+      <PageSdkSince />
+    </>
+  );
 }

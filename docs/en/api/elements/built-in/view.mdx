@@ -507,11 +507,11 @@ event-through?: boolean
 
 Specify whether Lynx consumes touch events from the platform layer when a touch is on the target node, allowing for effects similar to display-only, non-interactive displays.
 
-For non-`<page>` nodes, this property supports inheritance. If the hit-tested node does not set `event-through`, it inherits the `event-through` value from its ancestors, excluding the `event-through` value of the `<page>` node.
+For non-`<page>` nodes, the hit node's explicit value takes precedence. If it is unset, Lynx checks its ancestors for the nearest explicit value. By default, inheritance stops before `<page>`. To include `<page>`, see the [`Config.enableEventThroughInheritFromPage`](/api/packages/config-rsbuild-plugin/interfaces/Config#enableeventthroughinheritfrompage) page option.
 
 For the `<page>` node, event pass-through is determined jointly by its `event-through` property and the page configuration [`Config.enableEventThrough`](/api/packages/config-rsbuild-plugin/interfaces/Config#enableeventthrough). When a touch hits the `<page>` node's area, Lynx does not consume the platform-level touch event if either value is `true`.
 
-The `event-through` result is based on the node hit by the touch. [`user-interaction-enabled`](#user-interaction-enabled) and [`pointer-events`](../../css/properties/pointer-events.mdx) affect hit testing and the resulting hit node, so they can indirectly affect whether `event-through` takes effect. After the hit node is determined, Lynx applies the `<page>` rules above if the hit node is `<page>`; otherwise, it evaluates the `event-through` values of the hit node and its non-`<page>` ancestors.
+The `event-through` result is based on the node hit by the touch. [`user-interaction-enabled`](#user-interaction-enabled) and [`pointer-events`](../../css/properties/pointer-events.mdx) affect hit testing and the resulting hit node, so they can indirectly affect whether `event-through` takes effect. After the hit node is determined, Lynx applies the `<page>` rules above if the hit node is `<page>`; otherwise, it evaluates inheritance using the hit node, its ancestors, and the page-inheritance configuration above.
 
 The active region of this property is affected by [`event-through-active-regions`](#event-through-active-regions). If not set, it defaults to the entire region of the target node.
 
@@ -608,9 +608,21 @@ Other factors with higher priority may cause the hot zone modification to fail, 
 ignore-focus?: boolean
 ```
 
-Specify whether to not grab focus when touching the target node. By default, the node grabs focus when clicking on it, which can achieve a similar effect of not closing the keyboard when clicking other areas.
+Set `ignore-focus={true}` to preserve the current focus when the user taps this node. An unset `ignore-focus` inherits from the parent. Set `ignore-focus={false}` on a child to override an inherited `true` and restore normal touch focus handling.
 
-This property supports inheritance, that is, when `ignore-focus` is not set on a child node, it will inherit the `ignore-focus` value of the parent node.
+In this example, tap the [`<input>`](./input.mdx) to focus it and open the software keyboard. Tapping the first region keeps the input focused and the keyboard open. Tapping the second region follows normal focus handling. If the input loses focus as a result, the keyboard closes.
+
+```tsx
+<view>
+  <input placeholder="Tap to open the keyboard" />
+  <view ignore-focus={true}>
+    <text>Keep the input focused</text>
+    <view ignore-focus={false}>
+      <text>Use normal focus handling</text>
+    </view>
+  </view>
+</view>
+```
 
 ### `ios-enable-simultaneous-touch` <IOSOnly />
 

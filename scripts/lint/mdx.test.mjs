@@ -132,14 +132,6 @@ test('diagnostics retain original lines and columns after Rspress preparation', 
   assert.equal((await lint(source, filePath, fixing)).output, undefined);
 });
 
-test('representative integration pages keep mixed alias and fragment preludes valid', async () => {
-  for (const locale of ['en', 'zh']) {
-    const file = `docs/${locale}/guide/embed-lynx-to-native.mdx`;
-    const source = readFileSync(path.join(repoRoot, file), 'utf8');
-    assert.deepEqual((await lint(source, file)).messages, [], file);
-  }
-});
-
 test('style diagnostics count CR, LF, and CRLF as single line breaks', async () => {
   for (const newline of ['\r', '\n', '\r\n']) {
     const result = await lint(

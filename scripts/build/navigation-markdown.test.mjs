@@ -150,7 +150,7 @@ export default {
         `---
 title: Navigation ${lang}
 ---
-import { NextSteps } from '@navigation/NextSteps';
+import { NextSteps } from '@navigation/next-steps';
 import { ChoiceTabs } from '@navigation/choice-tabs';
 import { TutorialTabs } from '@navigation/tutorial-tabs';
 

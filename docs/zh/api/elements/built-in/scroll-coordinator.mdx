@@ -177,6 +177,30 @@ import APIReference from './scroll-coordinator-API.mdx';
   img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/elements/scroll-coordinator-refresh-inner.gif"
 />
 
+## Android 空 slot 适配
+
+```ts
+'android-adapt-to-empty-slot'?: boolean; // 默认值：false
+```
+
+该属性仅适用于 Android。设为 `true` 后，如果当前 slot 为空或内容太短、无法滚动，会在可见边界处限制 header 折叠。默认 `false` 保留完整的 app bar 折叠范围。
+
+```tsx
+<scroll-coordinator
+  android-adapt-to-empty-slot={true}
+  style="height: 100%; display: flex; flex-direction: column;"
+>
+  <scroll-coordinator-header style="position: absolute;">
+    <text>Header</text>
+  </scroll-coordinator-header>
+  <scroll-coordinator-slot style="flex: 1;">
+    <list />
+  </scroll-coordinator-slot>
+</scroll-coordinator>
+```
+
+仍需遵守 coordinator 的常规布局要求。请分别准备空列表、可完整放入 slot 的短列表、可滚动的长列表，对比开关前后的表现。使用多个 slot 时，应在切换当前 slot 后再次验证。该属性不会让原本不可滚动的子节点变得可滚动，也不会增加 iOS 或 HarmonyOS 行为。
+
 <APIReference />
 
 ## 兼容性

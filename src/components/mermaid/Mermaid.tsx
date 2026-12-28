@@ -15,7 +15,7 @@ function Mermaid(props: MermaidProps) {
   if (import.meta.env.SSG_MD) {
     return (
       <>
-        {`**${props.title}**`} {'\n'}
+        {props.title ? `**${props.title}**\n` : null}
         {props.children}
       </>
     );

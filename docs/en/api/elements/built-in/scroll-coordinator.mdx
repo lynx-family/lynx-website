@@ -177,6 +177,30 @@ The core layout requirement of `<scroll-coordinator>` is to control via CSS: **`
   img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/elements/scroll-coordinator-refresh-inner.gif"
 />
 
+## Android empty-slot adaptation
+
+```ts
+'android-adapt-to-empty-slot'?: boolean; // default: false
+```
+
+Set this Android-only property to `true` to limit header collapse at the visible boundary when the active slot is empty or too short to scroll. With the default `false`, the coordinator retains its full app-bar collapse range.
+
+```tsx
+<scroll-coordinator
+  android-adapt-to-empty-slot={true}
+  style="height: 100%; display: flex; flex-direction: column;"
+>
+  <scroll-coordinator-header style="position: absolute;">
+    <text>Header</text>
+  </scroll-coordinator-header>
+  <scroll-coordinator-slot style="flex: 1;">
+    <list />
+  </scroll-coordinator-slot>
+</scroll-coordinator>
+```
+
+Keep the normal coordinator layout requirements. Compare an empty list, a short list that fits in the slot, and a long scrollable list with this property on and off. When using multiple slots, repeat the check after changing the active slot. This property does not enable scrolling on an otherwise non-scrollable child and does not add an iOS or HarmonyOS behavior.
+
 <APIReference />
 
 ## Compatibility

@@ -69,6 +69,44 @@ import APIReference from './scroll-view-API.mdx';
 
 :::
 
+## Clay 桌面滚动条
+
+macOS 和 Windows 上的 Clay 在 `<scroll-view>` 和 `<list>` 上支持以下滚动条属性。Clay 运行时自 Lynx 3.0 起已支持这些属性，`@lynx-js/types` 自 4.3 起补齐了对应的 TypeScript 类型声明。
+
+| 属性 | 类型 | 默认值 | 含义 |
+| --- | --- | --- | --- |
+| `enable-scrollbar` | boolean | `false` | 是否显示滚动条。 |
+| `scroll-bar-auto-hide` | boolean | `true` | 非活跃时是否自动隐藏滚动条。 |
+| `scroll-bar-width` | number | `12` | 轨道厚度，单位 px（纵向滚动时为宽度，横向滚动时为高度）。 |
+| `scroll-bar-thumb-width` | number | `8` | 滑块厚度，单位 px（纵向滚动时为宽度，横向滚动时为高度）。 |
+| `scroll-bar-thumb-min-length` | number | `18` | 滑块最小长度，单位 px。 |
+| `scroll-bar-thumb-radius` | number | `4` | 滑块圆角半径，单位 px。 |
+| `scroll-bar-thumb-color` | string | `'rgba(0, 0, 0, 0.4)'` | 普通状态下的滑块颜色。 |
+| `scroll-bar-thumb-active-color` | string | `'rgba(0, 0, 0, 0.8)'` | 拖动时的滑块颜色。 |
+| `scroll-bar-thumb-hover-color` | string | `'rgba(0, 0, 0, 0.8)'` | 悬停时的滑块颜色。 |
+| `scroll-bar-track-color` | string | `'transparent'` | 轨道颜色。 |
+| `scroll-bar-auto-hide-delay` | number | `1000` | 自动隐藏前的非活跃时长，单位 ms。 |
+
+颜色支持命名颜色、`#RGB`、`#RRGGBB`、`#RRGGBBAA`，以及用逗号分隔参数的 `rgb()`、`rgba()`、`hsl()`、`hsla()`。
+
+由于 `scroll-bar-auto-hide` 默认为 `true`，仅设置 `enable-scrollbar={true}` 时滚动条在静止状态下默认隐藏，发生滚动或指针交互时才会显现，并在 `scroll-bar-auto-hide-delay` 后淡出。若希望在内容溢出时常驻显示，可同时设置 `scroll-bar-auto-hide={false}`：
+
+```tsx
+<scroll-view
+  scroll-orientation="vertical"
+  enable-scrollbar={true}
+  scroll-bar-auto-hide={false}
+  scroll-bar-thumb-color="#64748b"
+  scroll-bar-thumb-hover-color="#334155"
+  scroll-bar-thumb-active-color="#0f172a"
+  style={{ height: '200px' }}
+>
+  <view style={{ height: '600px' }} />
+</scroll-view>
+```
+
+在 Clay 上，`scroll-bar-enable` 仍作为历史兼容别名生效，但配置 Clay 桌面滚动条时推荐使用 `enable-scrollbar`。与原生移动端渲染器共享 `scroll-bar-enable` 代码时，请单独检查各平台的兼容性。
+
 <APIReference />
 
 ## 性能优化建议

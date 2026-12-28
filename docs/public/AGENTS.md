@@ -157,6 +157,7 @@ Common APIs:
 - **Project initialization**: `pnpm create @lynx-js/lynx@latest` scaffolds a ReactLynx project with sample code, letting you choose Rsbuild with `pluginLynx` (recommended), Rspeedy, or Rslib. (See [Quick Start](/guide/start/quick-start.md))
 - **Development and debugging**: `pnpm dev` starts the dev server. The terminal prints a QR code—scan it with the LynxExample app (iOS/Android/Harmony emulator) for hot-update previews. (See [Quick Start](/guide/start/quick-start.md))
 - **DevTool debugging**: After connecting a device, use the desktop Lynx DevTool to debug JS, inspect nodes, and record performance. (See [Lynx DevTool](/guide/devtool.md))
+- If DebugRouter Connector reports an error, see [Troubleshoot Connector errors](/guide/devtool/debug-router.md#diagnosis) for possible causes and fixes.
 - **Build artifacts**: The build outputs a bundle that includes the background-thread script (text), main-thread bytecode, styles, and other assets. Set `DEBUG=lynx` to dump intermediate artifacts (background script, main-thread bytecode, styles, source maps, etc.) into `dist/.lynx`; otherwise only the final bundle is produced. (See [Output Files](/guide/build/output))
 - **Documentation asset references**: Use approved immutable CDN URLs by default. Rspress copies `docs/public` into the build, so files under `docs/` and `sharedDocs/` **MUST NOT** import from `@assets`, which would emit a second bundled copy. Standard Markdown public URLs are base-aware:
 

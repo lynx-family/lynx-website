@@ -4,13 +4,11 @@
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { clientRedirects } from '../../client-redirects.ts';
+import { resolveClientRedirect } from '../../theme/utils/resolve-client-redirect.ts';
 
 const netlifyConfig = await readFile(
   new URL('../../netlify.toml', import.meta.url),
-  'utf8',
-);
-const rspressConfig = await readFile(
-  new URL('../../rspress.config.ts', import.meta.url),
   'utf8',
 );
 const routeConfig = await readFile(
@@ -53,7 +51,19 @@ for (const [from, to] of [
   assertNetlifyRedirect(from, to);
 }
 
-assert.match(rspressConfig, /from: '\^\/lynx-ui\(\/\.\*\)\?\$'/);
-assert.match(rspressConfig, /from: '\^\/zh\/lynx-ui\(\/\.\*\)\?\$'/);
+for (const locale of ['', '/zh']) {
+  for (const tail of ['', '/', '/introduction']) {
+    const destination = resolveClientRedirect(
+      {
+        pathname: `${locale}/lynx-ui${tail}`,
+        search: '',
+        hash: '',
+      },
+      clientRedirects,
+    );
+    assert.equal(destination?.navigation, 'router');
+    assert.equal(destination.to.pathname, `${locale}/ui${tail}`);
+  }
+}
 
 console.log('lynx-ui route contract check passed.');

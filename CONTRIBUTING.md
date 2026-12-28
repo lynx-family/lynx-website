@@ -65,11 +65,27 @@ owning layers, reuse existing mechanisms, and address shared causes at their
 source. Choose a coherent solution instead of accumulating local exceptions,
 while keeping refactoring tied to the feature.
 
+Keep a module's import path and exports stable for its callers so its files
+can be reorganized without changing those callers.
+
 After completing a feature, review the cumulative diff from its starting
 point across all related commits. Consolidate overlapping logic and remove
 superseded code, comments, documentation, and tests that only served
 intermediate approaches. Keep regression tests that protect intended
 behavior, and run the checks relevant to the final result.
+
+### Writing regression tests
+
+Name the behavior that would break for a reader, contributor, or downstream
+consumer. Construct the smallest input that exercises it and assert the
+observable result. For example, to test that MDX lint accepts an `@lynx` import
+alongside a relative `.mdx` import, put both imports in the fixture. Linting
+a guide that happens to contain both can still pass after one is removed.
+
+Use real files when they are part of the contract: a published redirect must
+still reach its destination. Release copy, example counts, and API support
+data can change independently of the code that renders them; use controlled
+values when testing that code.
 
 ## Checks
 
@@ -83,6 +99,10 @@ pnpm run lint
 pnpm run format:check
 pnpm run build
 ```
+
+CI checks both lockfile resolution consistency and whether pnpm can consolidate
+compatible dependency versions across the workspace. If `pnpm dedupe --check`
+reports changes, run `pnpm dedupe` and commit the updated `pnpm-lock.yaml`.
 
 `typecheck` checks the complete root TypeScript program with `tsconfig.json`.
 It covers `src`, `theme`, `docs`, and `rspress.config.ts`, and needs the
@@ -203,6 +223,13 @@ check limits.
 
 ### Writing Style
 
+Give each Markdown/MDX page using the `doc` (default) or `doc-wide` layout
+one nonempty H1 in both HTML and exported Markdown. Home and custom layouts
+own their heading structure. Prefer `# Title` for a hand-written guide.
+A frontmatter `title` rendered by the layout or a title supplied by imported
+content works equally well. Shared fragments do not need their own H1.
+**Validate** checks the [built pages and explicit exceptions](./scripts/ci/README.md#published-page-headings).
+
 Keep English and Chinese document headings consistent in count, order, and
 level. Heading text should follow the language of each page.
 
@@ -269,7 +296,10 @@ package tarball without committing `css/properties/*.json` to git.
 - Optional scopes MUST use lowercase kebab-case in commit and pull request
   subjects.
 - Keep the commit subject on one line; prefer no more than 72 characters.
-- Use concise, direct English.
+- Write commit subjects and bodies in concise, direct English. PR lint rejects
+  characters in the Unicode Han script, including the ideographs used in
+  Chinese, Japanese, and Korean. Unicode punctuation, mathematical symbols,
+  and accented Latin characters are allowed.
 - Use the body to explain the final change and why it matters. Prefer one
   or two short paragraphs; include details only when they explain a material
   design choice, compatibility impact, or constraint.
@@ -277,8 +307,9 @@ package tarball without committing `css/properties/*.json` to git.
   abandoned approaches, and file-by-file or fix-by-fix inventories. When
   amending, rewrite the body around the final result instead of appending
   another progress update.
-- Wrap commit message body text at 72 characters where practical, except
-  where a URL or code sample cannot be wrapped clearly.
+- Wrap commit message body text at 72 characters where practical. PR lint
+  enforces a maximum of 80 characters per body line. Lines containing an
+  HTTP(S) URL and code blocks with an unindented opening fence are exempt.
 - Use optional footers in the following form:
 
 ```text
@@ -300,6 +331,7 @@ A label such as `go-web #94` still links to this repository's #94.
 - Base normal changes on `main`.
 - Work on a topic or development branch. Never push directly to `main` or
   any `release/*` branch.
+- Use only ASCII characters in your pull request's head branch name.
 - Format pull request titles as Conventional Commit subjects because they
   become commit subjects when squash-merged. Release backport titles may use
   the [documented backport format](#release-cherry-picks-and-backports) instead,
@@ -342,6 +374,46 @@ routing and check for an existing sibling page before adding an index.
 Preserve published URLs when reorganizing pages. A migration to a directory
 index also needs coordinated navigation, redirects, locale updates, and
 compatibility-data links.
+
+### Preserving bookmarks
+
+Client redirects require the Rspress app to load at the original bookmark URL.
+This already works on both `/` and `/next/` on the OSS site. To add a client
+redirect for a moved article, edit only [client-redirects.ts](./client-redirects.ts);
+the [site config](./rspress.config.ts) already registers `ClientRedirect` with that list.
+
+All current OSS client redirects use the default `router` mode and stay within the current
+deployment: a bookmark opened under `/next/` stays under `/next/`.
+
+Match the old pathname without the deployment mount, keeping any historical
+`.html` suffix. Rules are tried in order; the first match wins.
+`from` is a regex source string; captures such as `$1` in `to` can preserve
+the language prefix or the rest of the path.
+
+| Where should the bookmark open?       | Rule                     | Example from `/next/`                                                                         |
+| ------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------- |
+| In the current deployment             | `router` (default)       | `to: '/zh/learn/gallery'` opens `/next/zh/learn/gallery` without reloading.                   |
+| In a specific archive or another site | `navigation: 'document'` | `to: '/4.1/zh/article.html'` loads the archive; an absolute HTTP(S) URL loads the named site. |
+
+If a bookmark needs to open another site, the site serving the old URL
+sets `navigation: 'document'` and names the destination origin in `to`.
+Write the slash before a captured path literally. For example,
+`from: '^/old/(.*)$'` with
+`to: 'https://archive.example/$1'` sends `/old/page` to
+`https://archive.example/page`. The resolver rejects
+`https://archive.example$1`: without the slash, the template puts the
+capture in the hostname.
+
+Both navigation modes replace the current history entry. The destination inherits the
+bookmark's query and fragment independently unless it supplies its own.
+Check what query parameters a cross-site destination will receive. With
+`cleanUrls` enabled, a registered router target uses its canonical path
+(e.g. `/lynx-ui/index.html` opens `/ui/`). Other targets keep the mapped spelling.
+
+If a bookmark needs a 301/302 on the first response or must work without
+JavaScript (for example, a raw Markdown URL), configure a
+[host redirect](./netlify/README.md#legacy-shared-pages) to its destination.
+For a site consuming the shared theme, see [Shared client redirects](#shared-client-redirects).
 
 ## Compatibility Data
 
@@ -612,6 +684,9 @@ The downstream repository maintains local versions of
 `tsconfig.json`. These files are not copied from OSS, but their runtime
 contracts must remain compatible.
 
+Host route adapters can use the [shared routing defaults](./src/lib/versioning/README.md)
+with their own version metadata.
+
 Keep OSS runtime imports compatible with downstream resolver aliases.
 Coordinate changes to shared configuration exports, new aliases, or alias
 ordering with downstream consumers.
@@ -658,6 +733,41 @@ The export and slot semantics are downstream interfaces. Coordinate pin and
 composition updates in the same change, accounting for the daily sync window.
 Validate that shared and consumer content render exactly once and that caller
 overrides still work.
+
+### Shared client redirects
+
+Each host owns its bookmark rules. The [theme entry](./theme/index.tsx)
+exports `ClientRedirect` and the `ClientRedirectRule` type. To use the
+component as-is, default-re-export it from a local module and register that
+module once in `globalUIComponents` as `[componentPath, { redirects }]`.
+
+For a large set of exact bookmarks, a host can generate a lookup from old
+paths to new addresses and load it on demand. Register one host component
+in place of `ClientRedirect` and key the lookup by the router's
+`location.pathname` (without the mount). This avoids writing a separate
+`{ from, to }` rule for each bookmark.
+
+On a match, pass the address directly to the resolver from the same theme
+entry. Here `location` comes from `useLocation()` and `apply` is the
+callback returned by `useApplyClientRedirect()`:
+
+```ts
+const target = resolveClientRedirect(location, { to: matchedPath });
+apply(target);
+```
+
+Omit `navigation` for a page in the current deployment; use
+`{ to: matchedPath, navigation: 'document' }` for another deployment or site.
+The resolver returns a `ClientRedirectTarget` or `undefined`. If the host
+also uses pattern rules, it can pass those to the same resolver. Choose
+which source wins and discard stale lookups if the location changes. See
+the [consumer example](./scripts/build/fixtures/client-redirect/HostRedirect.tsx)
+for the complete effect and the [bookmark navigation rules](#preserving-bookmarks)
+for query and fragment handling.
+
+Run `node --test scripts/build/client-redirects.test.ts` for rule changes.
+With Chrome installed, `node --test scripts/build/client-redirects.browser.test.mjs`
+also checks OSS registration and navigation through the downstream entry.
 
 ### Alias Contracts
 
@@ -883,6 +993,12 @@ Open a pull request from a topic or development branch into the newest branch
 to which the change applies. The pull request base is normally `main`. Use a
 release branch as the base only in the rare case that the change is
 intentionally specific to that release and does not apply to `main`.
+
+Keep SDK availability notices enabled while a release serves the site root.
+Disable them only when the site becomes a frozen archive. The site config
+uses the declared documentation home, so cutting a branch requires no
+manual toggle. See
+[SDK release status by publication target](./src/components/version-info/README.md#release-status-by-publication-target).
 
 When the same change is needed on older releases, cherry-pick it from the
 newest applicable branch toward older release branches. Never cherry-pick from

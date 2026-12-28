@@ -1,0 +1,46 @@
+---
+api: lynx-native-api/lynx-env/enable-platform-observability
+---
+
+import { APISummary, APITable } from '@lynx';
+
+# enablePlatformObservability
+
+<APISummary />
+
+Enables Android platform-native discovery of Lynx UI through delegate-based virtual accessibility nodes, including when system accessibility is disabled. This is a host-level setting for subsequently created Lynx views. The default is `false`.
+
+## Syntax
+
+```java
+@AnyThread
+public void enablePlatformObservability(boolean enable);
+
+@AnyThread
+public boolean isPlatformObservabilityEnabled();
+```
+
+Set it before creating a LynxView. The getter returns the host-level setting; it does not report whether an individual page uses a particular accessibility implementation.
+
+## Example
+
+```java
+// In the host's debug initialization, before creating LynxView instances.
+if (BuildConfig.DEBUG) {
+  LynxEnv.inst().enablePlatformObservability(true);
+}
+```
+
+With this setting enabled, Android UI automation tools can inspect the Lynx virtual node tree even when the system screen reader is turned off. Add meaningful accessibility labels to the page's controls so the exposed nodes are descriptive.
+
+## Accessibility behavior
+
+Page-level `enableA11y` takes precedence and selects the View-based accessibility implementation, whose initialization remains gated by system accessibility state. As a result, when system accessibility is disabled, pages configured with `enableA11y: true` do not expose accessibility nodes even if `enablePlatformObservability(true)` is enabled on the host. For all other pages, this switch exposes the delegate-based virtual node tree without requiring system accessibility to be enabled.
+
+Discovering a node does not guarantee that every accessibility action is available; use the actions advertised by the node. In the delegate implementation, `ACTION_CLICK` is advertised and dispatched for nodes configured with `accessibility-enable-tap={true}` and a `bindtap` or `bindclick` listener. Accessibility focus and hover still follow system accessibility state. Where appropriate, automation can also use exposed bounds for platform input.
+
+This page documents the Android API. It does not claim that the same host switch or action contract is implemented on other platforms. For page semantics and screen-reader authoring, see [Accessibility](/guide/inclusion/accessibility).
+
+## Compatibility
+
+<APITable />

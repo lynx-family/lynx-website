@@ -1,0 +1,78 @@
+---
+api: lynx-native-api/lynx-view/update-screen-metrics
+---
+
+import { APISummary, APITable } from '@lynx';
+
+# updateScreenMetrics
+
+<APISummary />
+
+The iOS SDK 4.3 APIs update the logical screen metrics of one LynxView. Screen metrics describe the screen size used by screen-relative units and its logical device-pixel ratio. The viewport independently describes the layout space available to the LynxView.
+
+## Syntax
+
+```objc
+- (void)updateScreenMetricsWithWidth:(CGFloat)width
+                             height:(CGFloat)height
+                              scale:(CGFloat)scale;
+
+- (void)updateScreenMetrics:(LynxScreenMetrics *)screenMetrics;
+```
+
+Call these APIs on the main thread. Screen width and height use logical platform units (points on iOS), not physical pixel counts. `scale` is the logical device-pixel ratio.
+
+| Form | Parameter rules |
+| --- | --- |
+| Width/height/scale update | Each non-positive value preserves the current value. Any non-finite argument rejects the complete update. |
+| Complete snapshot | The snapshot must contain finite positive width, height, and scale. An invalid snapshot is rejected. |
+
+The existing two-argument width/height API keeps the current scale. A screen-metrics update is separate from updating the viewport and requesting layout; use [updateViewport](./update-viewport.mdx) when the layout space changes.
+
+## Example
+
+```objc
+#import <Lynx/LynxScreenMetrics.h>
+
+// Main thread. Preserve the current logical scale.
+[self.lynxView updateScreenMetricsWithWidth:360 height:800 scale:0];
+
+// Replace all values with one immutable snapshot.
+LynxScreenMetrics *metrics =
+    [[LynxScreenMetrics alloc] initWithScreenSize:CGSizeMake(360, 800)
+                                          scale:2];
+[self.lynxView updateScreenMetrics:metrics];
+```
+
+Choose logical screen metrics according to the host's sizing policy. A card's viewport can be smaller than that logical screen. Do not replace the logical screen width with every child view's bounds unless that is the intended unit-conversion policy.
+
+## Initialization and resizing
+
+`LynxViewBuilder.screenSize` and `screenScale` can override the values inherited from its LynxViewGroup. Valid builder values take precedence. SDK 4.3 uses per-view metrics so one view's configuration is not an instruction to update every view in the process.
+
+Use a new `LynxScreenMetrics` snapshot when replacing metrics. Its mutable setter methods are deprecated; mutating a previously shared snapshot is not the update mechanism.
+
+For a host that intentionally uses the containing window as its logical screen, a main-thread layout callback can update screen metrics and viewport separately:
+
+```objc
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews];
+  UIWindow *window = self.lynxView.window;
+  CGSize viewport = self.lynxView.bounds.size;
+  if (window == nil || viewport.width <= 0 || viewport.height <= 0) {
+    return;
+  }
+  CGSize logicalScreen = window.bounds.size;
+  [self.lynxView updateScreenMetricsWithWidth:logicalScreen.width
+                                      height:logicalScreen.height
+                                       scale:window.screen.scale];
+  [self.lynxView updateViewportWithPreferredLayoutWidth:viewport.width
+                               preferredLayoutHeight:viewport.height];
+}
+```
+
+This example assumes the view's layout modes and preferred sizes have been configured for the host's layout. A host using a fixed design screen should retain that screen policy while updating the viewport. Check two views with different sizes, window resizing, rotation, and scale changes; include a screen-relative unit such as `rpx` and viewport-dependent layout in the test page.
+
+## Compatibility
+
+<APITable />

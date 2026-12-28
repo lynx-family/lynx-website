@@ -1,0 +1,55 @@
+---
+api: elements/element-api/event-papi.__RemoveEventListeners
+---
+
+import { APISummary, APITable } from '@lynx';
+
+# `__RemoveEventListeners`
+
+<APISummary />
+
+## Purpose
+
+Removes all event bindings and listener callbacks registered on one Element. This Element PAPI is for framework main-thread code.
+
+For the `tap` example below, enable the page's [refactored event listener and dispatch flow](../element-api.md#event-listeners-and-dispatch).
+
+## Syntax
+
+```ts
+__RemoveEventListeners(node: ElementRef): void;
+```
+
+`node` is the Element whose listeners should be removed. This call does not recursively clean its descendants or remove the Element from the tree. Use [\_\_RemoveElement](./__RemoveElement.mdx) for tree removal.
+
+## Example
+
+```ts
+function installListeners(node: ElementRef) {
+  __AddEventListener(
+    node,
+    'tap',
+    () => {
+      console.log('first');
+      __RemoveEventListeners(node);
+    },
+    {},
+  );
+  __AddEventListener(
+    node,
+    'tap',
+    () => {
+      console.log('second');
+    },
+    {},
+  );
+}
+```
+
+Call this from the framework's main-thread script with an Element it owns. On the first tap, the first callback runs and clears the listeners; the second callback is skipped even though the event dispatch has already started. Later taps do not invoke either callback until listeners are registered again. Already executed callbacks are not undone.
+
+The cleanup includes bound events and global-bound events associated with this Element, as well as callbacks added through [`__AddEventListener`](./__AddEventListener.mdx). To remove a matching callback, use [`__RemoveEventListener`](./__RemoveEventListener.mdx).
+
+## Compatibility
+
+<APITable />

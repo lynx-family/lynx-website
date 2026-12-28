@@ -28,7 +28,6 @@ async function loadLayout() {
       'react/jsx-runtime': jsxRuntime,
       '@rspress/core/runtime': {
         Head: empty,
-        removeBase: (value) => value,
         useLocation: () => ({ pathname: '/guide/example' }),
         usePage: () => ({ page: {} }),
       },
@@ -45,6 +44,7 @@ async function loadLayout() {
       './OgHead': { default: empty },
       './api-reference': { isGeneratedApiPage: () => false },
       './api-subsites': { subsiteOf: () => 'guide' },
+      './versioning/PageSdkSince': { default: empty },
     },
   );
   return { Layout, BeforeDocContent, getReceivedProps: () => receivedProps };

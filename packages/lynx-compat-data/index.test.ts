@@ -1,17 +1,18 @@
+import assert from 'node:assert/strict';
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import setTimeoutData from './lynx-api/global/setTimeout.json';
-import iosData from './platforms/ios.json';
-import {
+import apiFixture from './test/api.json';
+import type {
   CompatStatement,
+  Identifier,
+  PlatformStatement,
   PlatformType,
   ReleaseStatement,
-  type Identifier,
-  type PlatformStatement,
 } from './types/types.js';
 
 import {
   getSupportedPlatforms,
   isCompatStatement,
+  isIdentifier,
   isPlatformName,
   isPlatformStatement,
   isPlatformStatus,
@@ -23,57 +24,52 @@ import {
   isSupportStatement,
 } from './index.js';
 
-const ios = iosData.platforms.ios;
-const sTO = setTimeoutData['lynx-api'].global.setTimeout;
-
 describe('Platform', () => {
-  it('should have correct type', () => {
-    expectTypeOf(ios).toMatchTypeOf<PlatformStatement>();
-    expectTypeOf(ios.type).toMatchTypeOf<PlatformType>();
-    expectTypeOf(ios.releases['2.4']).toMatchTypeOf<ReleaseStatement>();
-  });
-
-  it('should validate platform statement', () => {
-    expect(isPlatformStatement(ios)).toBe(true);
+  it('recognizes a platform statement and narrows its type', () => {
+    const platform: unknown = { name: 'Sample', type: 'native', releases: {} };
+    assert(isPlatformStatement(platform));
+    expectTypeOf(platform).toEqualTypeOf<PlatformStatement>();
+    expectTypeOf(platform.type).toEqualTypeOf<PlatformType>();
     expect(isPlatformStatement({})).toBe(false);
 
-    expect(isPlatformType(ios.type)).toBe(true);
+    expect(isPlatformType(platform.type)).toBe(true);
     expect(isPlatformName('clay_harmony')).toBe(true);
   });
 
   it('should validate release statement', () => {
-    const rel = ios.releases['2.13'];
-
-    expect(isReleaseStatement(rel)).toBe(true);
-    expect(isPlatformStatus(rel.status)).toBe(true);
+    const release: unknown = { status: 'current' };
+    assert(isReleaseStatement(release));
+    expectTypeOf(release).toEqualTypeOf<ReleaseStatement>();
+    expect(isPlatformStatus(release.status)).toBe(true);
   });
 });
 
 describe('API', () => {
-  it('should have correct type', () => {
-    expectTypeOf(sTO).toMatchTypeOf<Identifier>();
-    expectTypeOf(sTO.__compat).toMatchTypeOf<CompatStatement>();
-  });
-
-  it('should pass type predicates', () => {
-    expect(isCompatStatement(sTO.__compat)).toBe(true);
-    expect(isStatusBlock(sTO.__compat.status)).toBe(true);
-    expect(isSupportBlock(sTO.__compat.support)).toBe(true);
-    expect(isSupportStatement(sTO.__compat.support.android)).toBe(true);
-    expect(isSimpleSupportStatement(sTO.__compat.support.android)).toBe(true);
+  it('recognizes an identifier and narrows its compatibility statement', () => {
+    const api: unknown = apiFixture.test.api;
+    assert(isIdentifier(api));
+    expectTypeOf(api).toEqualTypeOf<Identifier>();
+    const compat = api.__compat;
+    assert(isCompatStatement(compat));
+    expectTypeOf(compat).toEqualTypeOf<CompatStatement>();
+    expect(isStatusBlock(compat.status)).toBe(true);
+    expect(isSupportBlock(compat.support)).toBe(true);
+    expect(isSupportStatement(compat.support.android)).toBe(true);
+    expect(isSimpleSupportStatement(compat.support.android)).toBe(true);
   });
 });
 
-describe('Util functions', () => {
-  it('should work', () => {
-    expect(getSupportedPlatforms(sTO.__compat)).toEqual([
-      'android',
-      'ios',
-      'harmony',
-      'clay_macos',
-      'clay_windows',
-      'web_lynx',
-    ]);
+describe('getSupportedPlatforms', () => {
+  it('includes supported platforms and excludes unsupported and unknown ones', () => {
+    const platforms = getSupportedPlatforms({
+      support: {
+        android: { version_added: '1.0' },
+        ios: { version_added: false },
+        harmony: { version_added: null },
+        web_lynx: { version_added: true },
+      },
+    });
+    expect(platforms.sort()).toEqual(['android', 'web_lynx']);
   });
 });
 

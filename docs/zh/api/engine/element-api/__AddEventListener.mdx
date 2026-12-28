@@ -1,0 +1,35 @@
+---
+api: elements/element-api/event-papi.__AddEventListener
+---
+
+import { APISummary, APITable } from '@lynx';
+
+# `__AddEventListener`
+
+<APISummary />
+
+## 用途
+
+在 Element 上为指定事件注册监听器。监听 `tap` 等输入事件前，请查看[页面配置要求](../element-api.md#事件监听与分发)。
+
+## 语法
+
+```ts
+__AddEventListener(
+  node: ElementRef,
+  name: string,
+  callback: ElementEventCallback,
+  options: ElementEventListenerOptions,
+): void;
+```
+
+- `node` 是监听器所属的 Element，`name` 是事件名。
+- `callback` 是主线程函数。使用默认监听选项时传入 `{}`，注册捕获阶段的监听器时设置 `capture: true`。
+- 对于框架事件绑定，主线程回调使用 `CORE` 类型，`bind_type` 选择绑定模式。
+- 运行时将 `once`、`passive` 和布尔类型的 `signal` 保存为标志位。需要显式清理时，请使用 [`__RemoveEventListener`](./__RemoveEventListener.mdx)。
+
+同一个事件名可以注册多个回调。处理 `tap` 等具有捕获和冒泡阶段的事件时，主线程回调可通过 `event.ref` 获取事件引用。
+
+## 兼容性
+
+<APITable />

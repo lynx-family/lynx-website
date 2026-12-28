@@ -507,11 +507,11 @@ event-through?: boolean
 
 指定触摸在目标节点上时 Lynx 是否消费平台层的触摸事件，可以实现类似只展示不交互的效果。
 
-对于非 `<page>` 节点，该属性支持继承：当实际命中的节点未设置 `event-through` 时，会继承祖先节点的 `event-through` 值，但不会继承 `<page>` 节点的 `event-through` 值。
+对于非 `<page>` 节点，优先使用命中节点的显式值。命中节点未设置时，Lynx 查找最近一个显式设置了该属性的祖先。默认情况下，继承在 `<page>` 之前停止。要允许从 `<page>` 继承，请参阅页面配置项 [`Config.enableEventThroughInheritFromPage`](/api/packages/config-rsbuild-plugin/interfaces/Config#enableeventthroughinheritfrompage)。
 
 对于 `<page>` 节点，事件穿透行为由其 `event-through` 属性和页面配置 [`Config.enableEventThrough`](/api/packages/config-rsbuild-plugin/interfaces/Config#enableeventthrough) 共同决定。当触摸命中 `<page>` 节点区域时，只要其中任意一项为 `true`，Lynx 就不会消费平台层的触摸事件。
 
-`event-through` 的判定基于触摸命中的节点。[`user-interaction-enabled`](#user-interaction-enabled) 和 [`pointer-events`](../../css/properties/pointer-events.mdx) 会影响命中测试及最终命中的节点，因此也会间接影响 `event-through` 是否生效。命中节点确定后，若命中 `<page>`，则按上述 `<page>` 规则判断；否则，根据命中节点及其非 `<page>` 祖先节点的 `event-through` 值判断。
+`event-through` 的判定基于触摸命中的节点。[`user-interaction-enabled`](#user-interaction-enabled) 和 [`pointer-events`](../../css/properties/pointer-events.mdx) 会影响命中测试及最终命中的节点，因此也会间接影响 `event-through` 是否生效。命中节点确定后，若命中 `<page>`，则按上述 `<page>` 规则判断；否则，结合命中节点、祖先节点及上述 page 继承配置判断。
 
 该属性的生效区域受 [`event-through-active-regions`](#event-through-active-regions) 的影响，未设置时默认为目标节点的所有区域。
 
@@ -608,9 +608,21 @@ hit-slop?: object | string
 ignore-focus?: boolean
 ```
 
-指定触摸在目标节点上时是否不抢占焦点，默认点击在节点上时节点会抢占焦点，可以实现类似点击其他区域时键盘不收起的效果。
+设置 `ignore-focus={true}` 后，点击该节点会保留当前焦点。子节点未设置 `ignore-focus` 时会继承父节点的值。子节点可以设置 `ignore-focus={false}` 覆盖继承的 `true`，恢复常规触摸焦点处理。
 
-该属性支持继承，即子节点未设置 `ignore-focus` 时，会继承父节点的 `ignore-focus` 值。
+在下面的示例中，先点击 [`<input>`](./input.mdx) 聚焦并弹起软键盘。点击第一个区域时，输入框保持焦点，键盘保持弹起。点击第二个区域时，按常规规则处理焦点。如果输入框因此失焦，键盘就会收起。
+
+```tsx
+<view>
+  <input placeholder="点击弹起键盘" />
+  <view ignore-focus={true}>
+    <text>保持输入框焦点</text>
+    <view ignore-focus={false}>
+      <text>按常规规则处理焦点</text>
+    </view>
+  </view>
+</view>
+```
 
 ### `ios-enable-simultaneous-touch` <IOSOnly />
 

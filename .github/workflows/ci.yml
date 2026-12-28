@@ -17,7 +17,7 @@ concurrency:
 jobs:
   lockfile-consistency:
     name: Lockfile Consistency
-    runs-on: lynx-ubuntu-26.04-medium
+    runs-on: ubuntu-latest
     permissions:
       contents: read
 
@@ -31,36 +31,14 @@ jobs:
         uses: ./.github/actions/setup-node-pnpm
 
       - name: Lockfile Consistency Check
-        run: |
-          pnpm install \
-            --resolution-only \
-            --lockfile-only \
-            --ignore-scripts \
-            --no-frozen-lockfile
-          # Registry deprecation notices are mutable metadata and do not
-          # affect the resolved dependency graph or package integrity.
-          if ! git diff \
-            --exit-code \
-            --ignore-matching-lines='^[[:space:]]*deprecated:' \
-            -- pnpm-lock.yaml; then
-            echo "::error::The committed pnpm-lock.yaml is inconsistent with the complete dependency resolution."
-            cat <<'EOF'
-          Regenerate the lockfile locally with:
+        run: bash scripts/ci/check-lockfile.sh
 
-            pnpm install --force \
-              --resolution-only \
-              --lockfile-only \
-              --ignore-scripts \
-              --no-frozen-lockfile
-
-          Review and commit the resulting pnpm-lock.yaml changes.
-          EOF
-            exit 1
-          fi
+      - name: Lockfile Deduplication Check
+        run: pnpm dedupe --check --ignore-scripts
 
   validate:
     name: Validate
-    runs-on: lynx-ubuntu-26.04-xlarge
+    runs-on: ubuntu-latest
     permissions:
       contents: read
 
@@ -81,6 +59,11 @@ jobs:
       - name: Case Check
         run: node scripts/ci/check-case-collisions.mjs
 
+      - name: Runtime Directory Names
+        run: |
+          node --test scripts/ci/check-runtime-directory-names.test.mjs
+          node scripts/ci/check-runtime-directory-names.mjs
+
       - name: Asset URL Check
         run: |
           node --test scripts/ci/check-asset-urls.test.mjs
@@ -91,6 +74,12 @@ jobs:
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Legacy Shared Page Redirect Tests
+        run: node --import tsx --test netlify/shared-page-redirects.test.ts
+
+      - name: Client Redirect Browser Tests
+        run: node --test scripts/build/client-redirects.browser.test.mjs
 
       - name: Skills Package Integration Test
         run: node --test scripts/sync-skills-docs.test.mjs
@@ -155,8 +144,13 @@ jobs:
       - name: API Partial Route Contract Check
         run: node --test scripts/build/api-partial-routes.test.mts
 
-      - name: Generated HTML Cleanup Test
-        run: node --test scripts/build/generated-html.test.mts
+      - name: Generated HTML Tests
+        run: >-
+          node --test
+          scripts/build/generated-html.test.mts
+          scripts/build/internal-anchors.test.mts
+          scripts/ci/check-page-headings.test.mjs
+          scripts/ci/check-published-pages.test.mjs
 
       - name: Documentation Version Binding Integration Test
         run: node --test packages/lynx-doc-transform/tests/version-bindings.integration.test.mjs
@@ -170,15 +164,41 @@ jobs:
       - name: Theme Document Contract Test
         run: node --experimental-vm-modules --test scripts/theme-before-doc-content.test.mjs
 
+      - name: Mounted Theme Route Test
+        env:
+          CHROME_BIN: google-chrome
+        run: node --test scripts/build/theme-route-metadata.test.mjs
+
+      - name: Routing and SDK Version Contract Check
+        run: |
+          node --import tsx --test scripts/build/site-routing.test.ts scripts/build/sdk-since.test.ts scripts/build/version-navigation.test.ts
+          node --experimental-vm-modules --test scripts/since-rendering.test.mjs
+
       - name: Build
+        id: build
+        env:
+          LYNX_PAGE_ROUTES_FILE: ${{ runner.temp }}/page-routes.json
         run: pnpm run build
 
+      - name: Scan Published Pages
+        id: scan-pages
+        run: pnpm run check:published-pages "$RUNNER_TEMP/page-routes.json" --results "$RUNNER_TEMP/page-checks"
+
+      - name: Published Page Headings
+        run: node scripts/ci/report-page-check.mjs "$RUNNER_TEMP/page-checks/headings.json"
+
+      - name: Internal Anchors
+        if: ${{ !cancelled() && steps.scan-pages.outcome == 'success' }}
+        run: node scripts/ci/report-page-check.mjs "$RUNNER_TEMP/page-checks/anchors.json"
+
       - name: Prepared Alias Resolution Check
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           pnpm check:alias-resolution
           pnpm check:import-policy
 
       - name: API Redirect Fragment Check
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/ci/check-api-redirect-fragments.mjs
 
   # Validate published example aggregator metadata separately from site
@@ -186,7 +206,7 @@ jobs:
   # lifecycle work.
   dependency-provenance:
     name: Dependency Provenance
-    runs-on: lynx-ubuntu-26.04-medium
+    runs-on: ubuntu-latest
     permissions:
       contents: read
 
@@ -213,7 +233,7 @@ jobs:
   # minimal deployment images without tools such as rsync.
   generator-portability:
     name: Generator Portability
-    runs-on: lynx-ubuntu-26.04-medium
+    runs-on: ubuntu-latest
     permissions:
       contents: read
 
@@ -242,6 +262,9 @@ jobs:
       - name: Subsite Route Test
         run: node --test theme/utils/subsite-routes.test.ts
 
+      - name: Client Redirect Rule Tests
+        run: node --test scripts/build/client-redirects.test.ts
+
   # Check committed documents for relative imports crossing into runtime source.
   # Reuse the shared boundary checker without prepare or site resolver setup.
   # Reject unused imports in all site-owned, committed MDX documents.
@@ -251,7 +274,7 @@ jobs:
   # Keep installation explicit and separate from dependency-free generator tests.
   documentation-imports:
     name: Documentation Imports
-    runs-on: lynx-ubuntu-26.04-medium
+    runs-on: ubuntu-latest
     permissions:
       contents: read
 
@@ -299,7 +322,7 @@ jobs:
 
   alias-contracts:
     name: Alias Contracts
-    runs-on: lynx-ubuntu-26.04-medium
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -321,7 +344,7 @@ jobs:
   # and portable import contracts. Inspect tracked sources without prepare.
   writing-style:
     name: Writing Style
-    runs-on: lynx-ubuntu-26.04-medium
+    runs-on: ubuntu-latest
     permissions:
       contents: read
 
@@ -357,7 +380,7 @@ jobs:
   # whole-tree check in validate, which runs prepare.
   example-authoring:
     name: Example Authoring
-    runs-on: lynx-ubuntu-26.04-medium
+    runs-on: ubuntu-latest
     permissions:
       contents: read
 
@@ -389,7 +412,7 @@ jobs:
   # The offline media processor is deliberately not invoked by CI.
   media-budget:
     name: Media Budget
-    runs-on: lynx-ubuntu-26.04-medium
+    runs-on: ubuntu-latest
     permissions:
       contents: read
 
@@ -434,7 +457,7 @@ jobs:
       - example-authoring
       - media-budget
     if: ${{ always() }}
-    runs-on: lynx-ubuntu-26.04-medium
+    runs-on: ubuntu-latest
     permissions: {}
 
     steps:

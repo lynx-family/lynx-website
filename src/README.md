@@ -20,6 +20,10 @@ downstream compatibility contracts.
 
 ## Ownership and Naming
 
+- Use lowercase kebab-case for every directory under `src/` and `theme/`,
+  including nested asset directories. Start with a letter and separate words
+  with single hyphens. Component names and filenames can keep PascalCase,
+  as in `src/components/next-steps/NextSteps.tsx`.
 - Keep the dependency direction from domain components toward shared identity
   data and rendering primitives. Shared primitives must not import page
   layouts, navigation state, or compatibility-table internals.
@@ -33,6 +37,10 @@ downstream compatibility contracts.
 - Keep helpers private until another real consumer needs them. A new folder
   or component does not automatically require a public barrel export or alias.
   Follow the existing alias and asset contracts when promoting shared code.
+- Give callers a stable module entry that explicitly exports the names they
+  use. For example, the theme imports `@/lib/versioning`; only that
+  directory's `index.ts` needs to know where each rule lives. Inside the
+  module, import sibling files directly to avoid cycles through the entry.
 - Determine public API from the documented entry and its transitive exports,
   including downstream forwarding barrels. A directory-local `index.ts` is not
   automatically public. Conversely, a downstream deep import is a compatibility
@@ -117,6 +125,53 @@ utility class being emitted.
   boundaries using `getDerivedStateFromError` or `componentDidCatch`. Preserve
   existing error handling when modernizing components.
 
+## Theme route paths
+
+Rspress configures the router with the build mount as its basename. At
+`/next/zh/api/status`, `useLocation().pathname` is already `/zh/api/status`.
+Keep that path intact when applying the host's canonical or blog prefix.
+
+Algolia search hits contain absolute URLs. The Rspress Algolia plugin
+first strips the origin, leaving a path such as `/next/zh/api/status`,
+then calls `removeBase` to get `/zh/api/status`.
+
+Rspress's built-in search uses the indexed `routePath` for each result,
+optionally adding a heading anchor. That path already excludes the build
+mount, so do not call `removeBase` on it.
+
+## Guide version indicator
+
+While the development site is separate, its Guide trigger reads `next`.
+The selected `next` row explains which SDK series the guide examples use.
+The stable and mainline triggers show the reference SDK series from the
+installation pin (`LYNX_VERSION` of `4.10.2` gives `4.10`). Page and
+section `since` labels express minimum requirements independently.
+Other subsites keep their own identity.
+
+[`resolveSiteRole`](./lib/versioning/site-role.ts) uses the local
+`current_version` and its matching `docs_link`. The picker reads the resulting
+`siteRouting.SITE_ROLE` from the host's [route config](../shared-route-config.ts).
+Changing the Rspress mount or SDK pin does not change the role.
+
+| Role        | Local site and home | Guide trigger        | Menu data         | All versions (English)          |
+| ----------- | ------------------- | -------------------- | ----------------- | ------------------------------- |
+| Stable      | `4.3` at `/`        | `4.3`                | Shared            | `/next/versions`                |
+| Development | `next` at `/next`   | `next`               | Shared            | `/next/versions`                |
+| Archive     | `4.3` at `/4.3`     | `4.3 · Archived`     | Frozen local list | `/versions`                     |
+| Mainline    | `next` at `/`       | `4.3` on both mounts | Local list        | `/versions` on the viewed mount |
+
+Shared menus fetch `/next/version.json` and always include the local site
+once, even during promotion or an outage. Keep that endpoint, `/next/versions`
+and the numbered routes available for already published pickers. **All versions**
+opens in the reader's language: on mainline, for example, a Chinese preview page
+opens `/next/zh/versions`, while the root build opens `/zh/versions`.
+
+Both mainline mounts select **Current guide (4.3)** when the Guide uses SDK
+4.3.x. Archives select their own number. In new archive builds, **Latest guide**
+opens the same page at the root. Like switching to a numbered version, it keeps
+the language, query and fragment. Already published archives keep their existing
+links to `/next/`.
+
 ## Checks
 
 Run both gates for changes under `src/` or `theme/`:
@@ -126,8 +181,14 @@ pnpm run typecheck
 pnpm run lint:react
 ```
 
+The [route fixture](../scripts/build/theme-route-metadata.test.mjs) checks
+`useLocation().pathname` during static rendering and after hydration. To run
+both locally, set `CHROME_BIN` to a Chrome executable and run
+`node --test scripts/build/theme-route-metadata.test.mjs`. CI runs both.
+
 `typecheck` uses the root `tsconfig.json` and checks the complete site program,
-including `src`, `theme`, `docs`, and `rspress.config.ts`. It reads the
+including `src`, `theme`, `docs`, `rspress.config.ts`, and TypeScript tests
+in `scripts/build/`. It reads the
 generated compatibility data produced by `pnpm install`; run `pnpm run prepare`
 when that data is stale.
 

@@ -191,6 +191,7 @@ bindinput = (e: InputInputEvent) => {};
 
 | Field | Type | Optional | Default | Platforms | Since | Description |
 | --- | --- | --- | --- | --- | --- | --- |
+| inputType | 'paste' \| 'normal' | Yes | – |  <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>4.3</VersionBadge> | 4.3 | Whether the platform detected a paste action. |
 | isComposing | boolean | Yes | – |  <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>3.4</VersionBadge> | 3.4 | Is composing or not |
 | selectionEnd | number | No | – |  <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>3.4</VersionBadge> | 3.4 | The end position of the selection |
 | selectionStart | number | No | – |  <AndroidOnly /> <IOSOnly /> <HarmonyOnly /> <VersionBadge>3.4</VersionBadge> | 3.4 | The start position of the selection |
@@ -198,6 +199,26 @@ bindinput = (e: InputInputEvent) => {};
 
 
 Input content changed
+
+To detect a paste in `<input>`, check `event.detail.inputType` in the `bindinput` handler. This optional field is available on Android, iOS, and HarmonyOS starting with Lynx SDK 4.3.
+
+| Value | Meaning |
+| --- | --- |
+| `'paste'` | The platform detected a paste action. |
+| `'normal'` | The platform did not mark the change as a paste. |
+| `undefined` | The event omitted the field, for example on an older SDK. |
+
+```tsx
+function onInput(event: {
+  detail: { value: string; inputType?: 'paste' | 'normal' };
+}) {
+  console.log(event.detail.inputType ?? 'unavailable');
+}
+
+export function PasteExample() {
+  return <input bindinput={onInput} />;
+}
+```
 
 
 ### `bindselection`

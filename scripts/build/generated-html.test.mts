@@ -61,6 +61,19 @@ test('preserves valid routes including index, relative and encoded URLs', () => 
   }
 });
 
+test('keeps strict alternate cleanup under a literal percent deployment base', () => {
+  const alternate = (href: string) =>
+    `<link rel="alternate" hreflang="zh" href="${href}">`;
+  const clean = (href: string) =>
+    removeBrokenLanguageAlternates(alternate(href), routes, {
+      ...page,
+      base: '/100%',
+    });
+  assert.equal(clean('zh/missing'), '');
+  for (const href of ['zh/guide', 'zh/%ZZ', '/100%-other/zh/missing'])
+    assert.equal(clean(href), alternate(href));
+});
+
 test('preserves other origins, deployments and malformed URLs', () => {
   for (const href of [
     'https://example.com/next/zh/missing.html',
@@ -123,5 +136,8 @@ test('normalizes the HTML output layouts used by the route set', () => {
     assert.equal(normalizeGeneratedRoute(input), '/guide');
   }
   assert.equal(normalizeGeneratedRoute('index.html'), '/');
+  for (const input of ['index/index.html', '/index/index.html', '/index/']) {
+    assert.equal(normalizeGeneratedRoute(input), '/index');
+  }
   assert.equal(normalizeGeneratedRoute('zh\\guide.html'), '/zh/guide');
 });

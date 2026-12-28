@@ -64,4 +64,5 @@ import { Go } from '@lynx';
 ```
 
 Run `node --test scripts/lynxtron-example-pipeline.test.cjs` from the workspace
-root to check source ownership, blog references and Web-host metadata generation.
+root to check dependency pins, desktop entries, source files, Web-host selection
+and output collisions.

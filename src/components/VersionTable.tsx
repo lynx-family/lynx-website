@@ -9,6 +9,8 @@ type VersionTableProps = {
   type: 'developing' | 'release_candidate' | 'latest' | 'previous';
 };
 
+const releasesUrl = 'https://github.com/lynx-family/lynx/releases';
+
 function VersionTable({ type }: VersionTableProps) {
   const t = useI18n();
   const versionList = versionData.versions.filter((item) => item.type === type);
@@ -60,14 +62,11 @@ function VersionTable({ type }: VersionTableProps) {
             </td>
             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-300">
               {item.release_number ? (
-                <Link
-                  href={
-                    'https://github.com/lynx-family/lynx/releases/tag/' +
-                    item.release_number
-                  }
-                >
+                <Link href={`${releasesUrl}/tag/${item.release_number}`}>
                   {item.release_number}
                 </Link>
+              ) : item.version_number === 'next' ? (
+                <Link href={releasesUrl}>{t('version.releases')}</Link>
               ) : (
                 '---'
               )}

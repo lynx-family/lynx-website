@@ -1,0 +1,35 @@
+---
+api: elements/element-api/event-papi.__AddEventListener
+---
+
+import { APISummary, APITable } from '@lynx';
+
+# `__AddEventListener`
+
+<APISummary />
+
+## Purpose
+
+Registers a listener for a named event on an Element. For input events such as `tap`, see [the page configuration requirement](../element-api.md#event-listeners-and-dispatch).
+
+## Syntax
+
+```ts
+__AddEventListener(
+  node: ElementRef,
+  name: string,
+  callback: ElementEventCallback,
+  options: ElementEventListenerOptions,
+): void;
+```
+
+- `node` owns the listener. `name` is the event name.
+- `callback` is a main-thread function. Pass `{}` for the default listener options, or set `capture: true` to register a capture listener.
+- For framework bindings, use the `CORE` closure type for a main-thread callback. `bind_type` selects the binding mode.
+- The runtime stores `once`, `passive`, and the boolean `signal` as flags. Use [`__RemoveEventListener`](./__RemoveEventListener.mdx) for explicit cleanup.
+
+Multiple callbacks can be registered for the same event name. For events with capture and bubble phases, such as `tap`, the main-thread callback can access the event reference through `event.ref`.
+
+## Compatibility
+
+<APITable />

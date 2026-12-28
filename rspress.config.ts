@@ -5,25 +5,27 @@ import { pluginSvgr } from '@rsbuild/plugin-svgr';
 import { defineConfig, type RspressPlugin } from '@rspress/core';
 import { transformerCompatibleMetaHighlight } from '@rspress/core/shiki-transformers';
 import { pluginAlgolia } from '@rspress/plugin-algolia';
-import { pluginClientRedirects } from '@rspress/plugin-client-redirects';
 import { pluginRss } from '@rspress/plugin-rss';
-import type { Dirent } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import { clientRedirects } from './client-redirects';
 import {
   API_PARTIAL_ROUTE_EXCLUDE,
   assertNoApiPartialRoutes,
 } from './scripts/build/api-partial-routes.mts';
 import {
+  collectHtmlFiles,
   normalizeGeneratedRoute,
   removeBrokenLanguageAlternates,
 } from './scripts/build/generated-html.mts';
 import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
+import { pluginSdkSince } from './scripts/build/plugin-sdk-since';
 import { OG_SITE_ORIGIN } from './shared-og-config';
-import { SITE_BASE } from './shared-route-config';
+import { SITE_BASE, SITE_ROLE } from './shared-route-config';
 import { pluginGoogleAnalytics } from 'rsbuild-plugin-google-analytics';
 
 const PUBLISH_URL = `${OG_SITE_ORIGIN}/`;
+const versionFile = path.join(__dirname, 'docs/public/version.json');
 
 export default defineConfig({
   root: path.join(__dirname, 'docs'),
@@ -48,6 +50,12 @@ export default defineConfig({
   icon: '/assets/favicon.png',
   lang: 'en',
   globalStyles: path.join(__dirname, 'src', 'styles', 'global.css'),
+  globalUIComponents: [
+    [
+      path.join(__dirname, 'theme/ClientRedirect.tsx'),
+      { redirects: clientRedirects },
+    ],
+  ],
   ssg: {
     experimentalWorker: true,
   },
@@ -59,7 +67,7 @@ export default defineConfig({
     },
     plugins: [
       pluginVersionBindings({
-        versionFile: path.join(__dirname, 'docs/public/version.json'),
+        versionFile,
         dependencyVersionsFile: path.join(
           __dirname,
           'dependency-versions.json',
@@ -78,12 +86,7 @@ export default defineConfig({
         '@site': path.join(__dirname),
         '@og-config$': path.join(__dirname, 'shared-og-config.ts'),
         '@route-config$': path.join(__dirname, 'shared-route-config.ts'),
-        '@version-data$': path.join(
-          __dirname,
-          'docs',
-          'public',
-          'version.json',
-        ),
+        '@version-data$': versionFile,
         '@': path.join(__dirname, 'src'),
         '@docs': path.join(__dirname, 'sharedDocs', 'packageDocs'),
         '@lynx': path.join(__dirname, 'src', 'components'),
@@ -129,6 +132,7 @@ export default defineConfig({
       'https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-dark-logo.svg',
     dark: 'https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-light-logo.svg',
   },
+  // Mount this build at the declared home by default. Rspress normalizes `/next` to `/next/`.
   base: SITE_BASE,
   siteOrigin: OG_SITE_ORIGIN,
   themeConfig: {
@@ -172,65 +176,10 @@ export default defineConfig({
     ],
   },
   plugins: [
-    pluginClientRedirects({
-      redirects: [
-        // Preserve locale/version prefixes for the former root-package page.
-        {
-          from: '^(.*)/lynxtron/api/@lynx-js/lynxtron/Variable\\.contextBridge(?:\\.html|\\.mdx)?/?$',
-          to: '$1/lynxtron/api/@lynx-js/lynxtron/context-bridge/Variable.contextBridge',
-        },
-        {
-          from: '/react/routing.html',
-          to: '/react/routing/react-router',
-        },
-        // Tutorials moved out of Get Started into top-level /learn/<slug>.
-        {
-          from: '^/guide/start/tutorial-gallery(\\.html)?$',
-          to: '/learn/gallery',
-        },
-        {
-          from: '^/zh/guide/start/tutorial-gallery(\\.html)?$',
-          to: '/zh/learn/gallery',
-        },
-        {
-          from: '^/guide/start/tutorial-product-detail(\\.html)?$',
-          to: '/learn/product-detail',
-        },
-        {
-          from: '^/zh/guide/start/tutorial-product-detail(\\.html)?$',
-          to: '/zh/learn/product-detail',
-        },
-        // The build-time macros page was removed: the public macros are covered
-        // by the API reference, and the rest were implementation details.
-        {
-          from: '^/react/build-time-macros(\\.html)?$',
-          to: '/api/react/Documents/Built-in_macros',
-        },
-        {
-          from: '^/zh/react/build-time-macros(\\.html)?$',
-          to: '/zh/api/react/Documents/Built-in_macros',
-        },
-        {
-          from: '^/api/genui\\.html$',
-          to: '/api/genui/',
-        },
-        {
-          from: '^/zh/api/genui\\.html$',
-          to: '/zh/api/genui/',
-        },
-        // The lynx-ui subsite moved from /lynx-ui to /ui. Netlify 301s in
-        // netlify.toml cover server-side hits; these client rules keep every
-        // old /lynx-ui link working on hosts without redirect support and for
-        // SPA-side navigations. `to` preserves the captured tail via $1.
-        {
-          from: '^/lynx-ui(/.*)?$',
-          to: '/ui$1',
-        },
-        {
-          from: '^/zh/lynx-ui(/.*)?$',
-          to: '/zh/ui$1',
-        },
-      ],
+    pluginSdkSince(path.join(__dirname, 'docs'), {
+      versionFile,
+      baseline: '3.2',
+      showReleaseStatus: SITE_ROLE !== 'archive',
     }),
     pluginRss({
       siteUrl: PUBLISH_URL,
@@ -266,7 +215,7 @@ export default defineConfig({
   markdown: {
     defaultWrapCode: false,
     link: {
-      // Preserve the pre-2.1 policy until existing anchors are repaired.
+      // CI checks rendered IDs, including components and the embedded Living Spec.
       checkAnchors: false,
       checkDeadLinks: {
         excludes: [
@@ -291,6 +240,28 @@ export default defineConfig({
 function pluginValidateAndSanitizeGeneratedHtml(): RspressPlugin {
   return {
     name: 'validate-and-sanitize-generated-html',
+    async modifySearchIndexData(pages, isProd) {
+      // Rspress supplies all routes with parsed frontmatter here, before
+      // excluding homepages and search-disabled documents from its index.
+      const manifest = process.env.LYNX_PAGE_ROUTES_FILE;
+      if (isProd && manifest) {
+        await fs.writeFile(
+          manifest,
+          JSON.stringify({
+            siteUrl: PUBLISH_URL,
+            base: SITE_BASE,
+            routes: pages.map(
+              ({ routePath, _relativePath, lang, frontmatter }) => ({
+                routePath,
+                relativePath: _relativePath,
+                lang,
+                pageType: frontmatter.pageType || 'doc',
+              }),
+            ),
+          }),
+        );
+      }
+    },
     async afterBuild(config, isProd) {
       if (!isProd) {
         return;
@@ -333,26 +304,6 @@ function pluginValidateAndSanitizeGeneratedHtml(): RspressPlugin {
       }
     },
   };
-}
-
-async function collectHtmlFiles(dir: string): Promise<string[]> {
-  let entries: Dirent[];
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
-
-  const nested = await Promise.all(
-    entries.map(async (entry) => {
-      const entryPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) return collectHtmlFiles(entryPath);
-      if (entry.isFile() && entry.name.endsWith('.html')) return [entryPath];
-      return [];
-    }),
-  );
-  return nested.flat();
 }
 
 function routeForHtmlFile(root: string, file: string) {

@@ -1,0 +1,69 @@
+---
+description: '通过 Swift Package Manager 安装 Lynx iOS SDK'
+---
+
+import { Details, NextSteps } from '@lynx';
+
+{/* cspell:ignore xcodeproj */}
+
+# 通过 Swift Package Manager 安装 Lynx
+
+从 Lynx 4.3.0 开始，除了 CocoaPods，你也可以使用 [Swift Package Manager](https://docs.swift.org/latest/documentation/packagemanagerdocs/)（SPM）安装 Lynx iOS SDK。
+
+本文介绍如何通过 SPM 完成[接入已有应用](/guide/start/integrate-with-existing-apps?platform=ios)的第 1 步（依赖配置）。
+
+## 安装 SDK
+
+**环境要求**：iOS 12.0+、Swift tools 5.9+（Xcode 15+）。
+
+1. **添加包**：在 Xcode 中打开 **File > Add Package Dependencies**，输入以下地址，选择 **Exact Version**，填入所需的 Lynx 版本（`4.3.0` 或更高）。
+
+   ```text
+   https://github.com/lynx-family/lynx-spm.git
+   ```
+
+2. **选择包中的产品**：将 `Lynx-Framework`（已包含 PrimJS）添加到应用 target。
+
+   根据应用需求，你还可以添加以下产品：
+   - `LynxService` 提供原生 Image、Log 和 HTTP 服务的默认实现。
+   - `XElement` 提供额外的原生 UI 元素。
+
+3. **设置链接参数**：在应用 target 的 **Build Settings > Other Linker Flags** 中保留 `$(inherited)`，为 Debug 和 Release 添加 `-ObjC`。
+
+:::warning 必须添加 `-ObjC`
+
+缺少此参数时，应用可能编译成功，却因 Objective-C category 未链接而在运行时崩溃。
+
+:::
+
+<Details title="手动关联产品">
+
+在 Project Navigator 选中工程，打开 **TARGETS > 应用 target > General > Frameworks, Libraries, and Embedded Content**，点击 **+**，选中 product 后点击 **Add**。
+
+</Details>
+
+<Details title="其他运行时设置">
+
+- **Runpath Search Paths**：Debug 和 Release 缺少 `@executable_path/Frameworks` 时补上，保留原有值和 `$(inherited)`。
+- **Always Embed Swift Standard Libraries**：Objective-C 应用可设为 **YES**；若关闭，请在最低支持的 iOS 版本上验证运行。
+
+</Details>
+
+## 示例工程与产物
+
+- **示例**：[Swift 和 Objective-C SPM 工程](https://github.com/lynx-family/integrating-lynx-demo-projects/tree/main/ios)。选择 `HelloLynxSwiftSPM` 或 `HelloLynxObjcSPM` 中的 Xcode 工程，将包版本设为 `4.3.0`。示例最低支持 iOS 17.4，依赖相邻 CocoaPods 示例的文件。
+- **产物**：[包清单](https://github.com/lynx-family/lynx-spm/blob/4.3.0/Package.swift) · [预编译 XCFramework 下载](https://github.com/lynx-family/lynx/releases)。SDK 资源位于 `Lynx_LynxPackageSupport.bundle`。
+
+## 后续步骤
+
+SPM 会自动打包 SDK 资源，无需手动复制 `LynxResources.bundle`。在 iOS 接入指南的第 3 步添加应用的 `main.lynx.bundle`。
+
+<NextSteps.Root>
+
+<NextSteps.Step
+  href="/guide/start/integrate-with-existing-apps?platform=ios#2-lynx-环境初始化"
+  title="继续 iOS 接入"
+  description="在第 2 步初始化 Lynx 环境，再在第 3 步渲染 LynxView。"
+/>
+
+</NextSteps.Root>

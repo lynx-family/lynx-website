@@ -1,4 +1,5 @@
 import { PackageManagerTabs } from '@theme';
+import { Go } from '@lynx';
 
 # Using webview in Lynxtron
 
@@ -33,6 +34,17 @@ The automatic loading and packaging flow on this page is supported by the publis
 ## Install the npm Package
 
 <PackageManagerTabs command="install @lynx-js/cef-webview" />
+
+If you use pnpm 11 and installation reports blocked build scripts for these packages, merge the following into the project's `pnpm-workspace.yaml`:
+
+```yaml
+allowBuilds:
+  '@lynx-js/cef-webview': true
+  '@lynx-js/lynxtron': true
+  '@lynx-js/lynxtron-builder': true
+```
+
+Then run `pnpm install`. Running `pnpm add` again can finish without running the blocked scripts.
 
 ## Enable Autolink
 
@@ -103,3 +115,34 @@ For the attributes, events, and methods supported by `<webview>`, see the
 ## Packaging Notes
 
 Keep `pluginLynxtron()` enabled for the packaged host build and point electron-builder's `directories.app` at the host build's `output.path`. With the project's standard build and packaging commands, `lynxtron-builder` keeps native packages outside ASAR, places the macOS CEF Framework and Helper apps in `Contents/Frameworks`, and preserves the package-relative layout of the Windows addon, DLLs, and resources. No CEF-specific copy script or per-library packaging rules are needed in the app.
+
+## Complete Example
+
+The Browser example below initializes CEF in the main process and renders one `<webview>` per tab. To build it step by step, follow [Tutorial: Build Your Own Browser](/lynxtron/learn/introduction_to_browser).
+
+<Go
+  example="browser"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynxtron/browser-demo.gif"
+  deepLinkUrl="lynxtron-go://showcase/open?id=@lynxtron-examples/browser"
+  defaultFile="src/main/desktop/main.ts"
+  defaultEntryName="main"
+  defaultTab="preview"
+  highlight={{
+    'src/main/desktop/main.ts': '{5,9}',
+    'src/app/App.tsx': '{530-536}',
+  }}
+  nativeFramework="lynxtron"
+/>
+
+## Without CEF
+
+CEF gives every platform the same Chromium engine, at the cost of shipping
+Chromium with the app. If the system WebView is enough, a Lynx native library
+can wrap it as a custom element instead and keep the app small. The
+`system-webview` example in [Lynx Native Libraries](/lynxtron/Native-Libraries/Lynx-Native-Libraries)
+shows this approach with WKWebView on macOS and WebView2 on Windows.
+
+`system-webview` is an example, not an officially maintained library. It
+registers its own `<system-webview>` element instead of `<webview>`, so it does
+not implement the `<webview>` element API, and you maintain its native code
+yourself.

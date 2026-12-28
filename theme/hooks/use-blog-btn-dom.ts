@@ -97,7 +97,8 @@ const useBlogBtnDom = (src: string) => {
   // Determine the display text
   const displayText = useMemo(() => {
     if (configKey === '/lynxtron/') {
-      return blog?.title || config[configKey].text[lang];
+      // Pinned to the launch post; its badge_text reads better as a pill.
+      return blog?.badgeText || blog?.title || config[configKey].text[lang];
     }
     if (configKey === '/') {
       // For main site, use dynamic blog text or fallback

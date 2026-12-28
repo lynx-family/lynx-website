@@ -2,50 +2,17 @@
  * Sub-sites and shared docs configuration
  */
 import versionJson from './docs/public/version.json';
+import { resolveSiteRouting } from './src/lib/versioning';
 
-export const SITE_BASE = versionJson.versions.find(
-  (version) => version.version_number === versionJson.current_version,
-)?.docs_link;
+export const siteRouting = resolveSiteRouting(versionJson);
 
-if (!SITE_BASE) {
-  throw new Error(
-    `Missing docs_link for current version ${versionJson.current_version}`,
-  );
-}
-
-/** A `docs_link` as a URL prefix: `/` becomes `''`, `/next/` becomes `/next`. */
-const toBasePrefix = (docsLink: string) =>
-  docsLink === '/' ? '' : docsLink.replace(/\/$/, '');
-
-/** {@link SITE_BASE} as a prefix, safe to concatenate with a rooted path. */
-export const SITE_BASE_PREFIX = toBasePrefix(SITE_BASE);
-
-const developingDocsLink = versionJson.versions.find(
-  (version) => version.type === 'developing',
-)?.docs_link;
-
-if (!developingDocsLink) {
-  throw new Error('Missing docs_link for the developing version');
-}
-
-/**
- * Base prefix for blog links, on every version of the site.
- *
- * The blog is not versioned content: release branches are cut before a
- * release post lands, and posts are never backported, so a release build's
- * own copy of the blog is missing everything published after the cut. Every
- * version therefore links to the developing version's blog, which is the
- * single source of truth. Derived from `version.json` rather than hardcoded
- * so it follows the developing entry if `next` is ever renamed.
- */
-export const BLOG_BASE = toBasePrefix(developingDocsLink);
-
-/**
- * Whether this build's blog links leave its own base. False on the
- * developing build, where {@link BLOG_BASE} is its own base — in-app
- * routing works and there is nothing to fetch cross-version.
- */
-export const BLOG_IS_CROSS_VERSION = BLOG_BASE !== SITE_BASE_PREFIX;
+export const {
+  SITE_BASE,
+  SITE_ROLE,
+  SITE_BASE_PREFIX,
+  BLOG_BASE,
+  BLOG_IS_CROSS_VERSION,
+} = siteRouting;
 
 /**
  * Metadata for each subsites. This is used to
@@ -66,7 +33,7 @@ export type SubsiteConfig = {
   /** When set, the subsite links to an external URL instead of an internal route. */
   external?: string;
   /** Category for dropdown column grouping. */
-  category?: 'core' | 'js-framework' | 'native-framework';
+  category?: 'core' | 'js-framework' | 'community' | 'native-framework';
   /** When set, this subsite is shown as a sub-item under the given parent in the dropdown. */
   parentValue?: string;
   /** Optional badge shown next to the label in the dropdown (e.g. "OSS", "Coming Soon"). */
@@ -150,6 +117,8 @@ export const SUBSITES_CONFIG: SubsiteConfig[] = [
       dark: 'https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/reactlynx-logo-dark.svg',
     },
   },
+
+  // ── Community ─────────────────────────────────────────────────
   {
     value: 'vue-lynx',
     label: 'Vue Lynx',
@@ -158,10 +127,24 @@ export const SUBSITES_CONFIG: SubsiteConfig[] = [
     external: 'https://vue.lynxjs.org',
     home: '',
     url: '',
-    category: 'js-framework',
+    category: 'community',
     logo: {
       light: 'https://vuejs.org/logo.svg',
       dark: 'https://vuejs.org/logo.svg',
+    },
+  },
+  {
+    value: 'angular-lynx',
+    label: 'AngularLynx',
+    description: 'Angular to Lynx',
+    descriptionZh: '用 Angular 开发 Lynx 应用',
+    external: 'https://angularlynx.js.org/',
+    home: '',
+    url: '',
+    category: 'community',
+    logo: {
+      light: 'https://angularlynx.js.org/logo.png',
+      dark: 'https://angularlynx.js.org/logo.png',
     },
   },
 
@@ -212,7 +195,7 @@ export const CORE_SUBSITES = SUBSITES_CONFIG.filter(
  *
  * Clicking the Lynx icon in SubsiteRow and every subsite home-page CTA
  * land here. Historical `/{ai,react,rspeedy,lynx-ui}/start/quick-start`
- * URLs are 301'd to this canonical in netlify.toml.
+ * URLs are redirected here by netlify/shared-page-redirects.ts.
  */
 export const QUICK_START_PATH = '/guide/start/quick-start';
 
@@ -230,6 +213,7 @@ export const getSubItems = (parentValue: string) =>
 
 export const DROPDOWN_CORE = topLevel('core');
 export const DROPDOWN_JS_FRAMEWORK = topLevel('js-framework');
+export const DROPDOWN_COMMUNITY = topLevel('community');
 export const DROPDOWN_NATIVE_FRAMEWORK = topLevel('native-framework');
 
 /**

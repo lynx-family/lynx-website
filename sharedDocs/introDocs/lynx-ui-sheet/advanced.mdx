@@ -12,6 +12,8 @@ If you extract the scroller into `ArticleScroll`, call `useSheetScrollGesture()`
 
 If readers dismiss the Sheet by accident when they reach the top, try `scrollHandoff="edge-collapse"`. After scrolling back to the top, they lift their finger and pull again to collapse. Use `"expand-only"` to expand from the scroll area and collapse from the handle. With `false`, the scroll area scrolls independently and the handle still moves the panel.
 
+When drag-to-close is enabled, `dismissThreshold` controls how far past the smallest snap a slow release must travel to dismiss the Sheet. A closing fling can dismiss it before it reaches that line.
+
 ### Keep one action visible
 
 Tap **Choose a payment method** and scroll the list. **Continue** stays visible at the bottom as the Sheet expands and collapses.
@@ -38,7 +40,7 @@ The Sheet can use the whole window while folded. When the device unfolds, start 
 
 ### Fit the panel to the host pane
 
-Pass the host pane’s dimensions and offsets to `SheetPositioner` in logical pixels. Percentage snaps use the pane size, and the active snap index survives a resize. Keep the backdrop beside the positioner to dim the whole `SheetView`. Put it inside the positioner to dim the pane.
+Pass the host pane’s dimensions and offsets to `SheetPositioner` in logical pixels. Percentage snaps use the pane size, and the active snap index survives a resize. If you omit an axis, the positioner measures it from layout. A width set in `style` or `className` can therefore change percentage snap sizes on that axis. Keep the backdrop beside the positioner to dim the whole `SheetView`. Put it inside the positioner to dim the pane.
 
 If the article must also avoid unsafe edges within that pane, wrap it in `SheetBody` and pass the remaining local insets as `viewportInsets`. Leave the handle outside the body so it can move with the panel. Here `ArticleScroll` uses the same gesture hook as the earlier example.
 
@@ -78,7 +80,7 @@ Tap **Open**, then **Expand to 85%** and **Resize pane** inside the Sheet. The p
 
 ### Widen a floating panel when it reaches fullscreen
 
-If the unfolded window is too wide for comfortable reading, give the article panel a compact starting frame with `useSheetSurface`. Pass the result as `surface` to `SheetNestedScrollContent`. The bottom gap sits outside the snap size.
+If the unfolded window is too wide for comfortable reading, give the article panel a compact starting frame with `useSheetSurface`. Pass the result as `surface` to `SheetNestedScrollContent`. The bottom gap sits outside the snap size. The horizontal frame settings apply to top and bottom Sheets. For a side drawer, use snap points to control the width.
 
 ```tsx
 const surface = useSheetSurface({
@@ -89,7 +91,7 @@ const surface = useSheetSurface({
 
 If the panel should switch to full width at a `'100%'` snap, select the target appearance in `main-thread:onSnapStart`. Use `setFrame` and `setCornerRadius` through `surface.controllerRef`. `setFrame` replaces the full frame, and `getViewportSize()` gives you the local pane size for interpolation.
 
-Apply the target immediately when `animated` is `false`. For a companion animation, use `{ animating: true }` on intermediate `setFrame` calls and omit it on the final call to commit the bottom gap. Stop the animation in `main-thread:onDragStart` and use `main-thread:onPresenceChange` to reset on entry and stop on exit. Use the `'main thread'` directive in those callbacks.
+Apply the target immediately when `animated` is `false`. For a companion animation, use `{ animating: true }` on intermediate `setFrame` calls and omit it on the final call. If the Sheet is still moving to its snap point, the bottom gap settles when the snap completes. Stop the animation in `main-thread:onDragStart` and use `main-thread:onPresenceChange` to reset on entry and stop on exit. Use the `'main thread'` directive in those callbacks.
 
 Tap **Fullscreen** in the panel, then tap **45%** to return to the floating width. Watch the panel widen while the article stays inside the top and right guides.
 
