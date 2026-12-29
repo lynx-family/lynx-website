@@ -1,13 +1,18 @@
 import { useLang, usePage } from '@rspress/core/runtime';
 import { getLatestBlogIndexPath } from '../../lib/utils';
 import { LlmsContainer, LlmsCopyButton, LlmsViewOptions } from '@theme';
-import { BlogAvatar, showBlogAuthors } from '../blog-avatar';
+import { BlogAvatar, shouldShowBlogAuthors } from '../blog-avatar';
 import styles from './index.module.less';
 
-export function BlogHeader() {
+export interface BlogHeaderProps {
+  showAuthors?: boolean;
+}
+
+export function BlogHeader({ showAuthors }: BlogHeaderProps) {
   const lang = useLang();
   const { page } = usePage();
   const authors = (page.frontmatter?.authors as string[]) ?? [];
+  const hasByline = shouldShowBlogAuthors(showAuthors) && authors.length > 0;
   const blogIndexPath = getLatestBlogIndexPath(lang);
   const date = page.frontmatter?.date
     ? new Date(page.frontmatter.date as string)
@@ -31,15 +36,13 @@ export function BlogHeader() {
       </a>
       <div
         className={
-          showBlogAuthors
+          hasByline
             ? styles.blogHeader
             : `${styles.blogHeader} ${styles.noAuthors}`
         }
       >
         {formattedDate && <span className={styles.date}>{formattedDate}</span>}
-        {showBlogAuthors && (
-          <BlogAvatar list={authors} className={styles.avatars} />
-        )}
+        {hasByline && <BlogAvatar list={authors} className={styles.avatars} />}
         {process.env.ENABLE_LLMS_UI && (
           <LlmsContainer>
             <LlmsCopyButton />

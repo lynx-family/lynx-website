@@ -12,9 +12,9 @@ shared with the theme.
   across every URL in that subsite+language. Label is language-neutral; the
   description, footer URL, and "Documentation/文档" label localize.
 - `blog/<lang>/<slug>.png` — a unique image per blog post (en + zh).
-  The byline lists the post's `authors` and date, or only the date while
-  `showAuthors` is false in `src/components/blog-avatar/byline.json`, the
-  same switch that hides authors on blog pages.
+  The public build shows only the date. Set `LYNX_BLOG_SHOW_AUTHORS=true`
+  for `pnpm build` to include the authors in both the images and the pages.
+  Standalone `pnpm gen:og` reads the same environment variable.
 
 Each image has a `<name>.png.meta.json` sidecar holding a hash of its inputs;
 unchanged images are skipped on the next run. Bump `TEMPLATE_VERSION` in

@@ -148,6 +148,7 @@ export { YouTubeIframe } from './YoutubeIframe';
 export { BlogAvatar } from './blog-avatar';
 export type { BlogAvatarProps } from './blog-avatar';
 export { BlogHeader } from './blog-header';
+export type { BlogHeaderProps } from './blog-header';
 export { BlogList } from './blog-list';
 export type { BlogListProps } from './blog-list';
 

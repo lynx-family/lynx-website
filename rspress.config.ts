@@ -13,6 +13,7 @@ import {
   API_PARTIAL_ROUTE_EXCLUDE,
   assertNoApiPartialRoutes,
 } from './scripts/build/api-partial-routes.mts';
+import { showBlogAuthors } from './scripts/build/blog-byline';
 import {
   collectHtmlFiles,
   normalizeGeneratedRoute,
@@ -109,6 +110,7 @@ export default defineConfig({
           // This marks the first open sourced version of Lynx.
           OSS: '3.2',
           COMPAT_TABLE_HIDE_CLAY: true,
+          LYNX_BLOG_SHOW_AUTHORS: showBlogAuthors,
           DOC_GIT_BASE_URL: JSON.stringify(
             'https://github.com/lynx-family/lynx-website/tree/main',
           ),
@@ -186,7 +188,9 @@ export default defineConfig({
       feed: [
         {
           id: 'blog-rss',
-          test: '/blog',
+          test: (page) =>
+            page.routePath.startsWith('/blog/') &&
+            page.frontmatter?.blog_hidden !== true,
           title: 'Lynx Blog',
           language: 'en',
           output: {
@@ -196,7 +200,9 @@ export default defineConfig({
         },
         {
           id: 'blog-rss-zh',
-          test: '/zh/blog',
+          test: (page) =>
+            page.routePath.startsWith('/zh/blog/') &&
+            page.frontmatter?.blog_hidden !== true,
           title: 'Lynx 博客',
           language: 'zh-CN',
           output: {

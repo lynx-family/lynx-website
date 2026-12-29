@@ -3,7 +3,7 @@ import { useLang } from '@rspress/core/runtime';
 import { renderInlineMarkdown } from '@rspress/core/theme';
 import { useBlogPages, useIfMobile, useTiltEffect } from '../../hooks';
 import { toLatestBlogPath } from '../../lib/utils';
-import { BlogAvatar, showBlogAuthors } from '../blog-avatar';
+import { BlogAvatar, shouldShowBlogAuthors } from '../blog-avatar';
 import { MeteorsBackground } from '../home-comps/meteors-background';
 import { BorderBeam } from '../home-comps/border-beam';
 import styles from './index.module.less';
@@ -25,6 +25,7 @@ function BlogCard({
   link,
   title,
   authors,
+  showAuthors,
   lang,
   variant = 'grid',
 }: {
@@ -33,6 +34,7 @@ function BlogCard({
   link?: string;
   title?: string;
   authors?: string[];
+  showAuthors: boolean;
   lang: string;
   variant?: 'featured' | 'grid';
 }) {
@@ -82,7 +84,7 @@ function BlogCard({
           <p {...renderInlineMarkdown(description)} style={{ margin: 0 }} />
         </div>
       )}
-      {showBlogAuthors && authors && (
+      {showAuthors && authors && authors.length > 0 && (
         <div className={styles.footer}>
           <BlogAvatar
             list={authors}
@@ -97,12 +99,14 @@ function BlogCard({
 
 interface BlogListProps {
   limit?: number;
+  showAuthors?: boolean;
 }
 
-function BlogList({ limit }: BlogListProps) {
+function BlogList({ limit, showAuthors }: BlogListProps) {
   const blogPages = useBlogPages();
   const lang = useLang() as 'en' | 'zh';
   const isMobile = useIfMobile();
+  const authorsVisible = shouldShowBlogAuthors(showAuthors);
 
   const limitNum = typeof limit === 'string' ? parseInt(limit, 10) : limit;
   const pages = limitNum ? blogPages.slice(0, limitNum) : blogPages;
@@ -145,7 +149,12 @@ function BlogList({ limit }: BlogListProps) {
 
       {featuredPost && (
         <section className={styles.featuredSection}>
-          <BlogCard {...featuredPost} lang={lang} variant="featured" />
+          <BlogCard
+            {...featuredPost}
+            lang={lang}
+            showAuthors={authorsVisible}
+            variant="featured"
+          />
         </section>
       )}
 
@@ -156,6 +165,7 @@ function BlogList({ limit }: BlogListProps) {
               key={post.link || index}
               {...post}
               lang={lang}
+              showAuthors={authorsVisible}
               variant="grid"
             />
           ))}
