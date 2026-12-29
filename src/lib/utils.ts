@@ -1,39 +1,17 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { BLOG_BASE } from '@route-config';
-
-const VERSION_PREFIX_RE = /^\/(?:next|\d+\.\d+)(?=\/|$)/;
+import { blogIndexPath, legacyBlogHref } from './blog-routing';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-/**
- * Point a blog path at the site that publishes the posts.
- */
-function withBlogBase(link: string) {
-  const normalizedLink = link.startsWith('/') ? link : `/${link}`;
-
-  // Already carries a version prefix — respect the caller's choice.
-  if (VERSION_PREFIX_RE.test(normalizedLink)) {
-    return normalizedLink;
-  }
-
-  return `${BLOG_BASE}${normalizedLink}`;
-}
-
+// Compatibility helpers for callers targeting the configured blog home.
 export function toLatestBlogPath(link?: string) {
-  if (!link) {
-    return withBlogBase('/blog/');
-  }
-
-  if (/^(https?:)?\/\//.test(link)) {
-    return link;
-  }
-
-  return withBlogBase(link);
+  return legacyBlogHref(BLOG_BASE, link || blogIndexPath('en'));
 }
 
 export function getLatestBlogIndexPath(lang: string) {
-  return withBlogBase(lang === 'zh' ? '/zh/blog/' : '/blog/');
+  return BLOG_BASE + blogIndexPath(lang);
 }

@@ -48,7 +48,9 @@ test('shared hook imports retain OSS identity across runtime mounts', async (t) 
   write('host/theme/index.ts', 'export const Layout = () => null;');
   write(
     'host/routes.ts',
-    "export const BLOG_BASE = '/next'; export const BLOG_IS_CROSS_VERSION = false;",
+    `export const BLOG_BASE = '/next';
+    export const BLOG_IS_CROSS_VERSION = false;
+    export const siteRouting = { SITE_ROLE: 'development', BLOG_BASE, BLOG_IS_CROSS_VERSION } as const;`,
   );
   write(
     'host/source/hooks/index.ts',

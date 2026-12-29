@@ -55,6 +55,8 @@ export function resolveSiteRouting(
     SITE_BASE: home,
     SITE_ROLE: resolveSiteRole(current, home),
     SITE_BASE_PREFIX: sitePrefix,
+    // A host may explicitly select root even when the declared home is root.
+    ...(blogHome !== undefined && { BLOG_HOME_EXPLICIT: true as const }),
     BLOG_BASE: blogPrefix,
     BLOG_IS_CROSS_VERSION: blogPrefix !== sitePrefix,
   } as const;

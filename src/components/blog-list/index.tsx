@@ -1,8 +1,13 @@
 import { useState } from 'react';
 import { useLang } from '@rspress/core/runtime';
 import { renderInlineMarkdown } from '@rspress/core/theme';
-import { useBlogPages, useIfMobile, useTiltEffect } from '../../hooks';
-import { toLatestBlogPath } from '../../lib/utils';
+import {
+  type BlogItem,
+  useBlogPages,
+  useIfMobile,
+  useTiltEffect,
+} from '../../hooks';
+import { getBlogLinks } from '../../lib/blog-links';
 import { BlogAvatar, showBlogAuthors } from '../blog-avatar';
 import { MeteorsBackground } from '../home-comps/meteors-background';
 import { BorderBeam } from '../home-comps/border-beam';
@@ -22,27 +27,22 @@ const subtitleText = {
 function BlogCard({
   date,
   description,
-  link,
+  path: routePath,
   title,
   authors,
   lang,
   variant = 'grid',
-}: {
-  date?: Date;
-  description?: string;
-  link?: string;
-  title?: string;
-  authors?: string[];
+}: BlogItem & {
   lang: string;
   variant?: 'featured' | 'grid';
 }) {
   const isFeatured = variant === 'featured';
-  const latestBlogPath = toLatestBlogPath(link);
+  const { posts } = getBlogLinks();
   const [isBeamActive, setIsBeamActive] = useState(false);
 
   return (
     <a
-      href={latestBlogPath}
+      href={posts.article(routePath)}
       className={`${styles.card} ${isFeatured ? styles.featured : styles.gridItem}`}
       data-tilt-card
       onMouseEnter={() => setIsBeamActive(true)}
@@ -151,13 +151,8 @@ function BlogList({ limit }: BlogListProps) {
 
       {gridPosts.length > 0 && (
         <section className={styles.grid}>
-          {gridPosts.map((post, index) => (
-            <BlogCard
-              key={post.link || index}
-              {...post}
-              lang={lang}
-              variant="grid"
-            />
+          {gridPosts.map((post) => (
+            <BlogCard key={post.path} {...post} lang={lang} variant="grid" />
           ))}
         </section>
       )}

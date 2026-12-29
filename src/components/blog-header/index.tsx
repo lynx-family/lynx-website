@@ -1,5 +1,5 @@
 import { useLang, usePage } from '@rspress/core/runtime';
-import { getLatestBlogIndexPath } from '../../lib/utils';
+import { getBlogLinks } from '../../lib/blog-links';
 import { LlmsContainer, LlmsCopyButton, LlmsViewOptions } from '@theme';
 import { BlogAvatar, showBlogAuthors } from '../blog-avatar';
 import styles from './index.module.less';
@@ -8,7 +8,7 @@ export function BlogHeader() {
   const lang = useLang();
   const { page } = usePage();
   const authors = (page.frontmatter?.authors as string[]) ?? [];
-  const blogIndexPath = getLatestBlogIndexPath(lang);
+  const indexHref = getBlogLinks().posts.index(lang);
   const date = page.frontmatter?.date
     ? new Date(page.frontmatter.date as string)
     : undefined;
@@ -26,7 +26,7 @@ export function BlogHeader() {
 
   return (
     <>
-      <a href={blogIndexPath} className={styles.backLink}>
+      <a href={indexHref} className={styles.backLink}>
         ← {lang === 'zh' ? '所有文章' : 'All Posts'}
       </a>
       <div
