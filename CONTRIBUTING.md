@@ -87,6 +87,30 @@ still reach its destination. Release copy, example counts, and API support
 data can change independently of the code that renders them; use controlled
 values when testing that code.
 
+Choose the smallest test that can distinguish correct behavior from a
+plausible defect. Keep a concrete example for a known regression or boundary.
+When the same rule holds across inputs, state its domain and test the rule.
+
+| Question                                        | Approach                                              | Example                                                                                                                       |
+| ----------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Which combinations matter?                      | Enumerate a small matrix.                             | Check visible and hidden posts in each locale.                                                                                |
+| What should stay true across many valid inputs? | Use property-based testing over generated inputs.     | Localizing an MDN document URL preserves its path after the locale, query and fragment.                                       |
+| What should change when one input changes?      | Compare related runs (metamorphic testing).           | On the main homepage, a newer hidden post leaves the latest badge unchanged. Making it visible in the same locale updates it. |
+| Which outputs must agree?                       | Compare outputs and check an independent expectation. | For an unpinned list and feed, check that both include the expected visible posts and exclude the hidden one.                 |
+
+Derive expectations from the contract. Reusing the production filter to
+select expected posts can hide the same bug in both results. Include a
+case that would fail if the filter accepted everything or returned nothing.
+
+Prefer deterministic combinations for small domains. For randomized tests,
+make failures reproducible with the failing input and any seed or replay
+path the runner needs. Keep broad input exploration in fast tests and use
+selected integration cases to verify the behavior across components.
+
+Run the focused test and trace its normal entry point through package
+scripts and CI workflows. Call out any missing coverage or local-only
+prerequisites.
+
 ## Checks
 
 Before opening a pull request, run the relevant checks for your change:
