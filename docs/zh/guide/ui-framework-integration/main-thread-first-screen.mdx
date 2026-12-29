@@ -1,0 +1,249 @@
+---
+description: '在主线程直接绘制首屏以消除 BTS 启动等待，理解 BTS 接管、节点对齐与单源码双层编译插件。'
+---
+
+import { NextSteps } from '@lynx';
+
+# 在主线程渲染首屏
+
+完成[让你的框架运行在 Lynx 上](./run-your-framework)的基础实现后，你的框架已经无需自研编译器就能在 Lynx 上渲染并响应交互。不过此时仍有一个启动延迟：页面需要等后台线程启动、框架初始化并把首批 `PatchOp[]` 发给 MTS 后，屏幕上才会出现内容。
+
+如果业务对首屏速度敏感，可以引入一项**可选的首屏优化**：由 MTS 在 `onRenderPage` 中直接画出首屏元素树，再由 BTS 在启动完成后接管后续更新（ReactLynx 与 Vue Lynx 均采用这一思路）。如果你的框架更看重零编译器接入成本，停留在基础实现同样可行。
+
+## 在主线程直接绘制首屏（`onRenderPage`）{#mts-first-screen}
+
+这一步我们给 `mountMainThreadAdapter` 传入一个 `MainThreadApp`，让 MTS 直接在 `onRenderPage` 中基于 `getInitData()` 建出首屏元素树，样式表也顺势从 `src/mts-adapter.ts` 移到应用层的 `src/app.mts.ts`。`onRenderPage` 返回时宿主会自动 Flush，不需要手动调用 `flushElementTree()`：
+
+```ts title="src/app.mts.ts"
+import type { MainThreadApp } from './mts-adapter.js';
+import './style.css';
+
+export const mainThreadApp: MainThreadApp = {
+  renderInitialOps(initData) {
+    const label = String(initData.label ?? 'Tap to sync');
+    return [
+      { op: 'create', id: 1, tag: 'view' },
+      { op: 'class', id: 1, value: 'card' },
+      { op: 'append', parentId: 0, childId: 1 },
+      { op: 'create', id: 2, tag: 'text' },
+      { op: 'class', id: 2, value: 'action' },
+      { op: 'setText', id: 2, value: label },
+      { op: 'event', id: 2, name: 'tap', handlerId: 'h_sync' },
+      { op: 'append', parentId: 1, childId: 2 },
+    ];
+  },
+};
+```
+
+更新 `src/mts-adapter.ts` 接收 `MainThreadApp` 并在 `onRenderPage` 中执行 `renderInitialOps(getInitData())`，同时在 `src/entry.ts` 中传入 `mainThreadApp`：
+
+```ts title="src/mts-adapter.ts"
+import {
+  flushElementTree,
+  getInitData,
+  onMessage,
+  onRenderPage,
+} from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import {
+  appendChild,
+  bindBackgroundEvent,
+  createElement,
+  createPageRoot,
+  setClass,
+  setText,
+} from './host-ops.js';
+import type { PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface MainThreadApp {
+  /** 基于宿主 initData 生成首屏 PatchOp，实现主线程首屏渲染。 */
+  renderInitialOps(initData: Record<string, unknown>): PatchOp[];
+}
+
+export function mountMainThreadAdapter(app: MainThreadApp): void {
+  const { root, pageId } = createPageRoot();
+  const nodes = new Map<number, ElementRef>([[0, root]]);
+
+  function applyOps(ops: PatchOp[]): void {
+    for (const item of ops) {
+      switch (item.op) {
+        case 'create':
+          nodes.set(item.id, createElement(item.tag, pageId));
+          break;
+        case 'setText': {
+          const el = nodes.get(item.id);
+          if (el) setText(el, item.value);
+          break;
+        }
+        case 'append': {
+          const parent = nodes.get(item.parentId);
+          const child = nodes.get(item.childId);
+          if (parent && child) appendChild(parent, child);
+          break;
+        }
+        case 'class': {
+          const el = nodes.get(item.id);
+          if (el) setClass(el, item.value);
+          break;
+        }
+        case 'event': {
+          const el = nodes.get(item.id);
+          if (el) bindBackgroundEvent(el, item.name, item.handlerId);
+          break;
+        }
+      }
+    }
+  }
+
+  // 首屏渲染：回调返回后宿主会自动 Flush。
+  onRenderPage(() => {
+    applyOps(app.renderInitialOps(getInitData()));
+  });
+
+  // 后续 BTS 提交：应用补丁后显式 Flush。
+  onMessage<PatchOp[]>(PATCH_MESSAGE, (ops) => {
+    if (!Array.isArray(ops) || ops.length === 0) return;
+    applyOps(ops);
+    flushElementTree();
+  });
+}
+```
+
+```ts title="src/entry.ts"
+import { backgroundApp } from './app.bts.js';
+import { mainThreadApp } from './app.mts.js';
+import { mountBackgroundAdapter } from './bts-adapter.js';
+import { mountMainThreadAdapter } from './mts-adapter.js';
+
+if (__MAIN_THREAD__) {
+  mountMainThreadAdapter(mainThreadApp);
+} else if (__BACKGROUND__) {
+  mountBackgroundAdapter(backgroundApp);
+}
+```
+
+## 在后台线程认领首屏树，避免重复创建节点 {#bts-adoption}
+
+由于前面我们选择在 BTS 运行完整的框架渲染器，当 MTS 提前绘制首屏后，就需要解决两端渲染结果的同步问题——否则框架在 BTS 首次执行渲染时仍然会调用 `createElement`、`insert` 等宿主回调，在屏幕上画出第二份重复元素。**如果你的框架始终由 MTS 持有视图、BTS 仅负责提供状态，则可以省去这一步。**
+
+在这套渲染架构中，对比基础实现与启用 MTS 首屏优化时首次渲染的宿主回调，就能看清接管到底发生了什么：
+
+| 渲染行为           | 基础实现（BTS 驱动）   | 启用首屏优化时的首次渲染（BTS 接管） |
+| ------------------ | ---------------------- | ------------------------------------ |
+| **创建组件实例**   | 正常创建               | 正常创建                             |
+| **创建逻辑节点**   | 分配新 ID              | 关联 MTS 已建节点的 ID               |
+| **创建原生元素**   | 发送 `create` 补丁     | 复用 MTS 已创建的原生元素，不重发    |
+| **建立父子关系**   | 发送 `append` 补丁     | 仅在 BTS 建立对应的逻辑节点关系      |
+| **注册事件回调**   | 分配并发送 `handlerId` | 与首屏已有 `handlerId` 对齐并入表    |
+| **后续响应式更新** | 统一发送补丁           | 统一发送补丁                         |
+
+**核心思想很直接**：BTS 仍然需要建起框架自己的组件树和逻辑节点树，只是首次渲染时复用了 MTS 已经完成的原生建树工作；一旦首屏接管完成，后续所有响应式更新都会走回与基础实现完全相同的补丁路径。
+
+落到我们的最小按钮示例中，`src/app.bts.ts` 在挂载时跳过首屏 `create` / `append`，直接认领 MTS 已绘制好的 2 号节点并注册 `'h_sync'` 事件表即可：
+
+```ts title="src/app.bts.ts"
+import type { BackgroundApp } from './bts-adapter.js';
+import { createHostRenderer, type LogicalNode } from './renderer-host.js';
+
+export const backgroundApp: BackgroundApp = {
+  mountRoot({ initData, onCommit }) {
+    const host = createHostRenderer(onCommit);
+    // 认领 MTS 已绘制的 2 号节点与事件 'h_sync'——不再重复发送首屏 create / append。
+    const action: LogicalNode = { id: 2 };
+    let hostData: Record<string, unknown> = { ...initData };
+    let syncPhase: 'idle' | 'syncing' | 'synced' = 'idle';
+    let syncCount = 0;
+    let active = true;
+
+    const computeLabel = (): string => {
+      if (syncPhase === 'syncing') return 'Syncing...';
+      if (syncPhase === 'synced') return `Synced (${syncCount})`;
+      return String(hostData.label ?? 'Tap to sync');
+    };
+
+    const renderLabel = (): void => {
+      host.setText(action, computeLabel());
+      host.commit();
+    };
+
+    const handlers = new Map<string, () => void>([
+      [
+        'h_sync',
+        () => {
+          syncPhase = 'syncing';
+          renderLabel();
+          setTimeout(() => {
+            if (!active) return;
+            syncCount += 1;
+            syncPhase = 'synced';
+            renderLabel();
+          }, 200);
+        },
+      ],
+    ]);
+
+    return {
+      updateData(data, options) {
+        hostData = options.resetPageData
+          ? { ...data }
+          : { ...hostData, ...data };
+        if (options.resetPageData || 'label' in data) {
+          syncPhase = 'idle';
+        }
+        renderLabel();
+      },
+      updateGlobalProps() {},
+      dispatchEvent(handlerId) {
+        return handlers.get(handlerId)?.();
+      },
+      unmount() {
+        active = false;
+        handlers.clear();
+      },
+    };
+  },
+};
+```
+
+> **快速自检首屏接管**：在 `src/entry.ts` 中临时给 `mountBackgroundAdapter(backgroundApp)` 套一层 `setTimeout(..., 1000)` 再刷新页面，可验证三件事——BTS 尚未启动时首屏按钮已经可见、1 秒后接管完成不出现重复元素、点击后仍能正常更新文案。
+
+> **BTS 接管与 Web SSR Hydration 的本质差异**：两者都会跳过初始节点创建，但执行模型完全不同。在 Lynx 上，MTS 是在端侧直接建出活的原生元素树（且已在 `onRenderPage` 阶段绑好事件 `handlerId`）；BTS 运行在另一条隔离线程里，全程不触碰也不遍历原生元素，后续所有变更都以序列化补丁发回 MTS。
+
+## 动态条件、列表与初始数据的双端对齐 {#tree-alignment}
+
+固定 ID `1` 和 `2` 足以跑通最小示例，但真实应用包含条件渲染、列表和嵌套组件。要复用 MTS 已经绘制好的首屏元素，需要解决两个对齐问题：
+
+1. **建立双端节点身份的对应关系**：两端需要明确每个逻辑节点对应 MTS 上的哪个原生元素。既可以通过编译期约定确定性 ID（与 `handlerId` 规则），也可以在运行时传递首屏树的信息并建立映射。为了简化示例，本指南采用前者。
+2. **保持双端初始数据归一化一致**：MTS 的 `getInitData()` 仅含宿主下发载荷，而 BTS 的 `page.getInitData()` 会将宿主数据叠加在模板静态默认值之上。如果框架使用了静态默认值，两端在计算条件分支和列表前需要采用一致的数据归一化规则。
+
+## 从手拆两份文件到单份源码双层编译 {#dual-layer-compilation}
+
+上面的示例通过 `app.mts.ts` 和 `app.bts.ts` 手动拆开了首屏与交互逻辑，用来验证原型很直观；但在真实框架里，应用开发者通常希望只维护**一份组件源码**（如 SFC、JSX 或 DSL），由框架编译器自动产出双线程代码，从结构上保证节点身份和模板一致。
+
+如果你沿用本指南的 Rsbuild 构建管线，`pluginLynx()`（直接入口）与 [`pluginReactLynx()`](/api/packages/react-rsbuild-plugin)（ReactLynx）底层采用同一套基于 Rspack 双层编译的机制：
+
+1. **用 `entry.layer` 将同一入口复制为两个隔离层**：同一份用户入口分别注册到主线程 layer 与后台线程 layer，各自构出独立的模块依赖图（`main-thread.js` 与 `background.js`）。
+2. **用 `issuerLayer` 分发线程专属编译规则**：Loader 规则通过 `issuerLayer(MAIN_THREAD)` 与 `issuerLayer(BACKGROUND)` 区分线程。框架编译器可以在主线程 layer 把组件编译为轻量首屏模板，在后台线程 layer 编译为完整响应式组件模块（或按 layer 注入 `__MAIN_THREAD__` / `__BACKGROUND__` 宏并做死代码消除）。
+3. **仅在单一编译层提取 CSS**：由一个 layer 负责提取静态 CSS 编入 Bundle，另一 layer 丢弃或忽略 CSS 导入。`pluginLynx()` 直接入口约定在 MTS layer 收集 CSS、将 BTS CSS 标为无副作用；自定义框架插件可按管线自行选择单一提取层——例如 `pluginReactLynx` 在后台层提取 CSS、在主线程层忽略 CSS。
+4. **汇总编码与产物排查**：两条线程的 JS 与预解析 CSS 交由模板编码器组装为 `dist/[name].lynx.bundle`（及 `web` 环境的 `dist/[name].web.bundle`）。生产构建加上 `DEBUG=lynx` 可保留 `dist/.lynx/[name]/` 下的中间产物（`main-thread.js`、`background.js` 与 `tasm.json`），方便直接核对每条线程打入了哪些代码。
+
+### 公开构建配置与自定义框架插件边界 {#bundler-boundaries}
+
+- **公开稳定的构建配置（`pluginLynx()`）**：搭配 Rsbuild `environments`、`output.filename.bundle` 与 `performance.chunkSplit.strategy: 'all-in-one'` 即可满足基础构建。
+  - **单文件输出要求**：每条线程需要产出单一自包含 JS 文件（暂不支持共享 chunk、`dependOn` 或产生异步 chunk 的动态 `import()`），且同一线程内只保留单份 `@lynx-js/lynx-runtime`。
+  - **直接入口默认行为**：默认 `engineVersion: '3.2'`、不含热模块替换（HMR），也不自动注入 Polyfill；如需较新内建对象，可按需安装 `core-js` 并配置 `output.polyfill`。
+- **自定义框架 Rsbuild 插件**：当需要交付完整框架工具链时，可以参考 [`@lynx-js/react-rsbuild-plugin`](/api/packages/react-rsbuild-plugin)，以 `pluginLynx()` 作为底层构建引擎：在 `pluginLynx()` 默认直出配置接管之前声明框架专属的 `entry.layer` 对，按 `issuerLayer` 挂载编译器 Loader，再把双线程 chunk 交给 `LynxTemplatePlugin` 组装。需要注意，直接入口与自定义框架插件入口应放在不同的 Rsbuild environment 中。
+
+## 接下来的问题：面对真实宿主驱动 {#next-problem}
+
+无论停留在基础实现还是启用了 MTS 首屏优化，你的适配层现在已经跑通了渲染和交互——包括 `app.bts.ts` 里的 200 ms 异步 `setTimeout`。下一篇我们把这个正在运行的示例放进真实原生宿主中，看看数据更新、`GlobalProps` 切换、异步途中发生原地重载以及页面销毁时该如何保持正确。
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/ui-framework-integration/lifecycle-and-data"
+    title="接入宿主生命周期与数据"
+    description="处理原地重载与旧补丁隔离、宿主更新、GlobalProps 与页面销毁清理。"
+  />
+</NextSteps.Root>

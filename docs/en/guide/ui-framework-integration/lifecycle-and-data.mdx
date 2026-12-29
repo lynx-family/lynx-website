@@ -1,0 +1,357 @@
+---
+description: 'Handle host-driven in-place reloads, stale patch isolation, data updates, GlobalProps, global events, and teardown.'
+---
+
+import { NextSteps } from '@lynx';
+
+# Integrate Host Lifecycle and Data
+
+Following on from the 200 ms `setTimeout` inside `app.bts.ts`, consider a realistic scenario once your page runs inside a native host:
+
+1. The user taps the sync button on **Product A**, so the button shows `Syncing...` and a 200 ms async task starts on BTS.
+2. Before that task finishes, the native app navigates to **Product B** by reusing the same Lynx view container—**reloading the page in place** without destroying the JS context.
+3. 200 ms later, Product A's old timer fires (or a patch it sent right before reload arrives on MTS). At that point, stale updates from Product A should no longer touch Product B.
+
+Because a Lynx page is embedded in a host rather than an isolated browser tab, your adapter needs to handle five host lifecycle signals cleanly.
+
+## In-place reloads (`onReload`) and evolving the protocol {#in-place-reload}
+
+A host can reload a page in place with fresh data without destroying the JS context. Both threads receive `onReload`, and `getInitData()` already switches to the new round's clean baseline.
+
+:::warning Reload does not fire onDestroy
+Because `onReload` keeps the JS context alive, `onDestroy` does **not** run. Unmount the previous framework root on BTS and clear old nodes on MTS before remounting so timers, effects, and listeners do not accumulate across reloads.
+:::
+
+Whenever BTS sends asynchronous updates to MTS—whether state, bindings, or render operations—an in-place reload faces the same core issue: setting `active = false` during `root.unmount()` stops future timers from calling `onCommit`, **but cannot retract a message already in flight across threads**. Because Product B reuses node ID `2` and `page.isDestroyed()` stays `false`, an in-flight `setText(id: 2, 'Synced (1)')` from Product A can still overwrite Product B.
+
+To distinguish which page round an update belongs to, evolve `src/protocol.ts` from a bare `PatchOp[]` to a generation-tagged `PatchBatch`:
+
+```ts title="src/protocol.ts"
+export const PATCH_MESSAGE = 'framework:patch';
+
+export type PatchOp =
+  | { op: 'create'; id: number; tag: string }
+  | { op: 'setText'; id: number; value: string }
+  | { op: 'append'; parentId: number; childId: number }
+  | { op: 'class'; id: number; value: string }
+  | { op: 'event'; id: number; name: string; handlerId: string | null };
+
+export interface PatchBatch {
+  /** Monotonic reload generation so MTS drops stale in-flight patches after reload. */
+  generation: number;
+  ops: PatchOp[];
+}
+```
+
+From here, reload ownership and the MTS generation check depend on whether you enabled the optional MTS first-screen optimization:
+
+**Staying on the baseline (BTS-driven) path (if you skipped the previous guide)**
+
+To avoid racing between MTS clearing the tree and BTS emitting rebuilt patches, keep **tree reset and generation advancement single-owned on BTS**:
+
+1. **Protocol**: Add `{ op: 'reset' }` to `PatchOp` alongside `PatchBatch.generation`.
+2. **BTS `onReload`**: Unmount the previous root, increment `generation`, remount, and prepend `{ op: 'reset' }` ahead of the new round's initial ops.
+3. **MTS `onReload`**: Only forward `flushElementTree(options)`—do not clear the tree or independently increment `generation`.
+4. **MTS `onMessage` guard**: Drop stale batches with **`batch.generation < generation`** (do **not** use `!==`, which would drop the incoming higher-`generation` batch carrying `{ op: 'reset' }`). When applying `{ op: 'reset' }`, clear `root` and `nodes` and advance `generation = batch.generation`.
+
+This baseline scheme guarantees that **once `{ op: 'reset' }` builds the new tree and advances `generation`, no stale patch from an earlier round can overwrite it**. Note that during the brief switchover window after the host fires `onReload` and before `{ op: 'reset' }` reaches MTS, an earlier in-flight patch (`0 < 0` is false) or a tap reusing the same `handlerId` on the old tree can still arrive (`@lynx-js/lynx-runtime`'s event dispatcher does not filter by framework reload generation). If you need immediate cut-off as soon as the host triggers a reload, tag event `handlerId`s with the generation as well or use MTS first-screen repainting below.
+
+**With the optional MTS first-screen optimization enabled**
+
+When MTS owns drawing the initial tree on reload (calling `app.renderInitialOps(getInitData())` from [Render the First Screen on the Main Thread](./main-thread-first-screen)), both threads start at `generation = 0` and increment `generation += 1` inside `onReload`. Each BTS root captures its `mountGeneration` in `onCommit`, and MTS drops stale batches using strict `batch.generation !== generation`:
+
+```ts title="Highlight: generation guard with MTS first-screen optimization (src/mts-adapter.ts & src/bts-adapter.ts)"
+// MTS: ignore stale batches, increment generation on reload, and repaint first screen
+onMessage<PatchBatch>(PATCH_MESSAGE, (batch) => {
+  if (!batch || batch.generation !== generation || batch.ops.length === 0)
+    return;
+  applyOps(batch.ops);
+  flushElementTree();
+});
+
+onReload((_data, options) => {
+  generation += 1;
+  // clearChildren is imported from ./host-ops.js
+  clearChildren(root);
+  nodes.clear();
+  nodes.set(0, root);
+  applyOps(app.renderInitialOps(getInitData()));
+  flushElementTree(options);
+});
+
+// BTS: capture mountGeneration per root and increment on reload
+const mountRoot = (mountGeneration: number) =>
+  app.mountRoot({
+    initData: page.getInitData(),
+    globalProps: page.getGlobalProps(),
+    onCommit: (ops) => {
+      if (page.isDestroyed() || mountGeneration !== generation) return;
+      page.sendMessage<PatchBatch>(PATCH_MESSAGE, {
+        generation: mountGeneration,
+        ops,
+      });
+    },
+  });
+```
+
+> **Platform note**: Current Web `<lynx-view>` `reload()` destroys and recreates the page instance (triggering teardown rather than in-place `onReload`), and its public `updateData()` does not expose `resetPageData`. Verify `resetPageData` and in-place `onReload` on Native hosts or dedicated host mocks.
+
+## Host data updates (`onUpdateData`) {#host-updates}
+
+When the host pushes new data to a live page, Lynx notifies **both** threads via `onUpdateData`. `@lynx-js/lynx-runtime` does **not** hold your framework's live state, so forward both `data` and `options` into your framework so it can distinguish incremental merges from full resets (`options.resetPageData`):
+
+| Host signal                            | State update in your framework                 | Example (`{ label: 'Tap to sync', badge: 'NEW' }` + `{ label: 'Updated' }`) |
+| -------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------- |
+| `onUpdateData` (`resetPageData` falsy) | Merge `data` into existing state               | `{ label: 'Updated', badge: 'NEW' }`                                        |
+| `onUpdateData` (`resetPageData: true`) | Replace framework state with `data`            | `{ label: 'Updated' }`                                                      |
+| `onReload`                             | Unmount and remount from fresh `getInitData()` | Fresh initial state from reload payload                                     |
+
+:::warning Preserve and forward host options on MTS
+Host updates carry internal ordering and pipeline metadata (`nativeUpdateDataOrder`, `pipelineOptions`, `reloadTemplate`). This is a Lynx platform contract: on the main thread, you **must call `flushElementTree(options)` with the originating `options` even when your diff produces zero element changes** (and retain `options` if your scheduler flushes asynchronously). Returning early on an empty diff or omitting `options` can stall the host update queue and drop timing metrics.
+:::
+
+> For virtualized [`<list>`](/api/elements/built-in/list) recycling containers, use `__FlushElementTree(listNode, listOptions)` directly for local item or subtree flushes (`flushElementTree` targets the page root only).
+
+## Environment context (`GlobalProps`) {#global-props}
+
+Hosts supply shared environment state (theme, safe-area insets, locale) via `GlobalProps`. Distinguish it from `getInitData()` in your state layer:
+
+- **`getInitData()`** recursively copies plain objects and arrays (opaque values such as `Date` or typed arrays keep their reference) so you can safely pass it into mutable framework state; on `onReload`, dynamic keys from the previous round are replaced with the new baseline.
+- **`getGlobalProps()`** is a **read-only borrow** (default `{}`). Treat it as immutable and shallow-copy (`{ ...getGlobalProps() }`) if your framework writes to its own root object. Subscribe to updates via `onGlobalPropsChanged` on MTS (forwarding `options` to `flushElementTree(options)`) and `page.onGlobalPropsChanged` on BTS, and consume `nextProps` inside the callback rather than re-reading `getGlobalProps()` on MTS.
+
+## Optional host global events (`page.onGlobalEvent`) {#global-events}
+
+If your framework exposes subscriptions for host global events (such as `keyboardstatuschanged`, `exposure` / `disexposure`, or client `sendGlobalEvent`), wrap **`page.onGlobalEvent`** instead of raw `GlobalEventEmitter`:
+
+```ts title="Optional helper: expose a framework hook backed by page.onGlobalEvent"
+import type { BTSPageRuntime } from '@lynx-js/lynx-runtime';
+
+export function subscribeGlobalEvent(
+  page: BTSPageRuntime,
+  name: string,
+  listener: (...args: unknown[]) => void,
+) {
+  // Returns an idempotent Unsubscribe disposer for component cleanup.
+  return page.onGlobalEvent(name, listener);
+}
+```
+
+`page.onGlobalEvent` keeps listeners isolated per page in `LynxGroup`, shares one host listener per event name across components on the same page, and detaches all listeners automatically when the page is destroyed. Pass a page-bound subscribe function into `mountRoot()` if your components need this capability.
+
+## Page teardown (`onDestroy` and `isDestroyed`) {#teardown}
+
+- **Timing**: When host destruction begins, **`isDestroyed()` flips to `true` before any `onDestroy` callback runs**.
+- **Post-destroy behavior**: Subsequent registrations, `sendMessage`, and `flushElementTree` calls throw, while existing `Unsubscribe` disposers stay idempotent and already-captured `getInitData()` / `getGlobalProps()` remain readable.
+- **Cleanup pattern**: Guard async work (microtasks, timers, network callbacks) with `if (page.isDestroyed()) return;` before calling Runtime APIs, and collect subscription disposers in a `stops` array to release inside `onDestroy`.
+- **Host version scope**: BTS `page.onDestroy()` is supported on Lynx SDK 3.2+ and Web; MTS `onDestroy()` requires Lynx SDK 3.4+ or `@lynx-js/web-core` 0.29.0+ (on 3.2–3.3 it safely degrades to a no-op and `isDestroyed()` stays `false`—see the compatibility matrix in the next guide).
+
+## Complete copy-ready adapters {#complete-adapters}
+
+Expand below for the complete `src/mts-adapter.ts` and `src/bts-adapter.ts` **with the optional MTS first-screen optimization enabled** (combining `PatchBatch` generation guards, host updates, `GlobalProps`, in-place reloads, and teardown on both threads; baseline BTS-driven adapters follow the `onReload` and `< generation` adjustments described above):
+
+<details>
+<summary>Complete <code>src/mts-adapter.ts</code> and <code>src/bts-adapter.ts</code> (with optional MTS first-screen optimization)</summary>
+
+```ts title="src/mts-adapter.ts"
+import type { MTSUpdateOptions } from '@lynx-js/lynx-runtime';
+import {
+  flushElementTree,
+  getInitData,
+  onDestroy,
+  onGlobalPropsChanged,
+  onMessage,
+  onReload,
+  onRenderPage,
+  onUpdateData,
+} from '@lynx-js/lynx-runtime/mts';
+import type { ElementRef } from '@lynx-js/type-element-api';
+
+import {
+  appendChild,
+  bindBackgroundEvent,
+  clearChildren,
+  createElement,
+  createPageRoot,
+  setClass,
+  setText,
+} from './host-ops.js';
+import type { PatchBatch, PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface MainThreadApp {
+  renderInitialOps(initData: Record<string, unknown>): PatchOp[];
+  /** Optional MTS diff hooks if your framework handles host updates directly on MTS. */
+  diffHostUpdate?(
+    data: Readonly<Record<string, unknown>>,
+    options: Readonly<MTSUpdateOptions>,
+  ): PatchOp[];
+  diffGlobalProps?(globalProps: Readonly<Record<string, unknown>>): PatchOp[];
+}
+
+export function mountMainThreadAdapter(app: MainThreadApp): void {
+  const { root, pageId } = createPageRoot();
+  const nodes = new Map<number, ElementRef>([[0, root]]);
+  let generation = 0;
+
+  function applyOps(ops: PatchOp[]): void {
+    for (const item of ops) {
+      switch (item.op) {
+        case 'create':
+          nodes.set(item.id, createElement(item.tag, pageId));
+          break;
+        case 'setText': {
+          const el = nodes.get(item.id);
+          if (el) setText(el, item.value);
+          break;
+        }
+        case 'append': {
+          const parent = nodes.get(item.parentId);
+          const child = nodes.get(item.childId);
+          if (parent && child) appendChild(parent, child);
+          break;
+        }
+        case 'class': {
+          const el = nodes.get(item.id);
+          if (el) setClass(el, item.value);
+          break;
+        }
+        case 'event': {
+          const el = nodes.get(item.id);
+          if (el) bindBackgroundEvent(el, item.name, item.handlerId);
+          break;
+        }
+      }
+    }
+  }
+
+  const stops = [
+    onRenderPage(() => {
+      applyOps(app.renderInitialOps(getInitData()));
+    }),
+    onMessage<PatchBatch>(PATCH_MESSAGE, (batch) => {
+      if (
+        !batch ||
+        batch.generation !== generation ||
+        !Array.isArray(batch.ops) ||
+        batch.ops.length === 0
+      ) {
+        return;
+      }
+      applyOps(batch.ops);
+      flushElementTree();
+    }),
+    onUpdateData((data, options) => {
+      const ops = app.diffHostUpdate?.(data, options);
+      if (ops?.length) applyOps(ops);
+      // Always forward host options, even when ops is empty.
+      flushElementTree(options);
+    }),
+    onGlobalPropsChanged((nextProps, options) => {
+      const ops = app.diffGlobalProps?.(nextProps);
+      if (ops?.length) applyOps(ops);
+      flushElementTree(options);
+    }),
+    onReload((_data, options) => {
+      generation += 1;
+      clearChildren(root);
+      nodes.clear();
+      nodes.set(0, root);
+      applyOps(app.renderInitialOps(getInitData()));
+      flushElementTree(options);
+    }),
+  ];
+
+  const stopDestroy = onDestroy(() => {
+    for (const stop of stops) stop();
+    nodes.clear();
+    stopDestroy();
+  });
+}
+```
+
+```ts title="src/bts-adapter.ts"
+import type { BTSUpdateOptions } from '@lynx-js/lynx-runtime';
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
+import type { PatchBatch, PatchOp } from './protocol.js';
+import { PATCH_MESSAGE } from './protocol.js';
+
+export interface FrameworkRoot {
+  updateData(
+    data: Readonly<Record<string, unknown>>,
+    options: Readonly<BTSUpdateOptions>,
+  ): void;
+  updateGlobalProps(globalProps: Readonly<Record<string, unknown>>): void;
+  dispatchEvent(
+    handlerId: string,
+    event: unknown,
+    componentId?: string,
+  ): unknown;
+  unmount(): void;
+}
+
+export interface BackgroundApp {
+  mountRoot(options: {
+    initData: Record<string, unknown>;
+    globalProps: Readonly<Record<string, unknown>>;
+    onCommit: (ops: PatchOp[]) => void;
+  }): FrameworkRoot;
+}
+
+export function mountBackgroundAdapter(app: BackgroundApp): void {
+  const page = bindPage();
+  let generation = 0;
+
+  const mountRoot = (mountGeneration: number) =>
+    app.mountRoot({
+      initData: page.getInitData(),
+      globalProps: page.getGlobalProps(),
+      onCommit: (ops) => {
+        if (page.isDestroyed() || mountGeneration !== generation) return;
+        page.sendMessage<PatchBatch>(PATCH_MESSAGE, {
+          generation: mountGeneration,
+          ops,
+        });
+      },
+    });
+
+  let root = mountRoot(generation);
+
+  const stops = [
+    page.setEventHandler((id, ev, compId) =>
+      root.dispatchEvent(id, ev, compId),
+    ),
+    page.onUpdateData((data, options) => root.updateData(data, options)),
+    page.onGlobalPropsChanged((props) => root.updateGlobalProps(props)),
+    page.onReload(() => {
+      // Unmount the previous root before remounting; reload does not fire onDestroy.
+      root.unmount();
+      generation += 1;
+      root = mountRoot(generation);
+    }),
+  ];
+
+  const stopDestroy = page.onDestroy(() => {
+    // Run cleanup unconditionally—isDestroyed() is already true here.
+    root.unmount();
+    for (const stop of stops) stop();
+    stopDestroy();
+  });
+}
+```
+
+</details>
+
+> **Split flushes & optional MTS data hooks**: When `diffHostUpdate` is omitted on MTS, `onUpdateData` submits an empty-diff `flushElementTree(options)` immediately while the BTS-computed UI patch arrives in a subsequent `flushElementTree()`. If your framework needs host update telemetry or native `OnDataUpdated` callbacks tied directly to the actual UI mutation, coordinate that update pipeline explicitly. For synchronous MTS data preprocessing or host page-data queries, see `setDataProcessor` and `setPageDataGetter` in `@lynx-js/lynx-runtime`'s `README.md` and `dist/mts.d.ts`.
+
+## What's next: verifying production readiness {#next-problem}
+
+Your adapter now bridges the core Lynx page lifecycle across both threads. Next, use the delivery checklist in [From Prototype to Production](./production-guide) to verify correctness, multi-page isolation, performance, and SDK compatibility before shipping.
+
+<NextSteps.Root>
+  <NextSteps.Step
+    href="/guide/ui-framework-integration/production-guide"
+    title="From Prototype to Production"
+    description="Verify correctness, LynxGroup isolation, main-thread interactions, performance, and SDK 3.2+ compatibility."
+  />
+</NextSteps.Root>
