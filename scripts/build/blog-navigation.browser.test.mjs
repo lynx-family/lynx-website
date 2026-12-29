@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { chromium } from 'playwright-core';
-import { serve, write } from './fixtures/static-site.mjs';
+import { serve } from './fixtures/static-site.mjs';
 import { buildBlogSite, locales } from './fixtures/blog-site.mjs';
 
 function trackDocuments(page) {
@@ -22,6 +22,87 @@ async function cardPaths(page) {
   const cards = page.locator('[data-tilt-card]');
   await cards.first().waitFor();
   return cards.evaluateAll((nodes) => nodes.map((node) => node.pathname));
+}
+
+// Read the shipped HTML before hydration, as feed readers and crawlers do.
+async function checkPublication(page, origin, mount, revision, lang, prefix) {
+  const index = prefix + '/blog/';
+  const publicBase = 'https://lynxjs.org' + mount;
+  const feed = '/rss/blog-rss' + (prefix ? '-zh' : '') + '.xml';
+  const latest = revision === 'D' ? 'new' : 'old';
+  const get = async (path) => {
+    const response = await fetch(origin + mount + path, { redirect: 'error' });
+    assert.equal(response.status, 200, response.url);
+    return response;
+  };
+  const xml = await (await get(feed)).text();
+  const items = await page.evaluate((xml) => {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    return Array.from(doc.querySelectorAll('item'), (item) => ({
+      guid: item.querySelector('guid')?.textContent,
+      link: item.querySelector('link')?.textContent,
+    }));
+  }, xml);
+  const slugs = [
+    ...(revision === 'D' ? ['new'] : []),
+    'old',
+    'why',
+    'lynxtron',
+    ...(lang === 'en' ? ['english-only'] : []),
+  ];
+  assert.deepEqual(
+    items,
+    slugs.map((slug) => ({
+      guid: index + slug,
+      link: publicBase + index + slug,
+    })),
+  );
+
+  for (const slug of ['index', latest]) {
+    const html = await (
+      await get(index + (slug === 'index' ? 'index.html' : slug))
+    ).text();
+    const metadata = await page.evaluate((html) => {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const values = (selector, attr) =>
+        Array.from(doc.querySelectorAll(selector), (node) =>
+          node.getAttribute(attr),
+        );
+      return {
+        feeds: values(
+          'link[rel="alternate"][type="application/rss+xml"]',
+          'href',
+        ),
+        og: values('meta[property="og:image"]', 'content'),
+        twitter: values('meta[name="twitter:image"]', 'content'),
+        canonical: values('link[rel="canonical"]', 'href'),
+        ogUrl: values('meta[property="og:url"]', 'content'),
+      };
+    }, html);
+    const image =
+      slug === 'index'
+        ? `/og/covers/${lang}/guide.png`
+        : `/og/blog/${lang}/${slug}.png`;
+    const declaredUrl =
+      'https://lynxjs.org' + index + (slug === 'index' ? '' : slug);
+    assert.deepEqual(metadata, {
+      feeds: [publicBase + feed],
+      og: [publicBase + image],
+      twitter: [publicBase + image],
+      canonical: [declaredUrl],
+      ogUrl: [declaredUrl],
+    });
+    if (slug !== 'index')
+      assert.ok(html.includes(`Body ${revision} ${lang} ${slug}`));
+    const png = await get(image);
+    assert.equal(png.headers.get('content-type'), 'image/png');
+    assert.equal(
+      Buffer.from(await png.arrayBuffer())
+        .subarray(0, 8)
+        .toString('hex'),
+      '89504e470d0a1a0a',
+    );
+  }
 }
 
 test('Blog navigation across builds', async (t) => {
@@ -63,6 +144,22 @@ test('Blog navigation across builds', async (t) => {
     ['/4.2/', archive],
     ['/next/', d],
   ]);
+  await t.test(
+    'a non-blog cover keeps its host URL on a preview mount',
+    async (t) => {
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      const html = await (await fetch(standalone + '/next/zh/')).text();
+      const cover = await page.evaluate(
+        (html) =>
+          new DOMParser()
+            .parseFromString(html, 'text/html')
+            .querySelector('meta[property="og:image"]')?.content,
+        html,
+      );
+      assert.equal(cover, 'https://lynxjs.org/og/covers/zh/guide.png');
+    },
+  );
   for (const [lang, prefix] of locales) {
     const index = prefix + '/blog/';
     const local = '/next' + index;
@@ -94,12 +191,24 @@ test('Blog navigation across builds', async (t) => {
       },
     );
 
-    const feed = '/rss/blog-rss' + (prefix ? '-zh' : '') + '.xml';
-    await write(
-      a,
-      feed,
-      `<rss><channel><item><title>Root ${lang}</title><guid>${index}old</guid></item></channel></rss>`,
+    await t.test(
+      `local feeds and share images before Root catches up (${lang})`,
+      async (t) => {
+        const page = await browser.newPage();
+        t.after(() => page.close());
+        await checkPublication(page, standalone, '', 'A', lang, prefix);
+        await checkPublication(page, standalone, '/next', 'D', lang, prefix);
+        await checkPublication(
+          page,
+          delegatedOrigin,
+          '/next',
+          'D',
+          lang,
+          prefix,
+        );
+      },
     );
+    const feed = '/rss/blog-rss' + (prefix ? '-zh' : '') + '.xml';
     assert.equal((await fetch(standalone + index + 'new')).status, 404);
     await t.test(
       `delegated Mainline pins stay local without fetching RSS (${lang})`,
@@ -138,9 +247,7 @@ test('Blog navigation across builds', async (t) => {
           await page.goto(origin + prefix + '/');
           await badge.getByText(lang + '-old').waitFor();
           await page.goto(home);
-          await badge
-            .getByText(override ? 'Root ' + lang : lang + '-new')
-            .waitFor();
+          await badge.getByText(lang + (override ? '-old' : '-new')).waitFor();
           assert.deepEqual(requests, override ? [origin + feed] : []);
           documents.length = 0;
           await badge.click();
@@ -246,25 +353,75 @@ test('Blog navigation across builds', async (t) => {
     }
   }
 
+  await t.test(
+    'a localized index can advertise a feed before its first visible post',
+    async (t) => {
+      const dir = await buildBlogSite(
+        path.join(tmp, 'empty-zh'),
+        '/next/',
+        'A',
+        { hiddenLocale: 'zh' },
+      );
+      const origin = await serve(t, [['/next/', dir]]);
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      for (const [lang, prefix] of locales) {
+        await page.goto(origin + '/next' + prefix + '/blog/');
+        const discovery = await page
+          .locator('head link[type="application/rss+xml"]')
+          .getAttribute('href');
+        const feed = new URL(discovery);
+        assert.equal(
+          feed.pathname,
+          '/next/rss/blog-rss' + (prefix ? '-zh' : '') + '.xml',
+        );
+        const res = await fetch(origin + feed.pathname, { redirect: 'error' });
+        assert.equal(res.status, 200, feed.pathname);
+        const channel = await page.evaluate(
+          (xml) => {
+            const doc = new DOMParser().parseFromString(xml, 'application/xml');
+            return {
+              title: doc.querySelector('rss > channel > title')?.textContent,
+              items: [
+                ...doc.querySelectorAll('rss > channel > item > title'),
+              ].map((n) => n.textContent),
+            };
+          },
+          await res.text(),
+        );
+        assert.deepEqual(
+          channel,
+          lang === 'zh'
+            ? { title: 'Lynx 博客', items: [] }
+            : {
+                title: 'Lynx Blog',
+                items: ['en-old', 'en-why', 'en-lynxtron', 'en-english-only'],
+              },
+        );
+      }
+    },
+  );
+
   // Publish D at root without rebuilding or changing the original D mount.
   await t.test(
-    'both mounts serve their own articles when Root catches up',
+    'Root can publish and roll back without changing the original Next build',
     async (t) => {
       const published = await buildBlogSite(
         path.join(tmp, 'published'),
         '/',
         'D',
       );
-      const origin = await serve(t, [
+      const mounts = [
         ['/next/', d],
         ['/', published],
-      ]);
+      ];
+      const origin = await serve(t, mounts);
+      const probe = await browser.newPage();
+      t.after(() => probe.close());
       for (const [lang, prefix] of locales) {
         for (const mount of ['', '/next']) {
           const article = origin + mount + prefix + '/blog/new';
-          const response = await fetch(article, { redirect: 'error' });
-          assert.equal(response.status, 200);
-          assert.ok((await response.text()).includes(`Body D ${lang} new`));
+          await checkPublication(probe, origin, mount, 'D', lang, prefix);
           const page = await browser.newPage();
           await page.goto(origin + mount + prefix + '/');
           await page
@@ -274,6 +431,12 @@ test('Blog navigation across builds', async (t) => {
           await page.waitForURL(article);
           await page.close();
         }
+      }
+      mounts[1][1] = a;
+      for (const [lang, prefix] of locales) {
+        await checkPublication(probe, origin, '', 'A', lang, prefix);
+        await checkPublication(probe, origin, '/next', 'D', lang, prefix);
+        assert.equal((await fetch(origin + prefix + '/blog/new')).status, 404);
       }
     },
   );

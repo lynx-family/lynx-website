@@ -16,8 +16,10 @@ import {
   useLocation,
   usePage,
   useSite,
+  withBase,
 } from '@rspress/core/runtime';
 import { OG_BASE, getCover, ogAbsolute, selectOg } from '@og-config';
+import { blogIndexPath, blogRouteKind } from '@/lib/blog-routing';
 
 const TWITTER_SITE = '@LynxJS_org';
 /** Keep og:description bounded — blog descriptions can be long. */
@@ -36,8 +38,25 @@ export default function OgHead() {
   const { page } = usePage();
   const { site } = useSite();
 
-  const selection = selectOg(pathname, lang);
-  const image = ogAbsolute(selection.imagePath);
+  const blog = blogRouteKind(pathname);
+  // Give host selectors the directory route even on direct /blog/index.html visits.
+  const selection = selectOg(
+    blog === 'index' ? blogIndexPath(lang) : pathname,
+    lang,
+  );
+  let imagePath = selection.imagePath;
+  if (blog) {
+    // The adapter selects a file below its declared home. Publish that same
+    // file below the serving mount, which only the theme knows.
+    const home = OG_BASE.replace(/\/$/, '') + '/';
+    if (!imagePath.startsWith(home)) {
+      throw new Error(
+        `OG image "${imagePath}" for "${pathname}" is outside the declared home "${home}"`,
+      );
+    }
+    imagePath = withBase('/') + imagePath.slice(home.length);
+  }
+  const image = ogAbsolute(imagePath);
   const canonical = ogAbsolute(`${OG_BASE}${cleanUrlByConfig(pathname)}`);
   const isBlog = selection.kind === 'blog';
 

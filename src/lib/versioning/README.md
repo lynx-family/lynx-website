@@ -47,3 +47,16 @@ For example, switching languages on `/4.2/blog/post` opens
 The theme leaves alternate links to Rspress. For native anchors and feed
 requests, use [`getBlogLinks()`](../blog-links.ts) to select `entry` or
 `posts` without applying a mount in the component.
+
+## Blog publication
+
+RSS and share images describe the build that serves the page. An explicit
+`blogHome` can send the default badge to another feed while the local Blog
+index still advertises its own feed. Let the RSS plugin resolve URLs from
+`siteOrigin` and the build's `base`. Keep item GUIDs mount-relative so existing
+subscribers and older badges recognize the same article across builds.
+
+The list and feed share `isVisibleBlogPost`. Localized index pages use
+`link-rss` to advertise their channel without becoming feed items. A channel
+with no visible posts still publishes a valid empty RSS document, so readers
+can subscribe before the first article is published.

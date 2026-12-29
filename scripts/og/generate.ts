@@ -9,7 +9,7 @@
  * `<png>.meta.json` sidecar holding a hash of its inputs; unchanged images are
  * skipped. Bump TEMPLATE_VERSION to force a full regen after layout changes.
  *
- * Usage:  tsx scripts/og/generate.ts [--force]
+ * Usage:  tsx scripts/og/generate.ts [--force] [--docs-root <directory>]
  */
 import { createHash } from 'node:crypto';
 import {
@@ -21,6 +21,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import matter from 'gray-matter';
 
 import { OG_COVERS, OG_LANGS } from '../../shared-og-config';
@@ -32,7 +33,14 @@ const TEMPLATE_VERSION = 'og-v9';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..', '..');
-const DOCS = join(REPO_ROOT, 'docs');
+const { values } = parseArgs({
+  args: process.argv.slice(2).filter((arg) => arg !== '--'),
+  options: {
+    'docs-root': { type: 'string', default: join(REPO_ROOT, 'docs') },
+    force: { type: 'boolean', default: false },
+  },
+});
+const DOCS = values['docs-root'];
 const OUT_COVERS = join(DOCS, 'public', 'og', 'covers');
 const OUT_BLOG = join(DOCS, 'public', 'og', 'blog');
 const AUTHORS_JSON = join(
@@ -51,7 +59,7 @@ const BYLINE_JSON = join(
   'byline.json',
 );
 
-const FORCE = process.argv.includes('--force');
+const FORCE = values.force;
 
 type Author = { id: string; name?: string; name_zh?: string };
 let AUTHORS: Author[] = [];
@@ -191,7 +199,7 @@ async function main() {
   await generateBlogLang('en');
   await generateBlogLang('zh');
   console.log(
-    `[og] ${written} generated, ${skipped} unchanged → docs/public/og/`,
+    `[og] ${written} generated, ${skipped} unchanged → ${join(DOCS, 'public', 'og')}`,
   );
 }
 

@@ -82,6 +82,43 @@ test('reports both output paths when a copied page collides with a clean route',
   assert.equal(anchors.warnings?.length ?? 0, 0);
 });
 
+test('blog pages on either mount advertise matching PNGs shipped in that build', async (t) => {
+  const routes = [
+    ...manifest.routes,
+    {
+      routePath: '/zh/blog/',
+      pageType: 'custom',
+      lang: 'zh',
+      relativePath: 'zh/blog/index.mdx',
+    },
+  ];
+  const { dir, write } = await site(t, {
+    'guide.md': '# Guide',
+    'guide.html': '<main class="rspress-doc"><h1>Guide</h1></main>',
+  });
+  const image = 'og/covers/zh/guide.png';
+  const url = (base) => new URL(base + image, manifest.siteUrl).href;
+  const tags = (og, twitter) =>
+    `<meta property="og:image" content="${og}"><meta name="twitter:image" content="${twitter}">`;
+  const errors = async (base) =>
+    (await checkPublishedPages({ ...manifest, base, routes }, dir)).blogImages
+      .errors;
+  await write(image, Buffer.from('89504e470d0a1a0a', 'hex'));
+  for (const base of ['/', '/preview/']) {
+    await write('zh/blog/index.html', tags(url(base), url(base)));
+    assert.deepEqual(await errors(base), []);
+  }
+  await write('zh/blog/index.html', tags(url('/'), url('/')));
+  assert.match((await errors('/preview/'))[0], /outside/);
+  await write('zh/blog/index.html', tags(url('/preview/'), url('/')));
+  assert.match((await errors('/preview/'))[0], /matching/);
+  await write('zh/blog/index.html', tags(url('/preview/'), url('/preview/')));
+  await write(image, '<!doctype html>404');
+  assert.match((await errors('/preview/'))[0], /invalid PNG/);
+  await fs.unlink(path.join(dir, image));
+  assert.match((await errors('/preview/'))[0], /ENOENT/);
+});
+
 test('missing, empty or unreadable output cannot pass or mark exceptions stale', async (t) => {
   const { dir, write } = await site(t);
   async function incomplete(outDir, reason) {

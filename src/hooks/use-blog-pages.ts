@@ -1,4 +1,4 @@
-import { blogRouteKind } from '../lib/blog-routing';
+import { isVisibleBlogPost } from '../lib/blog-routing';
 import { useLang, usePages } from '@rspress/core/runtime';
 
 export type BlogItem = {
@@ -32,11 +32,7 @@ export const useBlogPages = (): BlogItem[] => {
 
   const blogPages = pages
     .filter((page) => page.lang === lang)
-    .filter(
-      (page) =>
-        blogRouteKind(page.routePath) === 'post' &&
-        page.frontmatter?.blog_hidden !== true,
-    )
+    .filter(isVisibleBlogPost)
     .sort((a, b) => {
       const dateA = a.frontmatter?.date
         ? new Date(a.frontmatter?.date as string)

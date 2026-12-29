@@ -16,7 +16,7 @@ match and repair instructions to `report_resolution_hint`.
 
 ## Published page headings
 
-Run both published page checks locally against one production build:
+Run the published page checks locally against one production build:
 
 ```bash
 routes=$(mktemp)
@@ -26,11 +26,9 @@ pnpm run check:published-pages "$routes"
 
 Use `pnpm run check:page-headings "$routes"` for just the H1 check.
 CI passes `--results "$RUNNER_TEMP/page-checks"` to `check:published-pages`
-to write `headings.json` and `anchors.json` from one scan. The **Published Page
-Headings** and **Internal Anchors** steps each run `report-page-check.mjs`
-with their own result file. Both report failures even if the first check fails.
-Without `--results`, the local command prints both reports and exits with a
-failure if either check fails.
+to write `headings.json`, `anchors.json` and `blogImages.json` from one scan.
+Each CI step reports its own result even if another check fails. Without
+`--results`, the local command prints all reports and fails if any check fails.
 
 The optional manifest contains `siteUrl`, `base` and `routes`. Each route records
 the Rspress path, language, source path and page type, including pages excluded
@@ -49,6 +47,15 @@ Living Spec hosts (`/guide/spec`) and three existing empty placeholders:
 each placeholder exception when the page gains content or is retired. Empty
 or duplicate headings and missing output files still fail on these routes.
 Locale heading parity remains a separate source check.
+
+## Blog share images
+
+For every localized blog route in the manifest, including custom index layouts,
+the scanner reads the initial HTML head, checks that OG and Twitter advertise
+the same absolute image under the actual build mount, then verifies the PNG
+signature in the published output. It uses local files, not the production
+proxy: both `/og/blog/zh/new.png` at root and `/next/og/blog/zh/new.png` at
+`/next/` must correspond to `og/blog/zh/new.png` in their respective outputs.
 
 ## Internal anchor check
 

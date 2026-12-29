@@ -25,6 +25,16 @@ export function blogRouteKind(href: string) {
   return !slug || slug === 'index' || slug === 'index.html' ? 'index' : 'post';
 }
 
+export function isVisibleBlogPost(page: {
+  routePath: string;
+  frontmatter?: Record<string, unknown>;
+}) {
+  return (
+    blogRouteKind(page.routePath) === 'post' &&
+    page.frontmatter?.blog_hidden !== true
+  );
+}
+
 /**
  * Resolve the maintained blog entry and the home of locally listed posts
  * from the host's routing configuration and the actual Rspress mount.

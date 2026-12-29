@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, symlink } from 'node:fs/promises';
+import { mkdir, readFile, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -15,7 +15,7 @@ export async function buildBlogSite(
   site,
   base,
   revision,
-  { delegate = false, archive = false } = {},
+  { delegate = false, archive = false, hiddenLocale } = {},
 ) {
   await mkdir(site);
   await symlink(
@@ -42,16 +42,36 @@ export async function buildBlogSite(
   );
   await write(
     site,
+    'og.ts',
+    `
+    import { selectOg as select, OG_BASE as sourceHome } from ${JSON.stringify(path.join(root, 'shared-og-config.ts'))};
+    import { SITE_BASE_PREFIX as OG_BASE } from './routes';
+    export { OG_BASE };
+    export { ogAbsolute, getCover } from ${JSON.stringify(path.join(root, 'shared-og-config.ts'))};
+    // Like a host adapter, select images below this host's declared home,
+    // independently of the Rspress mount supplied to the theme.
+    export function selectOg(pathname: string, lang: string) {
+      const image = select(pathname, lang);
+      return { ...image, imagePath: OG_BASE + image.imagePath.slice(sourceHome.length) };
+    }
+  `,
+  );
+  await write(
+    site,
     'rspress.config.mts',
     `
     import site from ${JSON.stringify(path.join(root, 'rspress.config.ts'))};
     export default {
       root:'docs', base:${JSON.stringify(base)}, lang:'en', llms:false,
+      siteOrigin:site.siteOrigin,
+      plugins:site.plugins.filter(plugin => plugin.name === '@rspress/plugin-rss'),
       route:{cleanUrls:true, localeRedirect:'never'},
       themeDir:${JSON.stringify(path.join(root, 'theme'))},
       themeConfig:{locales:[{lang:'en',label:'English'},{lang:'zh',label:'Chinese'}]},
       builderConfig:{...site.builderConfig,resolve:{...site.builderConfig.resolve,alias:{
-        ...site.builderConfig.resolve.alias,'@route-config$':${JSON.stringify(path.join(site, 'routes.ts'))}
+        ...site.builderConfig.resolve.alias,
+        '@og-config$':${JSON.stringify(path.join(site, 'og.ts'))},
+        '@route-config$':${JSON.stringify(path.join(site, 'routes.ts'))}
       }}}
     };`,
   );
@@ -79,7 +99,7 @@ hero:
     await write(
       site,
       docs + '/blog/index.mdx',
-      "import { BlogList } from '@lynx';\n\n<BlogList />",
+      await readFile(path.join(root, docs, 'blog/index.mdx')),
     );
     await write(
       site,
@@ -103,7 +123,7 @@ hero:
         `---
 title: ${lang}-${slug}
 date: 2026-01-0${i + 1}
-blog_hidden: ${slug === 'hidden'}
+blog_hidden: ${lang === hiddenLocale || slug === 'hidden'}
 sidebar: false
 ---
 import { BlogHeader } from '@lynx';
@@ -114,6 +134,17 @@ Body ${revision} ${lang} ${slug}`,
       );
     }
   }
+  await promisify(execFile)(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      path.join(root, 'scripts/og/generate.ts'),
+      '--docs-root',
+      path.join(site, 'docs'),
+    ],
+    { cwd: root, timeout: 110000 },
+  );
   await promisify(execFile)(
     process.execPath,
     [path.join(root, 'node_modules/@rspress/core/bin/rspress.js'), 'build'],

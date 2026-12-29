@@ -3,8 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parse } from 'parse5';
+import { blogRouteKind } from '../../src/lib/blog-routing.ts';
 import { collectHtmlFiles } from '../build/generated-html.mts';
 import { InternalAnchors } from '../build/internal-anchors.mts';
+import { checkBlogShareImage } from './check-blog-share-image.mjs';
 import {
   checkPageHeading,
   isDocumentationPage,
@@ -31,6 +33,8 @@ export async function checkPublishedPages(
 
   const headings = { errors: [], checked: documents.length };
   const anchors = headingsOnly ? undefined : new InternalAnchors();
+  const blogImages = { errors: [] };
+  const blogPages = new Map();
   // Start with expected outputs so missing HTML and Markdown still fail H1 checks.
   const files = new Map();
   for (const { routePath, relativePath, lang } of documents) {
@@ -41,6 +45,15 @@ export async function checkPublishedPages(
         routePath,
         label: `${routePath} (${lang}, ${relativePath})`,
       });
+    }
+  }
+
+  if (!headingsOnly) {
+    for (const { routePath } of routes) {
+      if (!blogRouteKind(routePath)) continue;
+      const file = path.resolve(outDir, outputStem(routePath) + '.html');
+      blogPages.set(file, routePath);
+      if (!files.has(file)) files.set(file, null);
     }
   }
 
@@ -69,9 +82,18 @@ export async function checkPublishedPages(
       content = html ? parse(source) : source;
     } catch (error) {
       if (doc) headings.errors.push(`${doc.label} ${output}: ${error.message}`);
+      if (blogPages.has(file))
+        blogImages.errors.push(`${output}: ${error.message}`);
       if (html)
         scanError ??= `Incomplete anchor scan at ${output}: ${error.message}`;
       continue;
+    }
+    if (blogPages.has(file)) {
+      try {
+        await checkBlogShareImage(content, { siteUrl, base }, outDir);
+      } catch (error) {
+        blogImages.errors.push(`${blogPages.get(file)}: ${error.message}`);
+      }
     }
     if (html && anchors && !scanError)
       anchors.add(content, {
@@ -91,6 +113,7 @@ export async function checkPublishedPages(
   if (!anchors) return { headings };
   return {
     headings,
+    blogImages,
     anchors: scanError ? { errors: [scanError] } : anchors.check(allowlist),
   };
 }
