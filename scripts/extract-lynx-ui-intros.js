@@ -103,10 +103,10 @@ const collectIntros = (packagesDir) => {
       continue;
     }
 
-    const packageName = JSON.parse(
+    const { name: packageName, private: isPrivate } = JSON.parse(
       fs.readFileSync(packageJsonPath, 'utf8'),
-    ).name;
-    if (!isLynxUiPackage(packageName)) {
+    );
+    if (isPrivate === true || !isLynxUiPackage(packageName)) {
       continue;
     }
 

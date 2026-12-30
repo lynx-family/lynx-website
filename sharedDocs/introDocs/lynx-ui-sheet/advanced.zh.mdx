@@ -1,4 +1,5 @@
 import { Go } from '@lynx-ui';
+import { sheetLayoutHighlights } from './demoMeta.ts';
 
 ## 嵌套滚动
 
@@ -22,22 +23,19 @@ import { Go } from '@lynx-ui';
 <Go
   example="lynx-ui-sheet"
   defaultEntryName="SheetGestureFixedFooter"
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_gesture-fixed-footer.webm"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/GestureFixedFooter.webm"
   entry="GestureFixedFooter"
   defaultFile="GestureFixedFooter/index.tsx"
+  highlight={sheetLayoutHighlights.GestureFixedFooter}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  defaultTab="web"
-  webPreviewMode="fit"
-  fit="contain"
+  webPreviewMode="auto"
 />
 
 在底部 Sheet 内，将 `SheetFooter` 放在滚动节点旁边。用 `onHeightChange` 为底部操作区预留空间，让最后一行也能滚进可见区域。`fit` 吸附点已计入底部操作区的实测高度。
 
-## 折叠屏适配
+## 定位与尺寸
 
-可以先在 <a href="?page=2">折叠屏适配指南</a> 中对比右侧避让方式，再在文章示例中体验。
-
-折叠时，阅读面板可以占用整个窗口。展开后，先让面板限定在宿主指定的一块区域里。继续使用原来的滚动组件，折叠或展开时只更新布局属性。
+分屏或平板布局中，先用 `SheetPositioner` 限定面板的可用区域，再用 `useSheetSurface` 调整面板在区域内的宽度和留白。区域变化时，保留同一个 `SheetRoot` 和滚动视图，只更新布局属性，这样就能保留当前吸附点和滚动位置。
 
 ### 让面板跟随宿主区域
 
@@ -70,18 +68,17 @@ import { Go } from '@lynx-ui';
 <Go
   example="lynx-ui-sheet"
   defaultEntryName="SheetPositioner"
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_positioner.webm"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/Positioner.webm"
   entry="Positioner"
   defaultFile="Positioner/index.tsx"
+  highlight={sheetLayoutHighlights.Positioner}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  defaultTab="web"
-  webPreviewMode="fit"
-  fit="contain"
+  webPreviewMode="auto"
 />
 
 ### 需要时再让浮动面板展开到全宽
 
-如果展开后的窗口太宽，可以先用 `useSheetSurface` 让阅读面板以较窄的浮动外观打开。把返回值传给 `SheetNestedScrollContent` 的 `surface`。底部间距在吸附尺寸之外。水平框架设置适用于顶部和底部 Sheet。侧边抽屉的宽度由吸附点控制。
+如果窗口太宽，可以先用 `useSheetSurface` 让阅读面板以较窄的浮动外观打开。把返回值传给 `SheetNestedScrollContent` 的 `surface`。底部间距在吸附尺寸之外。水平框架设置适用于顶部和底部 Sheet。侧边抽屉的宽度由吸附点控制。
 
 ```tsx
 const surface = useSheetSurface({
@@ -90,7 +87,7 @@ const surface = useSheetSurface({
 });
 ```
 
-如果读者到达 `'100%'` 吸附点时需要切换到全宽，在 `main-thread:onSnapStart` 中选择目标外观，再通过 `surface.controllerRef` 调用 `setFrame` 和 `setCornerRadius`。`setFrame` 会全量替换约束；插值计算可用控制器的 `getViewportSize()` 读取局部视口。
+调用 `setFrame({})` 可清除宽度约束。如果读者到达 `'100%'` 吸附点时需要切换到全宽，在 `main-thread:onSnapStart` 中选择目标外观，再通过 `surface.controllerRef` 调用 `setFrame` 和 `setCornerRadius`。`setFrame` 会全量替换约束；插值计算可用控制器的 `getViewportSize()` 读取局部视口。
 
 当 `animated` 为 `false` 时，立即应用目标外观。播放外观动画时，中间帧传入 `{ animating: true }`，最终帧省略它。如果 Sheet 仍在移向吸附点，底部间距会在吸附动画结束时更新。通过 `main-thread:onDragStart` 在用户接手时停止动画，并通过 `main-thread:onPresenceChange` 在入场时重置、退场时停止。主线程回调使用 `'main thread'` 指令。
 
@@ -99,11 +96,12 @@ const surface = useSheetSurface({
 <Go
   example="lynx-ui-sheet"
   defaultEntryName="SheetSafeArea"
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_safe-area.webm"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/SafeArea.webm"
   entry="SafeArea"
   defaultFile="SafeArea/index.tsx"
+  highlight={sheetLayoutHighlights.SafeArea}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  defaultTab="web"
-  webPreviewMode="fit"
-  fit="contain"
+  webPreviewMode="auto"
 />
+
+要决定面板、正文和关闭按钮分别如何避让右侧边缘，请查看<a href="?page=2">折叠屏适配</a>。

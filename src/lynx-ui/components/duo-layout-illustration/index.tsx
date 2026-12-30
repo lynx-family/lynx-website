@@ -89,7 +89,7 @@ export function DuoLayoutIllustration({
                   >
                     <path
                       d="M-2 2 2 -2 M0 6 6 0 M4 8 8 4"
-                      stroke="#92602b"
+                      stroke="var(--rp-c-text-1)"
                       strokeWidth="1"
                     />
                   </pattern>
@@ -100,7 +100,7 @@ export function DuoLayoutIllustration({
                     y={paneTop}
                     width={paneRight - paneLeft}
                     height={142}
-                    fill="#ececf3"
+                    fill="var(--pane)"
                   />
                   <rect
                     x={paneLeft + 13}
@@ -108,7 +108,7 @@ export function DuoLayoutIllustration({
                     width="46"
                     height="4"
                     rx="2"
-                    fill="#9295ad"
+                    fill="var(--rp-c-text-3)"
                   />
                   <rect
                     x={paneLeft + 13}
@@ -116,7 +116,7 @@ export function DuoLayoutIllustration({
                     width="68"
                     height="4"
                     rx="2"
-                    fill="#bdbfd0"
+                    fill="var(--rp-c-divider-light)"
                   />
                   <rect
                     x={left}
@@ -124,8 +124,8 @@ export function DuoLayoutIllustration({
                     width={right - left}
                     height={bottom - top + (folded ? 12 : 0)}
                     rx={fullscreen ? 0 : 11}
-                    fill="#c9c9fc"
-                    stroke="#7778b8"
+                    fill="var(--panel)"
+                    stroke="var(--rp-c-brand)"
                   />
                   {!folded && (
                     <>
@@ -134,7 +134,7 @@ export function DuoLayoutIllustration({
                         y={paneTop}
                         width={paneRight - safeRight}
                         height="142"
-                        fill="#f6bc62"
+                        fill="var(--rp-c-text-2)"
                         opacity=".22"
                       />
                       <rect
@@ -153,7 +153,7 @@ export function DuoLayoutIllustration({
                     width="20"
                     height="3"
                     rx="1.5"
-                    fill="#6c6e9b"
+                    fill="var(--rp-c-text-2)"
                   />
                   <rect
                     x={left + 10}
@@ -161,17 +161,17 @@ export function DuoLayoutIllustration({
                     width={Math.min(bodyWidth * 0.48, closeRight - left - 27)}
                     height="5"
                     rx="2.5"
-                    fill="#31345e"
+                    fill="var(--rp-c-text-1)"
                   />
                   <circle
                     cx={closeRight - 5}
                     cy={top + 23}
                     r="6"
-                    fill="#f4f3ff"
+                    fill="var(--rp-c-bg)"
                   />
                   <path
                     d={`M${closeRight - 7.5} ${top + 20.5}l5 5m0 -5l-5 5`}
-                    stroke="#31345e"
+                    stroke="var(--rp-c-text-1)"
                     strokeWidth="1.2"
                   />
                   {[1, 0.84, 0.96, 0.69].map((ratio, line) => (
@@ -182,7 +182,7 @@ export function DuoLayoutIllustration({
                       width={bodyWidth * ratio}
                       height="3"
                       rx="1.5"
-                      fill="#565984"
+                      fill="var(--rp-c-text-2)"
                     />
                   ))}
                 </g>
@@ -193,7 +193,7 @@ export function DuoLayoutIllustration({
                   height="141"
                   rx="12"
                   fill="none"
-                  stroke="#777b91"
+                  stroke="var(--rp-c-text-3)"
                 />
               </svg>
               <figcaption className={styles.caption}>{caption}</figcaption>

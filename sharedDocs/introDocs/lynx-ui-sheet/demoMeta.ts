@@ -79,3 +79,12 @@ export const sheetNestedScrollDemoMeta = {
     '</SheetNestedScrollContent>',
   ],
 };
+
+export const sheetLayoutHighlights = {
+  GestureFixedFooter: '{32-34,55,92-96}',
+  Positioner: '{129-130,135-139,193-198}',
+  SafeArea: '{40-45,49-50,63-67,124-130,181,196-199}',
+  FoldableInsetSheet: '{47-50,70-73,83-85}',
+  FoldableInsetContent: '{47-49,69-72,82-84}',
+  FoldableInsetCloseButton: '{48-51,61-69,107,113}',
+};

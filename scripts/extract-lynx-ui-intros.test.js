@@ -18,13 +18,20 @@ const makeTempDir = (t) => {
 const writePackage = (
   packagesDir,
   pkg,
-  { name = `@lynx-js/${pkg}`, readme, readmeZh, dottedReadmeZh, docsReadmeZh },
+  {
+    name = `@lynx-js/${pkg}`,
+    private: isPrivate,
+    readme,
+    readmeZh,
+    dottedReadmeZh,
+    docsReadmeZh,
+  },
 ) => {
   const packageDir = path.join(packagesDir, pkg);
   fs.mkdirSync(packageDir, { recursive: true });
   fs.writeFileSync(
     path.join(packageDir, 'package.json'),
-    JSON.stringify({ name }),
+    JSON.stringify({ name, private: isPrivate }),
   );
 
   const files = [
@@ -52,6 +59,10 @@ test('collects introductions only from package-level readmes', (t) => {
   writePackage(packagesDir, 'lynx-ui-alpha', {
     readme: '# Alpha\n\nAlpha English.\n',
     dottedReadmeZh: '# Alpha\n\nAlpha Chinese.\n',
+  });
+  writePackage(packagesDir, 'lynx-ui-private', {
+    private: true,
+    readme: '# Internal workspace\n\n[English](README.md)',
   });
   writePackage(packagesDir, 'unrelated', {
     name: '@fixture/unrelated',

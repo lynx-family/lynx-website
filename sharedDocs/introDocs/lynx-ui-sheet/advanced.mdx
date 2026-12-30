@@ -1,4 +1,5 @@
 import { Go } from '@lynx-ui';
+import { sheetLayoutHighlights } from './demoMeta.ts';
 
 ## Nested Scrolling
 
@@ -21,22 +22,19 @@ Tap **Choose a payment method** and scroll the list. **Continue** stays visible 
 <Go
   example="lynx-ui-sheet"
   defaultEntryName="SheetGestureFixedFooter"
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_gesture-fixed-footer.webm"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/GestureFixedFooter.webm"
   entry="GestureFixedFooter"
   defaultFile="GestureFixedFooter/index.tsx"
+  highlight={sheetLayoutHighlights.GestureFixedFooter}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  defaultTab="web"
-  webPreviewMode="fit"
-  fit="contain"
+  webPreviewMode="auto"
 />
 
 Place `SheetFooter` beside the scroll node inside the bottom Sheet. Use `onHeightChange` to leave room for the footer so the last row can scroll into view. A `fit` snap already includes the measured footer height.
 
-## Foldable Layout
+## Positioning and Sizing
 
-Compare right-edge layouts in the <a href="?page=2">Foldable Layouts guide</a>, then try them in the article example.
-
-The Sheet can use the whole window while folded. When the device unfolds, start by limiting it to the pane supplied by the host. Keep the same scroll component mounted and update its layout through props.
+In a split-screen or tablet layout, use `SheetPositioner` to define the available pane and `useSheetSurface` to size the panel within it. When the pane changes, update the layout props and keep `SheetRoot` and the scroll view mounted to preserve the current snap and scroll position.
 
 ### Fit the panel to the host pane
 
@@ -69,18 +67,17 @@ Tap **Open**, then **Expand to 85%** and **Resize pane** inside the Sheet. The p
 <Go
   example="lynx-ui-sheet"
   defaultEntryName="SheetPositioner"
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_positioner.webm"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/Positioner.webm"
   entry="Positioner"
   defaultFile="Positioner/index.tsx"
+  highlight={sheetLayoutHighlights.Positioner}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  defaultTab="web"
-  webPreviewMode="fit"
-  fit="contain"
+  webPreviewMode="auto"
 />
 
 ### Widen a floating panel when it reaches fullscreen
 
-If the unfolded window is too wide for comfortable reading, give the article panel a compact starting frame with `useSheetSurface`. Pass the result as `surface` to `SheetNestedScrollContent`. The bottom gap sits outside the snap size. The horizontal frame settings apply to top and bottom Sheets. For a side drawer, use snap points to control the width.
+If the window is too wide for comfortable reading, give the article panel a compact starting frame with `useSheetSurface`. Pass the result as `surface` to `SheetNestedScrollContent`. The bottom gap sits outside the snap size. The horizontal frame settings apply to top and bottom Sheets. For a side drawer, use snap points to control the width.
 
 ```tsx
 const surface = useSheetSurface({
@@ -89,7 +86,7 @@ const surface = useSheetSurface({
 });
 ```
 
-If the panel should switch to full width at a `'100%'` snap, select the target appearance in `main-thread:onSnapStart`. Use `setFrame` and `setCornerRadius` through `surface.controllerRef`. `setFrame` replaces the full frame, and `getViewportSize()` gives you the local pane size for interpolation.
+To clear the width constraints, call `setFrame({})`. If the panel should switch to full width at a `'100%'` snap, select the target appearance in `main-thread:onSnapStart`. Use `setFrame` and `setCornerRadius` through `surface.controllerRef`. `setFrame` replaces the full frame, and `getViewportSize()` gives you the local pane size for interpolation.
 
 Apply the target immediately when `animated` is `false`. For a companion animation, use `{ animating: true }` on intermediate `setFrame` calls and omit it on the final call. If the Sheet is still moving to its snap point, the bottom gap settles when the snap completes. Stop the animation in `main-thread:onDragStart` and use `main-thread:onPresenceChange` to reset on entry and stop on exit. Use the `'main thread'` directive in those callbacks.
 
@@ -98,11 +95,12 @@ Tap **Fullscreen** in the panel, then tap **45%** to return to the floating widt
 <Go
   example="lynx-ui-sheet"
   defaultEntryName="SheetSafeArea"
-  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-11/native-ios/lynx-ui-cover-sheet_safe-area.webm"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/SafeArea.webm"
   entry="SafeArea"
   defaultFile="SafeArea/index.tsx"
+  highlight={sheetLayoutHighlights.SafeArea}
   schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
-  defaultTab="web"
-  webPreviewMode="fit"
-  fit="contain"
+  webPreviewMode="auto"
 />
+
+See <a href="?page=2">Foldable Layouts</a> to choose which parts of the Sheet should avoid the right edge.
