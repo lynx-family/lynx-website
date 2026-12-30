@@ -39,6 +39,7 @@ export default defineConfig({
       'lynx-compat-data/**/*',
       API_PARTIAL_ROUTE_EXCLUDE,
       '**/guide/start/fragments/**',
+      '**/animax/start/fragments/**',
       '**/guide/custom-native-component/*',
       '**/guide/custom-native-modules/*',
       '**/guide/embed-lynx-to-native/*',

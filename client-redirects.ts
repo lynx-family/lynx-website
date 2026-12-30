@@ -21,4 +21,26 @@ export const clientRedirects: readonly ClientRedirectRule[] = [
     to: '$1/api/react/Documents/Built-in_macros',
   },
   { from: /^(\/zh)?\/lynx-ui(\/.*)?$/.source, to: '$1/ui$2' },
+  {
+    from: /^(\/zh)?\/animax\/lynx\/quick-start(?:\.html|\.mdx)?\/?$/.source,
+    to: '$1/animax/start/quick-start',
+  },
+  {
+    from: /^(\/zh)?\/animax\/tutorial\/(basic-controls|playback-timeline|runtime-events)(?:\.html|\.mdx)?\/?$/
+      .source,
+    to: '$1/animax/lynx/$2',
+  },
+  {
+    from: /^(\/zh)?\/animax\/dynamic-property(?:\.html|\.mdx)?\/?$/.source,
+    to: '$1/animax/lynx/dynamic-properties',
+  },
+  {
+    from: /^(\/zh)?\/animax\/native\/migrate-from-lottie(?:\.html|\.mdx)?\/?$/
+      .source,
+    to: '$1/animax/migrate-from-lottie',
+  },
+  {
+    from: /^(\/zh)?\/animax\/native\/guide(?:\.html|\.mdx)?\/?$/.source,
+    to: '$1/animax/native/quick-start',
+  },
 ];
