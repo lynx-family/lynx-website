@@ -27,7 +27,7 @@ export const swiperBasicDemoMeta = {
 };
 
 export const swiperLoopDemoMeta = {
-  highlight: '{34-48}',
+  highlight: '{35-49}',
   description:
     'highlight the loop, autoplay, spacing, and current index settings',
   content: [
@@ -43,7 +43,7 @@ export const swiperLoopDemoMeta = {
 };
 
 export const swiperBouncesDemoMeta = {
-  highlight: '{43-64}',
+  highlight: '{45-66}',
   description:
     'highlight the edge spacing, hidden overflow, and bounceConfig loading affordance',
   content: [
@@ -88,7 +88,7 @@ export const swiperCustomDemoMeta = {
 };
 
 export const swiperCustomScaleDemoMeta = {
-  highlight: '{25-60,71-81}',
+  highlight: '{24-44,46-57,66-70,80-96}',
   description:
     'highlight custom mode placement, scaling, and Swiper mode wiring',
   content: [

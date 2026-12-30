@@ -1,0 +1,106 @@
+import { Go } from '@lynx-ui';
+import { sheetLayoutHighlights } from './demoMeta.ts';
+
+## Nested Scrolling
+
+The <a href="?page=0#expand-and-scroll-a-long-list">long-list example</a> uses the default handoff and binds the scroll gesture directly. As your Sheet grows, you can put the scroller in its own component or adjust when a drag moves the panel.
+
+### Bind the gesture in a child component
+
+If you extract the scroller into `ArticleScroll`, call `useSheetScrollGesture()` inside that child to get the same gesture. Bind it to one native `scroll-view` or `list` along the Sheet’s axis. Cross-axis children, such as horizontal cards inside a vertical list, keep their own gestures.
+
+### Choose when a swipe can collapse the panel
+
+If readers dismiss the Sheet by accident when they reach the top, try `scrollHandoff="edge-collapse"`. After scrolling back to the top, they lift their finger and pull again to collapse. Use `"expand-only"` to expand from the scroll area and collapse from the handle. With `false`, the scroll area scrolls independently and the handle still moves the panel.
+
+When drag-to-close is enabled, `dismissThreshold` controls how far past the smallest snap a slow release must travel to dismiss the Sheet. A closing fling can dismiss it before it reaches that line.
+
+### Keep one action visible
+
+Tap **Choose a payment method** and scroll the list. **Continue** stays visible at the bottom as the Sheet expands and collapses.
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetGestureFixedFooter"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/GestureFixedFooter.webm"
+  entry="GestureFixedFooter"
+  defaultFile="GestureFixedFooter/index.tsx"
+  highlight={sheetLayoutHighlights.GestureFixedFooter}
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="auto"
+/>
+
+Place `SheetFooter` beside the scroll node inside the bottom Sheet. Use `onHeightChange` to leave room for the footer so the last row can scroll into view. A `fit` snap already includes the measured footer height.
+
+## Positioning and Sizing
+
+In a split-screen or tablet layout, use `SheetPositioner` to define the available pane and `useSheetSurface` to size the panel within it. When the pane changes, update the layout props and keep `SheetRoot` and the scroll view mounted to preserve the current snap and scroll position.
+
+### Fit the panel to the host pane
+
+Pass the host pane’s dimensions and offsets to `SheetPositioner` in logical pixels. Percentage snaps use the pane size, and the active snap index survives a resize. If you omit an axis, the positioner measures it from layout. A width set in `style` or `className` can therefore change percentage snap sizes on that axis. Keep the backdrop beside the positioner to dim the whole `SheetView`. Put it inside the positioner to dim the pane.
+
+If the article must also avoid unsafe edges within that pane, wrap it in `SheetBody` and pass the remaining local insets as `viewportInsets`. Leave the handle outside the body so it can move with the panel. Here `ArticleScroll` uses the same gesture hook as the earlier example.
+
+```tsx
+<SheetView>
+  <SheetBackdrop />
+  <SheetPositioner
+    width={pane.width}
+    height={pane.height}
+    insets={{ left: pane.left, top: pane.top }}
+  >
+    <SheetNestedScrollContent
+      innerStyle={{ display: 'flex', flexDirection: 'column' }}
+    >
+      <SheetHandle />
+      <SheetBody viewportInsets={bodyInsets}>
+        <ArticleScroll />
+      </SheetBody>
+    </SheetNestedScrollContent>
+  </SheetPositioner>
+</SheetView>
+```
+
+Tap **Open**, then **Expand to 85%** and **Resize pane** inside the Sheet. The panel stays at the 85% snap as the pane shrinks or grows.
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetPositioner"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/Positioner.webm"
+  entry="Positioner"
+  defaultFile="Positioner/index.tsx"
+  highlight={sheetLayoutHighlights.Positioner}
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="auto"
+/>
+
+### Widen a floating panel when it reaches fullscreen
+
+If the window is too wide for comfortable reading, give the article panel a compact starting frame with `useSheetSurface`. Pass the result as `surface` to `SheetNestedScrollContent`. The bottom gap sits outside the snap size. The horizontal frame settings apply to top and bottom Sheets. For a side drawer, use snap points to control the width.
+
+```tsx
+const surface = useSheetSurface({
+  frame: { width: '50%', maxWidth: 664, insets: { bottom: 8 } },
+  cornerRadius: 24,
+});
+```
+
+To clear the width constraints, call `setFrame({})`. If the panel should switch to full width at a `'100%'` snap, select the target appearance in `main-thread:onSnapStart`. Use `setFrame` and `setCornerRadius` through `surface.controllerRef`. `setFrame` replaces the full frame, and `getViewportSize()` gives you the local pane size for interpolation.
+
+Apply the target immediately when `animated` is `false`. For a companion animation, use `{ animating: true }` on intermediate `setFrame` calls and omit it on the final call. If the Sheet is still moving to its snap point, the bottom gap settles when the snap completes. Stop the animation in `main-thread:onDragStart` and use `main-thread:onPresenceChange` to reset on entry and stop on exit. Use the `'main thread'` directive in those callbacks.
+
+Tap **Fullscreen** in the panel, then tap **45%** to return to the floating width. Watch the panel widen while the article stays inside the top and right guides.
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetSafeArea"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/SafeArea.webm"
+  entry="SafeArea"
+  defaultFile="SafeArea/index.tsx"
+  highlight={sheetLayoutHighlights.SafeArea}
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="auto"
+/>
+
+See <a href="?page=2">Foldable Layouts</a> to choose which parts of the Sheet should avoid the right edge.

@@ -1,0 +1,79 @@
+import { DuoLayoutIllustration, Go } from '@lynx-ui';
+import { sheetLayoutHighlights } from './demoMeta.ts';
+
+## 让 Sheet 适配折叠屏
+
+折叠时，三种布局都在窄屏底部显示同一个阅读面板。展开后，右侧斜线区域表示需要避让的范围。根据哪些元素必须留在安全区内，选择[整个面板](#demo-inset-the-sheet)、[正文和按钮](#demo-inset-the-content)或[仅关闭按钮](#demo-inset-the-close-button)。
+
+<DuoLayoutIllustration lang="zh" />
+
+从原生宿主获取可用区域和安全区边距。如果宿主已缩小区域，只处理剩余的边距，避免重复留白。有关区域尺寸和全屏动画，请参阅<a href="?page=1#定位与尺寸">定位与尺寸</a>。
+
+在 Web 示例中，点 **Open sheet** 打开文章，再点 **Unfold** 模拟更宽的窗口，再点 **Fullscreen**。观察面板背景、正文和 **Close** 按钮与右侧阴影区域的相对位置。点 **60%** 回到浮动卡片，或点 **Fold** 回到折叠布局。
+
+### 整个面板避让右侧边缘 {#demo-inset-the-sheet}
+
+当面板背景、拖拽手柄和操作按钮都需要避让右侧边缘时，用 `SheetPositioner` 缩小展开后的可用区域。浮动卡片在缩小后的区域内居中，全屏面板铺到安全区边界。
+
+<DuoLayoutIllustration mode="sheet" lang="zh" />
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetSheet"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/FoldableInsetSheet.webm"
+  entry={[
+    'FoldableInsetSheet/index.tsx',
+    'shared/foldable.ts',
+    'shared/foldable.css',
+  ]}
+  defaultFile="FoldableInsetSheet/index.tsx"
+  highlight={sheetLayoutHighlights.FoldableInsetSheet}
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="auto"
+/>
+
+### 面板铺到边缘，内容避让 {#demo-inset-the-content}
+
+如果希望背景铺到边缘，同时保证正文可读、按钮可点，把完整区域传给 `SheetPositioner`，再用 `SheetBody` 包住正文和按钮。正文会根据面板和右侧避让区域的实际重叠量留出空间。浮动卡片未压到边缘时不需要额外留白，逐渐加宽至全屏时，正文会随重叠量向内收。
+
+<DuoLayoutIllustration mode="content" lang="zh" />
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetContent"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/FoldableInsetContent.webm"
+  entry={[
+    'FoldableInsetContent/index.tsx',
+    'shared/foldable.ts',
+    'shared/foldable.css',
+  ]}
+  defaultFile="FoldableInsetContent/index.tsx"
+  highlight={sheetLayoutHighlights.FoldableInsetContent}
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="auto"
+/>
+
+### 只让关闭按钮避让 {#demo-inset-the-close-button}
+
+当 Sheet 负责关闭按钮、正文或其他子组件自行处理安全区时，可以让面板使用完整区域。面板与右侧避让区域重叠时，只给关闭按钮额外留出空间。
+
+<DuoLayoutIllustration mode="close" lang="zh" />
+
+工具栏与面板等宽。在工具栏的布局回调中，从右侧安全区边距中减去面板右侧已有的空隙，将剩余的边距加到关闭按钮的容器上。全屏时空隙为零。如果面板不居中，请使用面板到右边缘的实际距离。
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetCloseButton"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/FoldableInsetCloseButton.webm"
+  entry={[
+    'FoldableInsetCloseButton/index.tsx',
+    'shared/foldable.ts',
+    'shared/foldable.css',
+  ]}
+  defaultFile="FoldableInsetCloseButton/index.tsx"
+  highlight={sheetLayoutHighlights.FoldableInsetCloseButton}
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="auto"
+/>
+
+在 LynxExplorer 中，可以在 60% 档位从正文上滑，先展开面板，再滚动正文。嵌套手势交接需要 Lynx SDK 3.2 或以上版本，并在 [`pluginReactLynx`](/zh/ui/introduction) 中启用 `enableNewGesture: true`。

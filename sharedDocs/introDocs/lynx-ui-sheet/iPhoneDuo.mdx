@@ -1,0 +1,79 @@
+import { DuoLayoutIllustration, Go } from '@lynx-ui';
+import { sheetLayoutHighlights } from './demoMeta.ts';
+
+## Adapt a Sheet to a Foldable Layout
+
+All three examples start with the same bottom Sheet on a narrow screen. When the screen unfolds, the hatched band marks the right inset. Choose what needs to stay clear of it — [the whole panel](#demo-inset-the-sheet), [the article and controls](#demo-inset-the-content), or [just the close button](#demo-inset-the-close-button).
+
+<DuoLayoutIllustration lang="en" />
+
+Read the pane and safe-area insets from the native host. If the host already narrowed the pane, apply only the remaining inset. See <a href="?page=1#positioning-and-sizing">Positioning and Sizing</a> for pane sizing and fullscreen animation.
+
+In the Web demo, tap **Open sheet**, then **Unfold** to simulate a wider window, then tap **Fullscreen**. Watch where the panel, article, and **Close** button land relative to the shaded band. Tap **60%** to return to the card or **Fold** to return to the narrow pane.
+
+### Keep the whole sheet inside the safe area {#demo-inset-the-sheet}
+
+Use this when the panel background, handle, and controls all need to stay clear of the right edge. On the unfolded screen, narrow the available pane with `SheetPositioner`. The card centers in that narrower pane and fullscreen fills it up to the safe-area boundary.
+
+<DuoLayoutIllustration mode="sheet" lang="en" />
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetSheet"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/FoldableInsetSheet.webm"
+  entry={[
+    'FoldableInsetSheet/index.tsx',
+    'shared/foldable.ts',
+    'shared/foldable.css',
+  ]}
+  defaultFile="FoldableInsetSheet/index.tsx"
+  highlight={sheetLayoutHighlights.FoldableInsetSheet}
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="auto"
+/>
+
+### Let the panel extend to the edge {#demo-inset-the-content}
+
+Use this for an edge-to-edge background with readable text and reachable controls. Give `SheetPositioner` the full pane and put the article and its controls in `SheetBody`. The body makes room for the part of the safe-area inset that overlaps the panel. A floating card that clears the edge needs no extra space. As the panel widens toward fullscreen, the body moves its contents inward wherever the two overlap.
+
+<DuoLayoutIllustration mode="content" lang="en" />
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetContent"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/FoldableInsetContent.webm"
+  entry={[
+    'FoldableInsetContent/index.tsx',
+    'shared/foldable.ts',
+    'shared/foldable.css',
+  ]}
+  defaultFile="FoldableInsetContent/index.tsx"
+  highlight={sheetLayoutHighlights.FoldableInsetContent}
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="auto"
+/>
+
+### Protect just the close button {#demo-inset-the-close-button}
+
+Use this when the Sheet owns the close button and its child content handles the safe area itself. Give the panel the full pane and reserve extra space to the right of the close button only where the panel overlaps the inset.
+
+<DuoLayoutIllustration mode="close" lang="en" />
+
+The toolbar spans the panel. In its layout callback, subtract the gap to the right of the centered panel from the right inset. Apply the remainder to the close button wrapper. At fullscreen the gap is zero. For an off-center panel, measure the actual gap instead.
+
+<Go
+  example="lynx-ui-sheet"
+  defaultEntryName="SheetFoldableInsetCloseButton"
+  img="https://lf-lynx.tiktok-cdns.com/obj/lynx-artifacts-oss-sg/lynx-website/assets/lynx-ui/docs/sheet/2026-12-30/open-first/native-ios/FoldableInsetCloseButton.webm"
+  entry={[
+    'FoldableInsetCloseButton/index.tsx',
+    'shared/foldable.ts',
+    'shared/foldable.css',
+  ]}
+  defaultFile="FoldableInsetCloseButton/index.tsx"
+  highlight={sheetLayoutHighlights.FoldableInsetCloseButton}
+  schema="{{{url}}}?fullscreen=true&bar_color=0d0d0d&bg_color=0d0d0d"
+  webPreviewMode="auto"
+/>
+
+In LynxExplorer, swipe up from the article at 60% to expand the Sheet, then keep scrolling the article. Nested gesture handoff requires Lynx SDK 3.2 or newer and `enableNewGesture: true` in [`pluginReactLynx`](/ui/introduction).
