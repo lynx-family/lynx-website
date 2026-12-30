@@ -15,6 +15,7 @@ import { forwardRef, useCallback, useEffect, useState } from 'react';
 
 import './index.scss';
 import './api-reference.scss';
+import AnimaxHome from './animax-home';
 import { HomeLayout as LynxUIHomeLayout } from './lynx-ui-home';
 
 import {
@@ -222,6 +223,15 @@ function HomeLayout(props: Parameters<typeof BaseHomeLayout>[0]) {
         <div className="lynx-ui-home-layout-container">
           <LynxUIHomeLayout />
         </div>
+      </>
+    );
+  }
+
+  if (/^(?:(?:en|zh)\/)?animax\//.test(page.pagePath)) {
+    return (
+      <>
+        <OgHead />
+        <AnimaxHome />
       </>
     );
   }
