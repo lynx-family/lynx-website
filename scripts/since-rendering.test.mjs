@@ -1,21 +1,22 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { parseFragment } from 'parse5';
 import React from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { require as requireTs } from 'tsx/cjs/api';
+
+import 'tsx/cjs';
 
 import { loadTsxModule } from './test-support/load-tsx-module.mjs';
 
+// Use Node's shared module cache so Radix and react-dom use the same React.
+const require = createRequire(import.meta.url);
+const versioning = require('../src/lib/versioning');
+const { cn } = require('../src/lib/utils');
+const collapsible = require('../src/components/ui/collapsible');
+const tooltip = require('../src/components/ui/tooltip');
 const h = React.createElement;
-const versioning = requireTs('../src/lib/versioning', import.meta.url);
-const { cn } = requireTs('../src/lib/utils', import.meta.url);
-const collapsible = requireTs(
-  '../src/components/ui/collapsible',
-  import.meta.url,
-);
-const tooltip = requireTs('../src/components/ui/tooltip', import.meta.url);
 const siteSettings = { latestStable: '4.4', baseline: '3.2' };
 
 async function renderer({
