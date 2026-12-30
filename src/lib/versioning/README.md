@@ -60,3 +60,10 @@ The list and feed share `isVisibleBlogPost`. Localized index pages use
 `link-rss` to advertise their channel without becoming feed items. A channel
 with no visible posts still publishes a valid empty RSS document, so readers
 can subscribe before the first article is published.
+
+When upgrading `@rspress/plugin-rss`, try the
+[localized feed test](../../../scripts/build/blog-navigation.browser.test.mjs)
+with the native plugin alone. Once it emits a valid empty RSS 2.0 channel
+and preserves the other locale's posts, remove the fallback in
+[`pluginBlogRss`](../../../scripts/build/plugin-blog-rss.ts) and the direct
+`feed` dependency together.

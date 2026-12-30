@@ -57,6 +57,22 @@ signature in the published output. It uses local files, not the production
 proxy: both `/og/blog/zh/new.png` at root and `/next/og/blog/zh/new.png` at
 `/next/` must correspond to `og/blog/zh/new.png` in their respective outputs.
 
+A downstream host can run the image report from this checkout after
+installing dependencies. Use absolute paths to the host's own production
+route manifest and output directory. Set `siteUrl` to the host origin and
+`base` to the actual mount. Include all routes as described above, including
+at least one documentation page and both localized blog indexes.
+
+```bash
+results=$(mktemp -d)
+node scripts/ci/check-published-pages.mjs "$HOST_MANIFEST" "$HOST_OUT_DIR" --results "$results" &&
+  node scripts/ci/report-page-check.mjs "$results/blogImages.json"
+```
+
+The report names the affected route when an adapter returns a path outside
+its declared home and the theme omits the image tags. Run the reporting
+step to fail CI on image errors.
+
 ## Internal anchor check
 
 The published page check above reuses each parsed HTML document for anchor

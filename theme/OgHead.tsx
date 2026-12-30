@@ -32,31 +32,32 @@ function clamp(value: unknown, max: number): string | undefined {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
+// The adapter selects a file below its declared home. Let the output
+// checker report an invalid selection without interrupting article rendering.
+function mountedBlogImage(path: string) {
+  const home = OG_BASE.replace(/\/$/, '') + '/';
+  if (!path.startsWith(home)) return;
+  const relative = path.slice(home.length);
+  if (!relative || relative.startsWith('/')) return;
+  return withBase('/') + relative;
+}
+
 export default function OgHead() {
   const { pathname } = useLocation();
   const lang = useLang();
   const { page } = usePage();
   const { site } = useSite();
 
-  const blog = blogRouteKind(pathname);
+  const routeKind = blogRouteKind(pathname);
   // Give host selectors the directory route even on direct /blog/index.html visits.
   const selection = selectOg(
-    blog === 'index' ? blogIndexPath(lang) : pathname,
+    routeKind === 'index' ? blogIndexPath(lang) : pathname,
     lang,
   );
-  let imagePath = selection.imagePath;
-  if (blog) {
-    // The adapter selects a file below its declared home. Publish that same
-    // file below the serving mount, which only the theme knows.
-    const home = OG_BASE.replace(/\/$/, '') + '/';
-    if (!imagePath.startsWith(home)) {
-      throw new Error(
-        `OG image "${imagePath}" for "${pathname}" is outside the declared home "${home}"`,
-      );
-    }
-    imagePath = withBase('/') + imagePath.slice(home.length);
-  }
-  const image = ogAbsolute(imagePath);
+  const imagePath = routeKind
+    ? mountedBlogImage(selection.imagePath)
+    : selection.imagePath;
+  const image = imagePath ? ogAbsolute(imagePath) : undefined;
   const canonical = ogAbsolute(`${OG_BASE}${cleanUrlByConfig(pathname)}`);
   const isBlog = selection.kind === 'blog';
 
@@ -90,14 +91,14 @@ export default function OgHead() {
       ) : null}
       <meta property="og:type" content={isBlog ? 'article' : 'website'} />
       <meta property="og:url" content={canonical} />
-      <meta property="og:image" content={image} />
+      {image ? <meta property="og:image" content={image} /> : null}
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:site" content={TWITTER_SITE} />
       <meta name="twitter:title" content={title} />
       {description ? (
         <meta name="twitter:description" content={description} />
       ) : null}
-      <meta name="twitter:image" content={image} />
+      {image ? <meta name="twitter:image" content={image} /> : null}
     </Head>
   );
 }

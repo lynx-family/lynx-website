@@ -10,26 +10,33 @@ import {
 import { Feed } from 'feed';
 import { blogFeedPath, isVisibleBlogPost } from '../../src/lib/blog-routing';
 
+const blogChannels = [
+  { locale: 'en', language: 'en', title: 'Lynx Blog' },
+  { locale: 'zh', language: 'zh-CN', title: 'Lynx 博客' },
+];
+
 export function pluginBlogRss(): RspressPlugin {
   const published = new Set<string>();
-  const channels = ['en', 'zh'].map((lang): FeedChannel => {
-    const filename = path.basename(blogFeedPath(lang));
-    const id = path.basename(filename, '.xml');
-    return {
-      id,
-      test: (page) => page.lang === lang && isVisibleBlogPost(page),
-      title: lang === 'zh' ? 'Lynx 博客' : 'Lynx Blog',
-      language: lang === 'zh' ? 'zh-CN' : 'en',
-      output: {
-        type: 'rss',
-        filename,
-        transform(xml) {
-          published.add(id);
-          return xml;
+  const channels = blogChannels.map(
+    ({ locale, language, title }): FeedChannel => {
+      const filename = path.basename(blogFeedPath(locale));
+      const id = path.basename(filename, '.xml');
+      return {
+        id,
+        test: (page) => page.lang === locale && isVisibleBlogPost(page),
+        title,
+        language,
+        output: {
+          type: 'rss',
+          filename,
+          transform(xml) {
+            published.add(id);
+            return xml;
+          },
         },
-      },
-    };
-  });
+      };
+    },
+  );
   const rss = pluginRss({ feed: channels });
   return {
     ...rss,

@@ -24,6 +24,37 @@ async function cardPaths(page) {
   return cards.evaluateAll((nodes) => nodes.map((node) => node.pathname));
 }
 
+async function readMetadata(page, html) {
+  return page.evaluate((html) => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const values = (selector, attr) =>
+      Array.from(doc.querySelectorAll(selector), (node) =>
+        node.getAttribute(attr),
+      );
+    return {
+      feeds: values(
+        'link[rel="alternate"][type="application/rss+xml"]',
+        'href',
+      ),
+      og: values('meta[property="og:image"]', 'content'),
+      twitter: values('meta[name="twitter:image"]', 'content'),
+      canonical: values('link[rel="canonical"]', 'href'),
+      ogUrl: values('meta[property="og:url"]', 'content'),
+    };
+  }, html);
+}
+
+async function checkPng(png) {
+  assert.equal(png.status, 200, png.url);
+  assert.equal(png.headers.get('content-type'), 'image/png');
+  assert.equal(
+    Buffer.from(await png.arrayBuffer())
+      .subarray(0, 8)
+      .toString('hex'),
+    '89504e470d0a1a0a',
+  );
+}
+
 // Read the shipped HTML before hydration, as feed readers and crawlers do.
 async function checkPublication(page, origin, mount, revision, lang, prefix) {
   const index = prefix + '/blog/';
@@ -62,23 +93,7 @@ async function checkPublication(page, origin, mount, revision, lang, prefix) {
     const html = await (
       await get(index + (slug === 'index' ? 'index.html' : slug))
     ).text();
-    const metadata = await page.evaluate((html) => {
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      const values = (selector, attr) =>
-        Array.from(doc.querySelectorAll(selector), (node) =>
-          node.getAttribute(attr),
-        );
-      return {
-        feeds: values(
-          'link[rel="alternate"][type="application/rss+xml"]',
-          'href',
-        ),
-        og: values('meta[property="og:image"]', 'content'),
-        twitter: values('meta[name="twitter:image"]', 'content'),
-        canonical: values('link[rel="canonical"]', 'href'),
-        ogUrl: values('meta[property="og:url"]', 'content'),
-      };
-    }, html);
+    const metadata = await readMetadata(page, html);
     const image =
       slug === 'index'
         ? `/og/covers/${lang}/guide.png`
@@ -94,14 +109,7 @@ async function checkPublication(page, origin, mount, revision, lang, prefix) {
     });
     if (slug !== 'index')
       assert.ok(html.includes(`Body ${revision} ${lang} ${slug}`));
-    const png = await get(image);
-    assert.equal(png.headers.get('content-type'), 'image/png');
-    assert.equal(
-      Buffer.from(await png.arrayBuffer())
-        .subarray(0, 8)
-        .toString('hex'),
-      '89504e470d0a1a0a',
-    );
+    await checkPng(await get(image));
   }
 }
 
@@ -124,6 +132,7 @@ test('Blog navigation across builds', async (t) => {
     'Archive',
     {
       archive: true,
+      invalidImageRoute: '/blog/why',
     },
   );
   const browser = await chromium.launch({
@@ -145,19 +154,43 @@ test('Blog navigation across builds', async (t) => {
     ['/next/', d],
   ]);
   await t.test(
-    'a non-blog cover keeps its host URL on a preview mount',
+    'an invalid host image leaves the article readable without image tags',
+    async (t) => {
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      const response = await page.goto(archiveOrigin + '/4.2/blog/why');
+      assert.equal(response.status(), 200);
+      const html = await response.text();
+      assert.ok(html.includes('Body Archive en why'));
+      const metadata = await readMetadata(page, html);
+      assert.deepEqual(metadata.og, []);
+      assert.deepEqual(metadata.twitter, []);
+      assert.deepEqual(metadata.canonical, ['https://lynxjs.org/4.2/blog/why']);
+      // A client transition must also clear the previous article's image.
+      await page.goto(archiveOrigin + '/4.2/zh/blog/why');
+      const images = page.locator(
+        'head meta[property="og:image"], head meta[name="twitter:image"]',
+      );
+      assert.equal(await images.count(), 2);
+      await page
+        .locator('a[rel="alternate"][lang="en"]')
+        .first()
+        .evaluate((link) => link.click());
+      await page.getByText('Body Archive en why').waitFor();
+      await images.first().waitFor({ state: 'detached' });
+    },
+  );
+
+  await t.test(
+    'a non-blog cover keeps its host URL on a different mount',
     async (t) => {
       const page = await browser.newPage();
       t.after(() => page.close());
       const html = await (await fetch(standalone + '/next/zh/')).text();
-      const cover = await page.evaluate(
-        (html) =>
-          new DOMParser()
-            .parseFromString(html, 'text/html')
-            .querySelector('meta[property="og:image"]')?.content,
-        html,
-      );
-      assert.equal(cover, 'https://lynxjs.org/og/covers/zh/guide.png');
+      const metadata = await readMetadata(page, html);
+      assert.deepEqual(metadata.og, [
+        'https://lynxjs.org/og/covers/zh/guide.png',
+      ]);
     },
   );
   for (const [lang, prefix] of locales) {
@@ -172,7 +205,12 @@ test('Blog navigation across builds', async (t) => {
         const origin = archiveOrigin;
         const page = await browser.newPage();
         t.after(() => page.close());
-        await page.goto(origin + '/4.2' + index + 'old');
+        const article = await page.goto(origin + '/4.2' + index + 'old');
+        const metadata = await readMetadata(page, await article.text());
+        const image = `/4.2/og/blog/${lang}/old.png`;
+        assert.deepEqual(metadata.og, ['https://lynxjs.org' + image]);
+        assert.deepEqual(metadata.twitter, metadata.og);
+        await checkPng(await fetch(origin + image, { redirect: 'error' }));
         await page.getByText(`Body Archive ${lang} old`).waitFor();
         const translated = '/4.2' + (prefix ? '' : '/zh') + '/blog/old';
         const alternate = page.locator(alternateSelector).first();
@@ -381,6 +419,9 @@ test('Blog navigation across builds', async (t) => {
           (xml) => {
             const doc = new DOMParser().parseFromString(xml, 'application/xml');
             return {
+              version: doc.documentElement.getAttribute('version'),
+              language: doc.querySelector('rss > channel > language')
+                ?.textContent,
               title: doc.querySelector('rss > channel > title')?.textContent,
               items: [
                 ...doc.querySelectorAll('rss > channel > item > title'),
@@ -392,8 +433,15 @@ test('Blog navigation across builds', async (t) => {
         assert.deepEqual(
           channel,
           lang === 'zh'
-            ? { title: 'Lynx 博客', items: [] }
+            ? {
+                version: '2.0',
+                language: 'zh-CN',
+                title: 'Lynx 博客',
+                items: [],
+              }
             : {
+                version: '2.0',
+                language: 'en',
                 title: 'Lynx Blog',
                 items: ['en-old', 'en-why', 'en-lynxtron', 'en-english-only'],
               },

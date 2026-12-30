@@ -15,7 +15,7 @@ export async function buildBlogSite(
   site,
   base,
   revision,
-  { delegate = false, archive = false, hiddenLocale } = {},
+  { delegate = false, archive = false, hiddenLocale, invalidImageRoute } = {},
 ) {
   await mkdir(site);
   await symlink(
@@ -52,6 +52,9 @@ export async function buildBlogSite(
     // independently of the Rspress mount supplied to the theme.
     export function selectOg(pathname: string, lang: string) {
       const image = select(pathname, lang);
+      if (pathname === ${JSON.stringify(invalidImageRoute)}) {
+        return { ...image, imagePath: '/outside/cover.png' };
+      }
       return { ...image, imagePath: OG_BASE + image.imagePath.slice(sourceHome.length) };
     }
   `,

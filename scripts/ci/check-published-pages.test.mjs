@@ -108,6 +108,11 @@ test('blog pages on either mount advertise matching PNGs shipped in that build',
     await write('zh/blog/index.html', tags(url(base), url(base)));
     assert.deepEqual(await errors(base), []);
   }
+  await write('zh/blog/index.html', '<title>Blog</title>');
+  assert.match(
+    (await errors('/preview/'))[0],
+    /^\/zh\/blog\/: .*og:image.*twitter:image/,
+  );
   await write('zh/blog/index.html', tags(url('/'), url('/')));
   assert.match((await errors('/preview/'))[0], /outside/);
   await write('zh/blog/index.html', tags(url('/preview/'), url('/')));

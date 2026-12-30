@@ -17,7 +17,7 @@ export function legacyBlogHref(prefix: string, link: string) {
 }
 
 /** Classify a router path after Rspress has removed the build mount. */
-export function blogRouteKind(href: string) {
+export function blogRouteKind(href: string): 'index' | 'post' | undefined {
   const path = href.split(/[?#]/, 1)[0];
   const match = /^\/(?:zh\/)?blog(?:\/(.*))?$/.exec(path);
   if (!match) return undefined;
