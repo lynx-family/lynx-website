@@ -21,7 +21,7 @@ import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
 import { pluginSdkSince } from './scripts/build/plugin-sdk-since';
 import { pluginBlogRss } from './scripts/build/plugin-blog-rss';
 import { OG_SITE_ORIGIN } from './shared-og-config';
-import { SITE_BASE, SITE_ROLE } from './shared-route-config';
+import { SITE_BASE, SITE_ROLE, siteRouting } from './shared-route-config';
 import { pluginGoogleAnalytics } from 'rsbuild-plugin-google-analytics';
 
 const PUBLISH_URL = `${OG_SITE_ORIGIN}/`;
@@ -181,7 +181,7 @@ export default defineConfig({
       baseline: '3.2',
       showReleaseStatus: SITE_ROLE !== 'archive',
     }),
-    pluginBlogRss(),
+    pluginBlogRss(siteRouting, OG_SITE_ORIGIN),
     pluginLLMsPostprocess(),
     pluginAlgolia({
       verificationContent: '6AD08DFB25B7234D',

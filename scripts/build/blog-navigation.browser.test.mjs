@@ -56,10 +56,19 @@ async function checkPng(png) {
 }
 
 // Read the shipped HTML before hydration, as feed readers and crawlers do.
-async function checkPublication(page, origin, mount, revision, lang, prefix) {
+async function checkPublication(
+  page,
+  origin,
+  mount,
+  revision,
+  lang,
+  prefix,
+  { feedMount = mount, declaredHome = '' } = {},
+) {
   const index = prefix + '/blog/';
   const publicBase = 'https://lynxjs.org' + mount;
   const feed = '/rss/blog-rss' + (prefix ? '-zh' : '') + '.xml';
+  const feedBase = 'https://lynxjs.org' + feedMount;
   const latest = revision === 'D' ? 'new' : 'old';
   const get = async (path) => {
     const response = await fetch(origin + mount + path, { redirect: 'error' });
@@ -85,7 +94,7 @@ async function checkPublication(page, origin, mount, revision, lang, prefix) {
     items,
     slugs.map((slug) => ({
       guid: index + slug,
-      link: publicBase + index + slug,
+      link: feedBase + index + slug,
     })),
   );
 
@@ -99,14 +108,25 @@ async function checkPublication(page, origin, mount, revision, lang, prefix) {
         ? `/og/covers/${lang}/guide.png`
         : `/og/blog/${lang}/${slug}.png`;
     const declaredUrl =
-      'https://lynxjs.org' + index + (slug === 'index' ? '' : slug);
+      'https://lynxjs.org' +
+      declaredHome +
+      index +
+      (slug === 'index' ? '' : slug);
     assert.deepEqual(metadata, {
-      feeds: [publicBase + feed],
+      feeds: [feedBase + feed],
       og: [publicBase + image],
       twitter: [publicBase + image],
       canonical: [declaredUrl],
       ogUrl: [declaredUrl],
     });
+    if (slug === 'index' && feedMount !== mount) {
+      const discovery = new URL(metadata.feeds[0]);
+      const response = await fetch(origin + discovery.pathname, {
+        redirect: 'error',
+      });
+      assert.equal(response.status, 200, response.url);
+      assert.match(await response.text(), /<rss\b/);
+    }
     if (slug !== 'index')
       assert.ok(html.includes(`Body ${revision} ${lang} ${slug}`));
     await checkPng(await get(image));
@@ -126,14 +146,23 @@ test('Blog navigation across builds', async (t) => {
       delegate: true,
     },
   );
+  const stable = await buildBlogSite(path.join(tmp, 'stable'), '/', 'Stable', {
+    release: true,
+  });
   const archive = await buildBlogSite(
     path.join(tmp, 'archive'),
     '/4.2/',
     'Archive',
     {
-      archive: true,
+      release: true,
       invalidImageRoute: '/blog/why',
     },
+  );
+  const archiveToRoot = await buildBlogSite(
+    path.join(tmp, 'archive-to-root'),
+    '/4.2/',
+    'Archive',
+    { release: true, delegate: true },
   );
   const browser = await chromium.launch({
     channel: 'chrome',
@@ -147,6 +176,14 @@ test('Blog navigation across builds', async (t) => {
   ]);
   const delegatedOrigin = await serve(t, [
     ['/next/', delegated],
+    ['/', a],
+  ]);
+  const stableOrigin = await serve(t, [
+    ['/next/', d],
+    ['/', stable],
+  ]);
+  const archiveToRootOrigin = await serve(t, [
+    ['/4.2/', archiveToRoot],
     ['/', a],
   ]);
   const archiveOrigin = await serve(t, [
@@ -244,6 +281,23 @@ test('Blog navigation across builds', async (t) => {
           lang,
           prefix,
         );
+      },
+    );
+    await t.test(
+      `release XML and images stay local while discovery and item links follow Blog Home (${lang})`,
+      async (t) => {
+        const page = await browser.newPage();
+        t.after(() => page.close());
+        for (const [origin, revision, mount, feedMount] of [
+          [stableOrigin, 'Stable', '', '/next'],
+          [archiveOrigin, 'Archive', '/4.2', '/next'],
+          [archiveToRootOrigin, 'Archive', '/4.2', ''],
+        ]) {
+          await checkPublication(page, origin, mount, revision, lang, prefix, {
+            feedMount,
+            declaredHome: mount,
+          });
+        }
       },
     );
     const feed = '/rss/blog-rss' + (prefix ? '-zh' : '') + '.xml';

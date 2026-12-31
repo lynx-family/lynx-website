@@ -50,11 +50,19 @@ requests, use [`getBlogLinks()`](../blog-links.ts) to select `entry` or
 
 ## Blog publication
 
-RSS and share images describe the build that serves the page. An explicit
-`blogHome` can send the default badge to another feed while the local Blog
-index still advertises its own feed. Let the RSS plugin resolve URLs from
-`siteOrigin` and the build's `base`. Keep item GUIDs mount-relative so existing
-subscribers and older badges recognize the same article across builds.
+Mainline builds publish RSS on their own mount, even when an explicit
+`blogHome` delegates the menu and default badge. Development builds also
+publish locally.
+
+Stable and archive builds keep writing local XML for existing subscription
+URLs. The snapshot stops updating at the branch cut, so RSS discovery and
+ordinary item links point to the maintained Blog Home. For example, with
+`BLOG_BASE` set to `/next`, the Chinese index at `/4.2/zh/blog/` advertises
+`/next/rss/blog-rss-zh.xml`. The local `/4.2/rss/blog-rss-zh.xml` still
+links readers to `/next/zh/blog/old` for the article with GUID `/zh/blog/old`.
+
+Keep GUIDs independent of the mount and serve share images from the build
+that serves the page.
 
 The list and feed share `isVisibleBlogPost`. Localized index pages use
 `link-rss` to advertise their channel without becoming feed items. A channel

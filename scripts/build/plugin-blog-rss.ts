@@ -9,13 +9,23 @@ import {
 } from '@rspress/plugin-rss';
 import { Feed } from 'feed';
 import { blogFeedPath, isVisibleBlogPost } from '../../src/lib/blog-routing';
+import type { SiteRole } from '../../src/lib/versioning';
 
 const blogChannels = [
   { locale: 'en', language: 'en', title: 'Lynx Blog' },
   { locale: 'zh', language: 'zh-CN', title: 'Lynx 博客' },
 ];
 
-export function pluginBlogRss(): RspressPlugin {
+export function pluginBlogRss(
+  site: { SITE_ROLE: SiteRole; BLOG_BASE: string },
+  siteOrigin: string,
+): RspressPlugin {
+  // Release builds keep local XML for existing subscribers, but direct new
+  // subscriptions and article clicks to the maintained Blog.
+  const blogHome =
+    site.SITE_ROLE === 'stable' || site.SITE_ROLE === 'archive'
+      ? new URL(site.BLOG_BASE + '/', siteOrigin).href
+      : undefined;
   const published = new Set<string>();
   const channels = blogChannels.map(
     ({ locale, language, title }): FeedChannel => {
@@ -26,7 +36,15 @@ export function pluginBlogRss(): RspressPlugin {
         test: (page) => page.lang === locale && isVisibleBlogPost(page),
         title,
         language,
+        item(item, page) {
+          if (!blogHome || page.frontmatter.permalink != null) return item;
+          return {
+            ...item,
+            link: new URL(page.routePath.slice(1), blogHome).href,
+          };
+        },
         output: {
+          publicPath: blogHome,
           type: 'rss',
           filename,
           transform(xml) {

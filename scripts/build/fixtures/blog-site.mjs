@@ -15,7 +15,7 @@ export async function buildBlogSite(
   site,
   base,
   revision,
-  { delegate = false, archive = false, hiddenLocale, invalidImageRoute } = {},
+  { delegate = false, release = false, hiddenLocale, invalidImageRoute } = {},
 ) {
   await mkdir(site);
   await symlink(
@@ -31,10 +31,10 @@ export async function buildBlogSite(
     export * from ${JSON.stringify(path.join(root, 'shared-route-config.ts'))};
     import { resolveSiteRouting } from ${JSON.stringify(path.join(root, 'src/lib/versioning'))};
     export const siteRouting = resolveSiteRouting({
-      current_version: '${archive ? '4.2' : 'next'}',
+      current_version: '${release ? '4.2' : 'next'}',
       versions: [
-        {version_number:'next', type:'developing', docs_link:'${archive ? '/next/' : '/'}'},
-        {version_number:'4.2', docs_link:'/4.2/'}
+        {version_number:'next', type:'developing', docs_link:'${release ? '/next/' : '/'}'},
+        {version_number:'4.2', docs_link:'${release ? base : '/4.2/'}'}
       ]
     }, ${JSON.stringify(delegate ? { blogHome: '/' } : {})});
     export const { SITE_ROLE, SITE_BASE, SITE_BASE_PREFIX, BLOG_BASE, BLOG_IS_CROSS_VERSION } = siteRouting;
@@ -64,10 +64,12 @@ export async function buildBlogSite(
     'rspress.config.mts',
     `
     import site from ${JSON.stringify(path.join(root, 'rspress.config.ts'))};
+    import { siteRouting } from './routes';
+    import { pluginBlogRss } from ${JSON.stringify(path.join(root, 'scripts/build/plugin-blog-rss.ts'))};
     export default {
       root:'docs', base:${JSON.stringify(base)}, lang:'en', llms:false,
       siteOrigin:site.siteOrigin,
-      plugins:site.plugins.filter(plugin => plugin.name === '@rspress/plugin-rss'),
+      plugins:[pluginBlogRss(siteRouting, site.siteOrigin)],
       route:{cleanUrls:true, localeRedirect:'never'},
       themeDir:${JSON.stringify(path.join(root, 'theme'))},
       themeConfig:{locales:[{lang:'en',label:'English'},{lang:'zh',label:'Chinese'}]},
