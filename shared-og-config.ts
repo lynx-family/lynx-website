@@ -11,14 +11,15 @@
  *   - one shared cover per subsite per language: `/og/covers/<lang>/<value>.png`
  *   - a unique image per blog post:              `/og/blog/<lang>/<slug>.png`
  */
+import { blogRouteKind } from './src/lib/blog-routing';
 import { SITE_BASE_PREFIX, SUBSITES_CONFIG } from './shared-route-config';
 
 /** Published site origin (no trailing slash). OG/canonical URLs are absolute. */
 export const OG_SITE_ORIGIN = 'https://lynxjs.org';
 
 /**
- * Public path prefix from the site's declared home, used for canonical URLs
- * and share image URLs. A build mounted elsewhere still uses this prefix.
+ * Declared home for canonical URLs and default image paths. Blog images
+ * can use the actual build mount independently.
  */
 export const OG_BASE = SITE_BASE_PREFIX;
 
@@ -146,10 +147,10 @@ export const OG_LANGS = ['en', 'zh'] as const;
 /** Normalize an arbitrary lang code to a generated-image language. */
 export const ogLang = (lang: string) => (lang === 'zh' ? 'zh' : 'en');
 
-/** Public cover path including {@link OG_BASE}, e.g. `/next/og/covers/en/react.png`. */
+/** Public cover path including the public prefix, e.g. `/next/og/covers/en/react.png`. */
 export const ogCoverPath = (lang: string, value: string) =>
   `${OG_BASE}/og/covers/${ogLang(lang)}/${value}.png`;
-/** Public blog image path including {@link OG_BASE}, e.g. `/next/og/blog/en/lynx-3-5.png`. */
+/** Public blog image path including the public prefix, e.g. `/next/og/blog/en/lynx-3-5.png`. */
 export const ogBlogPath = (lang: string, slug: string) =>
   `${OG_BASE}/og/blog/${ogLang(lang)}/${slug}.png`;
 /** Add the published origin to a path that already includes its public prefix. */
@@ -162,10 +163,10 @@ export type OgSelection =
 
 /**
  * Deterministically select the OG image for a route. Pure: derived only from
- * the path + language so it matches what the generator emits.
+ * the route, language and host's declared home.
  *
  * A leading `zh` segment is stripped before classifying. Precedence:
- *   1. blog   — a `blog` segment followed by a slug (the blog index is not a post)
+ *   1. blog   — a localized blog article
  *   2. api    — first effective segment is `api`
  *   3. subsite — first segment matching a cover (react/ui/ai)
  *   4. guide  — fallback
@@ -187,11 +188,14 @@ export function selectOg(pathnameNoBase: string, lang: string): OgSelection {
   // Drop a leading language segment so `/zh/api/...` classifies like `/api/...`.
   const afterLang = segments[0] === 'zh' ? segments.slice(1) : segments;
 
-  // 1. Blog post: a `blog` segment with a slug after it (not the blog index).
-  const blogIdx = afterLang.indexOf('blog');
-  if (blogIdx !== -1 && afterLang.length > blogIdx + 1) {
+  if (blogRouteKind(pathnameNoBase) === 'post') {
     const slug = afterLang[afterLang.length - 1];
-    return { kind: 'blog', lang, slug, imagePath: ogBlogPath(lang, slug) };
+    return {
+      kind: 'blog',
+      lang,
+      slug,
+      imagePath: ogBlogPath(lang, slug),
+    };
   }
 
   // 2. API documentation.

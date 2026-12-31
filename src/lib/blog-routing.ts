@@ -17,12 +17,22 @@ export function legacyBlogHref(prefix: string, link: string) {
 }
 
 /** Classify a router path after Rspress has removed the build mount. */
-export function blogRouteKind(href: string) {
+export function blogRouteKind(href: string): 'index' | 'post' | undefined {
   const path = href.split(/[?#]/, 1)[0];
   const match = /^\/(?:zh\/)?blog(?:\/(.*))?$/.exec(path);
   if (!match) return undefined;
   const slug = match[1]?.replace(/\/$/, '');
   return !slug || slug === 'index' || slug === 'index.html' ? 'index' : 'post';
+}
+
+export function isVisibleBlogPost(page: {
+  routePath: string;
+  frontmatter?: Record<string, unknown>;
+}) {
+  return (
+    blogRouteKind(page.routePath) === 'post' &&
+    page.frontmatter?.blog_hidden !== true
+  );
 }
 
 /**

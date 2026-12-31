@@ -16,6 +16,7 @@ export async function serve(t, mounts) {
     '.js': 'text/javascript',
     '.css': 'text/css',
     '.json': 'application/json',
+    '.png': 'image/png',
     '.xml': 'application/xml',
   };
   const server = createServer(async (req, res) => {

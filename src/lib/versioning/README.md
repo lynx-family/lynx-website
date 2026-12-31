@@ -47,3 +47,31 @@ For example, switching languages on `/4.2/blog/post` opens
 The theme leaves alternate links to Rspress. For native anchors and feed
 requests, use [`getBlogLinks()`](../blog-links.ts) to select `entry` or
 `posts` without applying a mount in the component.
+
+## Blog publication
+
+Mainline builds publish RSS on their own mount, even when an explicit
+`blogHome` delegates the menu and default badge. Development builds also
+publish locally.
+
+Stable and archive builds keep writing local XML for existing subscription
+URLs. The snapshot stops updating at the branch cut, so RSS discovery and
+ordinary item links point to the maintained Blog Home. For example, with
+`BLOG_BASE` set to `/next`, the Chinese index at `/4.2/zh/blog/` advertises
+`/next/rss/blog-rss-zh.xml`. The local `/4.2/rss/blog-rss-zh.xml` still
+links readers to `/next/zh/blog/old` for the article with GUID `/zh/blog/old`.
+
+Keep GUIDs independent of the mount and serve share images from the build
+that serves the page.
+
+The list and feed share `isVisibleBlogPost`. Localized index pages use
+`link-rss` to advertise their channel without becoming feed items. A channel
+with no visible posts still publishes a valid empty RSS document, so readers
+can subscribe before the first article is published.
+
+When upgrading `@rspress/plugin-rss`, try the
+[localized feed test](../../../scripts/build/blog-navigation.browser.test.mjs)
+with the native plugin alone. Once it emits a valid empty RSS 2.0 channel
+and preserves the other locale's posts, remove the fallback in
+[`pluginBlogRss`](../../../scripts/build/plugin-blog-rss.ts) and the direct
+`feed` dependency together.

@@ -56,3 +56,22 @@ pnpm gen:og:assets       # re-fetch + rasterize the vendored logos (rarely)
 Injected per-page by the theme (`theme/OgHead.tsx`) using the deterministic
 `selectOg()` route classifier — not by a global plugin — so each route gets its
 own `og:image` and canonical URL with no duplicate tags.
+
+The host-owned `@og-config` adapter implements `selectOg(pathname, lang)`.
+It selects a file and returns its public `imagePath` under the host's
+declared `OG_BASE` (an empty prefix for root). Blog index aliases are passed
+as directory routes. The shared theme replaces the declared prefix with the
+actual Rspress mount exactly once for blog images, including the guide cover
+on the blog index. Hosts do not need a third argument or access to the router
+in their adapter. Canonicals, `og:url` and non-blog images retain their
+declared-home URLs. For example, when the declared home is `/` and the build
+is mounted at `/next/`, the image for `/zh/blog/new` is served at
+`/next/og/blog/zh/new.png`, and its canonical stays at `/zh/blog/new`.
+
+If a blog image path falls outside the declared home, the theme omits
+`og:image` and `twitter:image` so the article remains readable. Run the
+[published image check](../ci/README.md#blog-share-images) against the
+host build to catch missing tags and assets before deployment.
+
+The Blog browser tests run the same generator with
+`--docs-root <directory>` to publish images alongside fixture articles.

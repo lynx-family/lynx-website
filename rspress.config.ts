@@ -5,7 +5,6 @@ import { pluginSvgr } from '@rsbuild/plugin-svgr';
 import { defineConfig, type RspressPlugin } from '@rspress/core';
 import { transformerCompatibleMetaHighlight } from '@rspress/core/shiki-transformers';
 import { pluginAlgolia } from '@rspress/plugin-algolia';
-import { pluginRss } from '@rspress/plugin-rss';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { clientRedirects } from './client-redirects';
@@ -20,8 +19,9 @@ import {
 } from './scripts/build/generated-html.mts';
 import { pluginVersionBindings } from '@lynx-js/lynx-doc-transform/rsbuild';
 import { pluginSdkSince } from './scripts/build/plugin-sdk-since';
+import { pluginBlogRss } from './scripts/build/plugin-blog-rss';
 import { OG_SITE_ORIGIN } from './shared-og-config';
-import { SITE_BASE, SITE_ROLE } from './shared-route-config';
+import { SITE_BASE, SITE_ROLE, siteRouting } from './shared-route-config';
 import { pluginGoogleAnalytics } from 'rsbuild-plugin-google-analytics';
 
 const PUBLISH_URL = `${OG_SITE_ORIGIN}/`;
@@ -181,31 +181,7 @@ export default defineConfig({
       baseline: '3.2',
       showReleaseStatus: SITE_ROLE !== 'archive',
     }),
-    pluginRss({
-      siteUrl: PUBLISH_URL,
-      feed: [
-        {
-          id: 'blog-rss',
-          test: '/blog',
-          title: 'Lynx Blog',
-          language: 'en',
-          output: {
-            type: 'rss',
-            filename: 'blog-rss.xml',
-          },
-        },
-        {
-          id: 'blog-rss-zh',
-          test: '/zh/blog',
-          title: 'Lynx 博客',
-          language: 'zh-CN',
-          output: {
-            type: 'rss',
-            filename: 'blog-rss-zh.xml',
-          },
-        },
-      ],
-    }),
+    pluginBlogRss(siteRouting, OG_SITE_ORIGIN),
     pluginLLMsPostprocess(),
     pluginAlgolia({
       verificationContent: '6AD08DFB25B7234D',
@@ -238,8 +214,12 @@ export default defineConfig({
  * the browser or executes during client-side navigation.
  */
 function pluginValidateAndSanitizeGeneratedHtml(): RspressPlugin {
+  let mount = '/';
   return {
     name: 'validate-and-sanitize-generated-html',
+    beforeBuild(config) {
+      mount = config.base ?? '/';
+    },
     async modifySearchIndexData(pages, isProd) {
       // Rspress supplies all routes with parsed frontmatter here, before
       // excluding homepages and search-disabled documents from its index.
@@ -249,7 +229,7 @@ function pluginValidateAndSanitizeGeneratedHtml(): RspressPlugin {
           manifest,
           JSON.stringify({
             siteUrl: PUBLISH_URL,
-            base: SITE_BASE,
+            base: mount,
             routes: pages.map(
               ({ routePath, _relativePath, lang, frontmatter }) => ({
                 routePath,
